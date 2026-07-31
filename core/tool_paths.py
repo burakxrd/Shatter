@@ -51,6 +51,24 @@ if sys.platform == "win32":
         _home / "john" / "run",
         _home / "Tools" / "john" / "run",
     ]
+else:
+    # Linux / macOS — common package manager and manual install locations
+    _HASHCAT_SEARCH += [
+        Path("/usr/bin"),
+        Path("/usr/local/bin"),
+        Path("/snap/bin"),
+        Path("/opt/hashcat"),
+        Path.home() / "hashcat",
+        Path.home() / ".local" / "bin",
+    ]
+    _JTR_SEARCH += [
+        Path("/usr/share/john"),
+        Path("/usr/lib/john"),
+        Path("/opt/john/run"),
+        Path("/usr/local/share/john"),
+        Path("/snap/john-the-ripper/current/run"),
+        Path.home() / "john" / "run",
+    ]
 
 
 # ──────────────────────────────────────────────

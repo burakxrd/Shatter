@@ -47,12 +47,14 @@ class ConfigMixin:
             return _err(str(e))
 
     def set_tool_paths(self, hc_path: str, jtr_path: str) -> dict:
+        import sys
         if hc_path:
             if not tool_paths.set_hashcat_dir(hc_path):
                 # Validation failed (exe not found or not runnable) but apply anyway
                 # so the user can point to a directory before downloading hashcat.
                 tool_paths.hashcat_dir = Path(hc_path)
-                tool_paths.hashcat_exe = Path(hc_path) / "hashcat.exe"
+                exe_name = "hashcat.exe" if sys.platform == "win32" else "hashcat"
+                tool_paths.hashcat_exe = Path(hc_path) / exe_name
                 log.warning("Hashcat path set but validation failed: %s", hc_path)
                 if hasattr(self, "_emit_event"):
                     self._emit_event({

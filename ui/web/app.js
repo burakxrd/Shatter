@@ -966,6 +966,20 @@ async function startCrack() {
         return;
     }
 
+    // Validate required inputs based on attack mode
+    const mode = settings.attack_mode;
+    const needsWordlist = ['0', '1', '6', '7'].includes(mode);
+    const needsMask = ['3', '6', '7'].includes(mode);
+
+    if (needsWordlist && !settings.wordlist && !settings.hash_file_path) {
+        showToast('Please select a wordlist for this attack mode.', 'warning');
+        return;
+    }
+    if (needsMask && !settings.mask) {
+        showToast('Please enter a mask pattern for this attack mode.', 'warning');
+        return;
+    }
+
     isCracking = true;
     setFormLocked(true);
     document.getElementById('btn-crack').style.display = 'none';

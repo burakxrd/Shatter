@@ -9,6 +9,7 @@ Handles:
 
 import json
 import logging
+import sys
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
@@ -95,15 +96,64 @@ def _safe_extract_zip(archive: Path, dest: Path) -> None:
 
 
 def _extract_7z(archive: Path, dest: Path) -> None:
-    """Extract a .7z archive using py7zr."""
+    """Extract a .7z archive.
+
+    Strategy:
+      1. Try system/bundled 7z.exe (handles BCJ2 and all filters)
+      2. Fall back to py7zr (pure-Python, but lacks BCJ2 support)
+    """
+    # ── Attempt 1: subprocess 7z (reliable, handles BCJ2) ──
+    import shutil
+    exe_7z = shutil.which("7z") or shutil.which("7z.exe")
+    if not exe_7z:
+        # Check common Windows paths
+        for candidate in [
+            Path("C:/Program Files/7-Zip/7z.exe"),
+            Path("C:/Program Files (x86)/7-Zip/7z.exe"),
+        ]:
+            if candidate.is_file():
+                exe_7z = str(candidate)
+                break
+
+    if exe_7z:
+        try:
+            import subprocess as _sp
+            kwargs = {}
+            if sys.platform == "win32":
+                kwargs["creationflags"] = _sp.CREATE_NO_WINDOW
+            result = _sp.run(
+                [exe_7z, "x", str(archive), f"-o{dest}", "-y"],
+                capture_output=True, text=True, timeout=120, **kwargs,
+            )
+            if result.returncode == 0:
+                log.info("Extracted .7z via system 7z")
+                return
+            log.warning("7z subprocess failed (rc=%d): %s", result.returncode, result.stderr[:200])
+        except Exception as e:
+            log.warning("7z subprocess error: %s", e)
+
+    # ── Attempt 2: py7zr (pure Python fallback) ──
     try:
         import py7zr
     except ImportError:
         raise ImportError(
-            "py7zr is required to extract .7z archives. Run: pip install py7zr"
+            "Could not extract .7z archive. Either install 7-Zip (https://7-zip.org) "
+            "or download hashcat manually from https://hashcat.net/hashcat/ "
+            "and set the path in Settings → Tool Paths."
         )
-    with py7zr.SevenZipFile(archive, "r") as z:
-        z.extractall(dest)
+    try:
+        with py7zr.SevenZipFile(archive, "r") as z:
+            z.extractall(dest)
+    except Exception as e:
+        err_msg = str(e)
+        if "BCJ2" in err_msg or "not supported" in err_msg:
+            raise RuntimeError(
+                "Extraction failed (BCJ2 compression not supported). "
+                "Either install 7-Zip (https://7-zip.org) and retry, "
+                "or download hashcat manually from https://hashcat.net/hashcat/ "
+                "and set the path in Settings → Tool Paths."
+            ) from e
+        raise
 
 
 def download_hashcat(
@@ -118,12 +168,23 @@ def download_hashcat(
         on_progress: Optional callback(downloaded_bytes, total_bytes).
 
     Returns:
-        Path to the directory containing hashcat.exe.
+        Path to the directory containing hashcat binary.
 
     Raises:
         FileNotFoundError: If the release asset or exe can't be found.
         ImportError: If py7zr is needed but not installed.
+        RuntimeError: If on Linux (use package manager instead).
     """
+    if sys.platform != "win32":
+        raise RuntimeError(
+            "Auto-download is only available on Windows. "
+            "On Linux, install hashcat via your package manager:\n"
+            "  Ubuntu/Debian: sudo apt install hashcat\n"
+            "  Fedora:        sudo dnf install hashcat\n"
+            "  Arch:          sudo pacman -S hashcat\n"
+            "Then set the path in Settings → Tool Paths."
+        )
+
     log.info("Fetching latest hashcat release info...")
     release = _github_latest_release("hashcat/hashcat")
 
@@ -152,19 +213,20 @@ def download_hashcat(
 
     archive_path.unlink(missing_ok=True)
 
-    # Find hashcat.exe in extracted contents
+    # Find hashcat binary in extracted contents
+    exe_name = "hashcat.exe" if sys.platform == "win32" else "hashcat"
     for item in sorted(dest_dir.iterdir()):
         if item.is_dir() and "hashcat" in item.name.lower():
-            exe = item / "hashcat.exe"
+            exe = item / exe_name
             if exe.is_file():
                 log.info("Hashcat installed at %s", item)
                 return item
 
     # Maybe extracted flat (no subdirectory)
-    if (dest_dir / "hashcat.exe").is_file():
+    if (dest_dir / exe_name).is_file():
         return dest_dir
 
-    raise FileNotFoundError("hashcat.exe not found after extraction.")
+    raise FileNotFoundError(f"{exe_name} not found after extraction.")
 
 
 def download_jtr(
@@ -183,18 +245,38 @@ def download_jtr(
 
     Raises:
         FileNotFoundError: If the release asset or run dir can't be found.
+        RuntimeError: If on Linux (use package manager instead).
     """
+    if sys.platform != "win32":
+        raise RuntimeError(
+            "Auto-download is only available on Windows. "
+            "On Linux, install John the Ripper via your package manager:\n"
+            "  Ubuntu/Debian: sudo apt install john\n"
+            "  Fedora:        sudo dnf install john\n"
+            "  Arch:          sudo pacman -S john\n"
+            "Then set the path in Settings → Tool Paths."
+        )
+
     log.info("Fetching latest JtR release info...")
     release = _github_latest_release("openwall/john-packages")
 
     # Look for Windows 64-bit build
-    asset = _find_asset(release["assets"], ["win64"], ".zip")
+    # Actual asset name pattern: "winX64_1_JtR.zip"
+    asset = _find_asset(release["assets"], ["winx64"], ".zip")
+    if not asset:
+        asset = _find_asset(release["assets"], ["win64"], ".zip")
     if not asset:
         asset = _find_asset(release["assets"], ["win", "64"], ".zip")
     if not asset:
+        asset = _find_asset(release["assets"], ["win", "jtr"], ".zip")
+    if not asset:
         asset = _find_asset(release["assets"], ["windows"], ".zip")
     if not asset:
-        raise FileNotFoundError("No JtR Windows download found in latest GitHub release.")
+        available = [a["name"] for a in release["assets"]]
+        raise FileNotFoundError(
+            f"No JtR Windows download found in latest release. "
+            f"Available assets: {available}"
+        )
 
     url = asset["browser_download_url"]
     filename = asset["name"]

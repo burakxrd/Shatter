@@ -18,21 +18,41 @@ def _get_python_interpreter() -> str:
 
 log = logging.getLogger(__name__)
 
-# Mapping: file extension -> (extractor tool, extra args)
+_IS_WIN = sys.platform == "win32"
+
+
+def _tool_name(base: str, ext: str) -> str:
+    """Return platform-appropriate tool name.
+
+    On Windows *2john binaries end with the given *ext* (.exe, .py, .pl).
+    On Linux the compiled tools have no extension; script tools keep theirs.
+    """
+    if ext in (".py", ".pl"):
+        return f"{base}{ext}"  # scripts keep extension everywhere
+    return f"{base}{ext}" if _IS_WIN else base
+
+
+# Mapping: file extension -> (base tool name, native extension, extra args)
+_HASH_EXTRACTORS_RAW: dict[str, tuple[str, str, list[str]]] = {
+    ".zip":  ("zip2john",     ".exe", []),
+    ".rar":  ("rar2john",     ".exe", []),
+    ".7z":   ("7z2john",      ".pl",  []),
+    ".pdf":  ("pdf2john",     ".pl",  []),
+    ".docx": ("office2john",  ".py",  []),
+    ".xlsx": ("office2john",  ".py",  []),
+    ".pptx": ("office2john",  ".py",  []),
+    ".doc":  ("office2john",  ".py",  []),
+    ".xls":  ("office2john",  ".py",  []),
+    ".kdbx": ("keepass2john", ".exe", []),
+    ".ssh":  ("ssh2john",     ".py",  []),
+    ".gpg":  ("gpg2john",     ".exe", []),
+    ".pfx":  ("pfx2john",     ".py",  []),
+}
+
+# Build the runtime mapping with platform-correct names
 HASH_EXTRACTORS: dict[str, tuple[str, list[str]]] = {
-    ".zip":  ("zip2john.exe",     []),
-    ".rar":  ("rar2john.exe",     []),
-    ".7z":   ("7z2john.pl",   []),
-    ".pdf":  ("pdf2john.pl",  []),
-    ".docx": ("office2john.py",[]),
-    ".xlsx": ("office2john.py",[]),
-    ".pptx": ("office2john.py",[]),
-    ".doc":  ("office2john.py",[]),
-    ".xls":  ("office2john.py",[]),
-    ".kdbx": ("keepass2john.exe",  []),
-    ".ssh":  ("ssh2john.py",  []),
-    ".gpg":  ("gpg2john.exe",     []),
-    ".pfx":  ("pfx2john.py",  []),
+    ext: (_tool_name(base, native_ext), extra)
+    for ext, (base, native_ext, extra) in _HASH_EXTRACTORS_RAW.items()
 }
 
 # Extensions handled natively by cap_parser (not via *2john tools)

@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.11+-3776ab?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License">
-  <img src="https://img.shields.io/badge/Platform-Windows-0078d4?logo=windows&logoColor=white" alt="Platform">
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-0078d4?logo=windows&logoColor=white" alt="Platform">
 </p>
 
 ---
@@ -37,13 +37,13 @@ Built-in Scapy-based WPA/WPA2 handshake parser for `.cap`, `.pcap`, `.pcapng` �
 All 5 Hashcat modes (Wordlist, Combinator, Mask, Hybrid ×2) with multi-rule stacking, 4 custom charsets, and skip/limit for keyspace splitting
 
 **Process Control**
-Pause, Resume, Checkpoint (Save & Exit), Restore, Kill — all wired to the actual hashcat/john process via `psutil` and `CTRL_BREAK`
+Pause, Resume, Checkpoint (Save & Exit), Restore, Kill — all wired to the actual hashcat/john process via `psutil` and `CTRL_BREAK` / `SIGINT`
 
 **Potfile Viewer**
 Searchable table of cracked hash:password pairs from both `hashcat.potfile` and `john.pot`
 
 **Auto Tool Setup**
-Discovers Hashcat and JtR automatically on first run. If not found, downloads them from within the app.
+Discovers Hashcat and JtR automatically on first run. On Windows, downloads them from within the app. On Linux, guides you to install via package manager.
 
 ---
 
@@ -78,11 +78,11 @@ Shatter/
 
 ## Quick Start
 
-**Portable (recommended)**
+### Windows (Portable)
 
 Download the latest release, extract, and run `Shatter.exe`. No installation required.
 
-**From source**
+### Windows (From source)
 
 ```bash
 git clone https://github.com/burakxrd/Shatter.git
@@ -91,7 +91,28 @@ pip install -r requirements.txt
 python shatter.pyw
 ```
 
-Requires Python 3.11+. Hashcat and JtR can be configured or downloaded from within the app on first launch.
+### Linux (From source)
+
+```bash
+# 1. Install system dependencies (Ubuntu/Debian)
+sudo apt install python3-gi gir1.2-webkit2-4.1 hashcat john
+
+# Fedora
+# sudo dnf install python3-gobject webkit2gtk4.1 hashcat john
+
+# Arch
+# sudo pacman -S python-gobject webkit2gtk-4.1 hashcat john
+
+# 2. Clone and run
+git clone https://github.com/burakxrd/Shatter.git
+cd Shatter
+pip install -r requirements.txt
+python3 shatter.pyw
+```
+
+> **Note:** On Linux, Hashcat and JtR are installed via your package manager. Shatter auto-discovers them in standard paths (`/usr/bin`, `/usr/share/john`, etc.). If installed elsewhere, set the paths manually in Settings → Tool Paths.
+
+Requires Python 3.11+.
 
 ---
 

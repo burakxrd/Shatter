@@ -149,6 +149,18 @@ class CrackMixin:
         return _ok({"resumed": ok})
 
     def checkpoint_crack(self) -> dict:
+        import time
+
+        # If the engine is still starting (process not yet spawned), wait briefly
+        # so the CTRL_BREAK signal has a target. Retry up to 3 times (1.5s total).
+        for attempt in range(3):
+            proc = self._crack_manager._active_engine.process._active_proc
+            if proc is not None and proc.poll() is None:
+                break  # process is alive, proceed
+            if not self._crack_manager._starting and not self._crack_manager.is_running:
+                break  # nothing to checkpoint
+            time.sleep(0.5)
+
         session_name, restore_path = self._crack_manager.last_session_info
         self._crack_manager.checkpoint()
         if restore_path:
