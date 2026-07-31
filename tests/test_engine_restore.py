@@ -176,7 +176,8 @@ class TestRunHashcat:
             engine._run_hashcat(["fake_cmd"], lambda l: None)
 
         _, kwargs = engine.process.stream_process.call_args
-        assert kwargs.get("creation_flags") == subprocess.CREATE_NEW_PROCESS_GROUP
+        expected_flag = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        assert kwargs.get("creation_flags") == expected_flag
 
 
 # ---------------------------------------------------------------------------

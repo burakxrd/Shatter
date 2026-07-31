@@ -213,7 +213,7 @@ class HashcatEngine(BaseEngine):
         if restore_file:
             self._last_restore_file = restore_file
 
-        cflags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
+        cflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if sys.platform == "win32" else 0
         return self.process.stream_process(
             cmd,
             cwd=self._get_hashcat_cwd(),

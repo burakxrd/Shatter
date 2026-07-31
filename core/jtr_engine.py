@@ -131,7 +131,7 @@ class JtrEngine(BaseEngine):
         cmd = self._build_jtr_cmd(jtr_format, settings)
         on_output("─" * 60 + "\n")
         
-        cflags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
+        cflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if sys.platform == "win32" else 0
 
         rc = self.process.stream_process(
             cmd, cwd=self._get_jtr_cwd(), on_output=on_output, on_done=lambda: None,
