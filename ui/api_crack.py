@@ -16,15 +16,26 @@ class CrackMixin:
 
     def _make_output_callback(self):
         """Return the line-by-line output callback used by both crack and restore."""
+        
+        # 1. Determine active engine ONCE
+        engine_name = self._crack_manager.running_engine_name
+        
+        # 2. Import and select parser ONCE
+        if engine_name == "jtr":
+            from core.jtr_event_parser import parse_jtr_line
+            parser_func = parse_jtr_line
+        else:
+            from core.hc_event_parser import parse_hc_line
+            parser_func = parse_hc_line
+
+        # 3. Fast inner loop
         def _out(line):
-            if self._crack_manager.running_engine_name == "jtr":
-                from core.jtr_event_parser import parse_jtr_line
-                ev = parse_jtr_line(line)
-            else:
-                from core.hc_event_parser import parse_hc_line
-                ev = parse_hc_line(line)
+            ev = parser_func(line)
             if ev:
+                if ev.get("type") == "hash_cracked":
+                    self._crack_manager.mark_cracked()
                 self._emit_event(ev)
+                
         return _out
 
     def _make_done_callback(self):
@@ -73,12 +84,56 @@ class CrackMixin:
         if self._crack_manager.is_running:
             return self._engine_running_error()
 
+        from core.hc_event_parser import parse_hc_line
+
+        # Track the current hash mode so we can pair it with its speed line.
+        _current_mode: dict = {}  # {"mode": "0", "name": "MD5"}
+
         def _out(line):
-            self._emit_event({"type": "info", "data": {"message": line.strip()}})
+            nonlocal _current_mode
+            ev = parse_hc_line(line)
+            if ev is None:
+                return  # noise — filtered out
+
+            t = ev["type"]
+
+            if t == "hash_mode":
+                # Remember current hash mode; don't emit yet — wait for speed
+                _current_mode = ev["data"]
+                return
+
+            if t == "speed":
+                # Pair with current hash mode and emit a combined result
+                mode_name = _current_mode.get("name", "Unknown")
+                mode_code = _current_mode.get("mode", "?")
+                speed_val = ev["data"].get("speed", "?")
+                self._emit_event({
+                    "type": "benchmark_result",
+                    "data": {
+                        "mode": mode_code,
+                        "name": mode_name,
+                        "speed": speed_val,
+                    }
+                })
+                return
+
+            if t in ("session_start", "device_info"):
+                self._emit_event(ev)
+                return
+
+            if t == "error":
+                self._emit_event(ev)
+                return
+
+            # Ignore everything else (separators, log noise, status lines, etc.)
 
         def _done():
             self._emit_event({"type": "success", "data": {"message": "Benchmark complete."}})
             self._emit_event({"type": "status", "data": {"status": "Stopped"}})
+
+        self._emit_event({"type": "separator"})
+        self._emit_event({"type": "info", "data": {"message": f"Speed Test — Device #{device_id}"}})
+        self._crack_manager.mark_starting()
 
         threading.Thread(
             target=self._crack_manager.run_benchmark,

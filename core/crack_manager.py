@@ -17,6 +17,11 @@ class CrackManager:
         self.active_engine_name = "hashcat"
         self._active_engine = self.hc_engine
         self._starting = False
+        self._cracked_live = False
+
+    def mark_cracked(self) -> None:
+        """Called by the API/Parser when a cracked password is caught live."""
+        self._cracked_live = True
 
     def _activate_engine(self, engine_name: str) -> None:
         """Safely switches the active engine."""
@@ -67,13 +72,15 @@ class CrackManager:
 
     def run_benchmark(self, device_id: str, on_output: Callable[[str], None], on_done: Callable[[], None]) -> None:
         self._activate_engine("hashcat")
-        self.hc_engine.run_benchmark(device_id, on_output, on_done)
+        self.hc_engine.set_callbacks(on_output, lambda: self._on_engine_done(on_done))
+        self.hc_engine.run_benchmark(device_id)
 
     def run_restore(self, session_name: str, restore_file_path: str, on_output: Callable[[str], None], on_done: Callable[[], None]) -> None:
         # Currently only supporting hashcat restore
         self._starting = True
         self._activate_engine("hashcat")
-        self.hc_engine.run_restore(session_name, restore_file_path, on_output, lambda: self._on_engine_done(on_done))
+        self.hc_engine.set_callbacks(on_output, lambda: self._on_engine_done(on_done))
+        self.hc_engine.run_restore(session_name, restore_file_path)
 
     def stop(self) -> None:
         self._active_engine.stop()
@@ -126,14 +133,55 @@ class CrackManager:
     ) -> None:
         engine_choice = settings.get("engine", "hashcat")
         self._activate_engine(engine_choice)
+        engine = self._active_engine
+        
+        mode = settings.get("jtr_format") if engine_choice == "jtr" else m_value
+        
+        # 1. Register callbacks (with double-check in on_done)
+        self._cracked_live = False
+        engine.set_callbacks(
+            on_output, 
+            lambda: self._on_engine_done(on_done, engine, hash_value, mode, settings, on_output)
+        )
 
+        # 2. Pre-run check (Early Exit)
+        cracked_pw = engine.check_potfile(hash_value, mode, settings)
+        if cracked_pw:
+            on_output("─" * 60 + "\n")
+            on_output("[+] Password already cracked (from potfile)!\n\n")
+            on_output(f"    ✅  PASSWORD:  {cracked_pw}\n\n")
+            on_output("─" * 60 + "\n")
+            on_output("[*] Use 'Disable Potfile' in Advanced tab to re-crack.\n")
+            # Call on_done directly, we didn't start the engine
+            self._starting = False
+            on_done()
+            return
+
+        # 3. Start engine
         if engine_choice == "jtr":
-            jtr_format = settings.get("jtr_format") 
-            self.jtr_engine.run_crack(hash_value, jtr_format, settings, on_output, lambda: self._on_engine_done(on_done))
+            self.jtr_engine.run_crack(hash_value, mode, settings)
         else:
-            self.hc_engine.run_crack(hash_value, m_value, settings, on_output, lambda: self._on_engine_done(on_done))
+            self.hc_engine.run_crack(hash_value, m_value, settings)
 
-    def _on_engine_done(self, user_callback: Callable[[], None]) -> None:
-        """Clean up state when the engine finishes."""
+    def _on_engine_done(
+        self, 
+        user_callback: Callable[[], None],
+        engine=None,
+        hash_value: str | None = None,
+        mode: str | None = None,
+        settings: dict | None = None,
+        on_output: Callable[[str], None] | None = None,
+    ) -> None:
+        """Clean up state when the engine finishes.
+        Optionally double-checks the potfile to ensure cracked passwords aren't missed
+        if the event parser drops a log line.
+        """
         self._starting = False
+        
+        # Post-run double check (only for run_crack, not benchmark/restore)
+        if engine and hash_value and mode and settings and on_output and not self._cracked_live:
+            cracked_pw = engine.check_potfile(hash_value, mode, settings)
+            if cracked_pw:
+                on_output(f"\n    ✅  PASSWORD FOUND:  {cracked_pw}\n\n")
+                
         user_callback()

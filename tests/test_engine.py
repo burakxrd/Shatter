@@ -31,7 +31,7 @@ class TestBuildHashcatCmd:
         return defaults
 
     def test_basic_wordlist(self, engine):
-        cmd = engine._build_hashcat_cmd("0", self._base_settings())
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(), Path("dummy.txt"))
         assert "-a" in cmd
         assert "0" in cmd[cmd.index("-a") + 1]
         assert "-m" in cmd
@@ -40,14 +40,14 @@ class TestBuildHashcatCmd:
     def test_mask_mode(self, engine):
         cmd = engine._build_hashcat_cmd("0", self._base_settings(
             attack_mode="3", mask="?a?a?a?a", wordlist=""
-        ))
+        ), Path("dummy.txt"))
         assert "-a" in cmd and cmd[cmd.index("-a") + 1] == "3"
         assert "?a?a?a?a" in cmd
 
     def test_hybrid_mode6(self, engine):
         cmd = engine._build_hashcat_cmd("1000", self._base_settings(
             attack_mode="6", mask="?d?d?d"
-        ))
+        ), Path("dummy.txt"))
         assert "-a" in cmd and cmd[cmd.index("-a") + 1] == "6"
         # Mode 6: wordlist first, then mask
         wl_idx = cmd.index("C:/wordlists/rockyou.txt")
@@ -57,7 +57,7 @@ class TestBuildHashcatCmd:
     def test_hybrid_mode7(self, engine):
         cmd = engine._build_hashcat_cmd("1000", self._base_settings(
             attack_mode="7", mask="?d?d?d"
-        ))
+        ), Path("dummy.txt"))
         # Mode 7: mask first, then wordlist
         wl_idx = cmd.index("C:/wordlists/rockyou.txt")
         mask_idx = cmd.index("?d?d?d")
@@ -66,50 +66,48 @@ class TestBuildHashcatCmd:
     def test_multi_rule(self, engine):
         cmd = engine._build_hashcat_cmd("0", self._base_settings(
             rules=["best64.rule", "toggles.rule"]
-        ))
+        ), Path("dummy.txt"))
         r_indices = [i for i, x in enumerate(cmd) if x == "-r"]
         assert len(r_indices) == 2
         assert cmd[r_indices[0] + 1] == "best64.rule"
         assert cmd[r_indices[1] + 1] == "toggles.rule"
 
     def test_single_rule_backward_compat(self, engine):
-        cmd = engine._build_hashcat_cmd("0", self._base_settings(rule="old.rule"))
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(rule="old.rule"), Path("dummy.txt"))
         assert "-r" in cmd
         assert "old.rule" in cmd
 
     def test_optimized_kernel(self, engine):
-        cmd = engine._build_hashcat_cmd("0", self._base_settings(optimized_kernel=True))
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(optimized_kernel=True), Path("dummy.txt"))
         assert "-O" in cmd
 
     def test_session(self, engine):
-        cmd = engine._build_hashcat_cmd("0", self._base_settings(session_name="test_session"))
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(session_name="test_session"), Path("dummy.txt"))
         assert "--session" in cmd
         assert "test_session" in cmd
 
     def test_disable_potfile(self, engine):
-        cmd = engine._build_hashcat_cmd("0", self._base_settings(disable_potfile=True))
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(disable_potfile=True), Path("dummy.txt"))
         assert "--potfile-disable" in cmd
 
     def test_status_timer(self, engine):
-        cmd = engine._build_hashcat_cmd("0", self._base_settings())
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(), Path("dummy.txt"))
         assert "--status" in cmd
         assert "--status-timer=2" in cmd
 
     def test_hash_file_path(self, engine):
-        cmd = engine._build_hashcat_cmd("0", self._base_settings(
-            hash_file_path="C:/hashes/dump.txt"
-        ))
-        assert "C:/hashes/dump.txt" in cmd
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(), Path("C:/hashes/dump.txt"))
+        assert "C:\\hashes\\dump.txt" in cmd or "C:/hashes/dump.txt" in cmd
 
     def test_custom_charset(self, engine):
         cmd = engine._build_hashcat_cmd("0", self._base_settings(
             custom_charset_1="?l?d"
-        ))
+        ), Path("dummy.txt"))
         assert "-1" in cmd
         assert "?l?d" in cmd
 
     def test_skip_and_limit(self, engine):
-        cmd = engine._build_hashcat_cmd("0", self._base_settings(skip="100", limit="500"))
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(skip="100", limit="500"), Path("dummy.txt"))
         assert "-s" in cmd and "100" in cmd
         assert "--limit" in cmd and "500" in cmd
 

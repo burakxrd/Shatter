@@ -3,6 +3,7 @@ Shatter — Advanced Hash Cracker
 Main application entry point.
 """
 
+import atexit
 import logging
 import sys
 from pathlib import Path
@@ -20,6 +21,16 @@ def main() -> None:
 
     # API Bridge
     api = Api()
+
+    # Ensure running engine processes are killed on exit (covers all exit paths:
+    # in-app close button, OS window close, Alt+F4, interpreter shutdown, etc.)
+    def _cleanup():
+        try:
+            api._crack_manager.stop()
+        except Exception:
+            pass
+
+    atexit.register(_cleanup)
 
     # Create frameless pywebview window
     html_path = str(BUNDLE_DIR / "ui" / "web" / "index.html")

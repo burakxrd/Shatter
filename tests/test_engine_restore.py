@@ -84,20 +84,19 @@ class TestHashcatExitMessage:
 class TestNewFlags:
 
     def test_disable_self_test(self, engine):
-        cmd = engine._build_hashcat_cmd("0", _base_settings(disable_self_test=True))
+        cmd = engine._build_hashcat_cmd("0", _base_settings(disable_self_test=True), Path("dummy.txt"))
         assert "--self-test-disable" in cmd
 
     def test_disable_self_test_off_by_default(self, engine):
-        cmd = engine._build_hashcat_cmd("0", _base_settings(disable_self_test=False))
+        cmd = engine._build_hashcat_cmd("0", _base_settings(disable_self_test=False), Path("dummy.txt"))
         assert "--self-test-disable" not in cmd
 
     def test_restore_file_path_in_cmd(self, engine):
-        """When session_name is set, --restore-file-path should appear."""
-        cmd = engine._build_hashcat_cmd("0", _base_settings(session_name="mycrack"))
+        cmd = engine._build_hashcat_cmd("0", _base_settings(session_name="mycrack"), Path("dummy.txt"))
         assert "--restore-file-path" in cmd
 
     def test_session_arg_in_cmd(self, engine):
-        cmd = engine._build_hashcat_cmd("0", _base_settings(session_name="mycrack"))
+        cmd = engine._build_hashcat_cmd("0", _base_settings(session_name="mycrack"), Path("dummy.txt"))
         assert "--session" in cmd
         assert "mycrack" in cmd
 
@@ -112,21 +111,21 @@ class TestSessionDedup:
     def test_first_shatter_no_suffix(self, engine, tmp_path, monkeypatch):
         """If sessions dir is clean, first session is 'shatter.restore'."""
         monkeypatch.setattr("core.hc_engine.SESSIONS_DIR", tmp_path)
-        cmd = engine._build_hashcat_cmd("0", _base_settings(session_name="shatter"))
+        cmd = engine._build_hashcat_cmd("0", _base_settings(session_name="shatter"), Path("dummy.txt"))
         restore_arg = cmd[cmd.index("--restore-file-path") + 1]
         assert restore_arg.endswith("shatter.restore")
 
     def test_custom_name_no_suffix(self, engine, tmp_path, monkeypatch):
         """Custom session names never get numbered suffixes."""
         monkeypatch.setattr("core.hc_engine.SESSIONS_DIR", tmp_path)
-        cmd = engine._build_hashcat_cmd("0", _base_settings(session_name="mycrack"))
+        cmd = engine._build_hashcat_cmd("0", _base_settings(session_name="mycrack"), Path("dummy.txt"))
         restore_arg = cmd[cmd.index("--restore-file-path") + 1]
         assert restore_arg.endswith("mycrack.restore")
 
     def test_last_session_tracked_after_build(self, engine, tmp_path, monkeypatch):
         """_last_session and _last_restore_file are set after _build_hashcat_cmd."""
         monkeypatch.setattr("core.hc_engine.SESSIONS_DIR", tmp_path)
-        engine._build_hashcat_cmd("0", _base_settings(session_name="tracker"))
+        engine._build_hashcat_cmd("0", _base_settings(session_name="tracker"), Path("dummy.txt"))
         assert engine._last_session == "tracker"
         assert engine._last_restore_file is not None
         assert "tracker" in str(engine._last_restore_file)
@@ -143,8 +142,8 @@ class TestRunHashcat:
         engine.process = MagicMock()
         engine.process.stream_process.return_value = 0
 
-        engine._run_hashcat(["fake_cmd"], lambda l: None,
-                             session_name="s1", restore_file=Path("s1.restore"))
+        engine.set_callbacks(lambda l: None, lambda: None)
+        engine._run_hashcat(["fake_cmd"], session_name="s1", restore_file=Path("s1.restore"))
 
         assert engine._last_session == "s1"
         assert engine._last_restore_file == Path("s1.restore")
@@ -154,8 +153,8 @@ class TestRunHashcat:
         engine.process.stream_process.return_value = 0
         rf = Path("custom.restore")
 
-        engine._run_hashcat(["fake_cmd"], lambda l: None,
-                             session_name="custom", restore_file=rf)
+        engine.set_callbacks(lambda l: None, lambda: None)
+        engine._run_hashcat(["fake_cmd"], session_name="custom", restore_file=rf)
 
         assert engine._last_restore_file == rf
 
@@ -163,7 +162,8 @@ class TestRunHashcat:
         engine.process = MagicMock()
         engine.process.stream_process.return_value = 1  # EXHAUSTED
 
-        rc = engine._run_hashcat(["fake_cmd"], lambda l: None)
+        engine.set_callbacks(lambda l: None, lambda: None)
+        rc = engine._run_hashcat(["fake_cmd"], session_name="s", restore_file=Path("s.restore"))
         assert rc == 1
 
     def test_create_new_process_group_flag_on_windows(self, engine):
@@ -200,11 +200,10 @@ class TestRunRestoreCommand:
         engine.process.stream_process.side_effect = fake_stream
 
         output_lines = []
+        engine.set_callbacks(output_lines.append, lambda: None)
         engine.run_restore(
             session_name,
             restore_file_path,
-            on_output=output_lines.append,
-            on_done=lambda: None,
         )
         return captured.get("cmd", []), output_lines
 
@@ -233,11 +232,10 @@ class TestRunRestoreCommand:
         engine.process = MagicMock()
         engine.process.stream_process.return_value = 0
 
+        engine.set_callbacks(lambda l: None, lambda: None)
         engine.run_restore(
             "mycrack",
             "C:/sessions/mycrack.restore",
-            on_output=lambda l: None,
-            on_done=lambda: None,
         )
         assert engine._last_session == "mycrack"
         assert engine._last_restore_file == Path("C:/sessions/mycrack.restore")
@@ -248,8 +246,8 @@ class TestRunRestoreCommand:
         engine.process.stream_process.return_value = 1
 
         lines = []
-        engine.run_restore("s", "C:/s.restore",
-                            on_output=lines.append, on_done=lambda: None)
+        engine.set_callbacks(lines.append, lambda: None)
+        engine.run_restore("s", "C:/s.restore")
 
         combined = "\n".join(lines)
         assert "EXHAUSTED" in combined
@@ -260,8 +258,8 @@ class TestRunRestoreCommand:
         engine.process.stream_process.return_value = 2
 
         lines = []
-        engine.run_restore("s", "C:/s.restore",
-                            on_output=lines.append, on_done=lambda: None)
+        engine.set_callbacks(lines.append, lambda: None)
+        engine.run_restore("s", "C:/s.restore")
 
         combined = "\n".join(lines).lower()
         assert "checkpoint" in combined or "abort" in combined
@@ -286,18 +284,16 @@ class TestRunRestoreOnDone:
         engine.process.stream_process.return_value = 0
         done_called = []
 
-        engine.run_restore("s", "C:/s.restore",
-                            on_output=lambda l: None,
-                            on_done=lambda: done_called.append(True))
+        engine.set_callbacks(lambda l: None, lambda: done_called.append(True))
+        engine.run_restore("s", "C:/s.restore")
 
         assert done_called == [True]
 
     def test_on_done_called_on_invalid_session(self, engine):
         """Even if session_name is invalid, on_done must be called."""
         done_called = []
-        engine.run_restore("bad name!!", "C:/s.restore",
-                            on_output=lambda l: None,
-                            on_done=lambda: done_called.append(True))
+        engine.set_callbacks(lambda l: None, lambda: done_called.append(True))
+        engine.run_restore("bad name!!", "C:/s.restore")
         assert done_called == [True]
 
 

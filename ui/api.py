@@ -268,5 +268,10 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         return _ok()
 
     def close(self):
+        # Kill any running engine process before destroying the window
+        try:
+            self._crack_manager.stop()
+        except Exception:
+            pass
         if self._window:
             self._window.destroy()

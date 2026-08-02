@@ -1,7 +1,6 @@
 import logging
 import subprocess
 import sys
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -10,16 +9,26 @@ from core.process import ManagedProcess
 
 log = logging.getLogger(__name__)
 
-TARGET_HASH_FILE = TEMP_DIR / "target_hash.txt"
 SESSIONS_DIR = TEMP_DIR / "sessions"
 SESSIONS_DIR.mkdir(exist_ok=True)
 
 from core.engine_base import BaseEngine
 
 class HashcatEngine(BaseEngine):
-    """Manages Hashcat command building and execution using ManagedProcess."""
+    """Manages Hashcat command building and execution using ManagedProcess.
+
+    The engine's job is strictly:
+      1. Build the command from settings (_build_hashcat_cmd)
+      2. Stream the subprocess via ManagedProcess
+      3. Emit raw stdout lines via self._on_output
+      4. Signal completion via self._on_done
+
+    Password detection, event parsing, and UI updates are NOT this class's
+    responsibility — they belong to the parser / manager / UI layers.
+    """
 
     def __init__(self, hashcat_exe: Path | None = None, hashcat_dir: Path | None = None) -> None:
+        super().__init__()
         self.hashcat_exe = hashcat_exe
         self.hashcat_dir = hashcat_dir
         self.process = ManagedProcess()
@@ -56,10 +65,21 @@ class HashcatEngine(BaseEngine):
     def is_paused(self) -> bool:
         return self.process.is_paused
 
-    def _hashcat_show(self, m_value: str) -> str | None:
+    # ------------------------------------------------------------------ #
+    # Hash file helpers                                                    #
+    # ------------------------------------------------------------------ #
+
+    @staticmethod
+    def _target_hash_file(session_id: str) -> Path:
+        """Return a session-scoped hash file path (avoids race conditions
+        when running multiple cracks concurrently)."""
+        return TEMP_DIR / f"target_{session_id}.txt"
+
+    def _hashcat_show(self, m_value: str, hash_file: Path) -> str | None:
+        """Run hashcat --show and return the cracked password, or None."""
         try:
             result = self.process.run_quiet(
-                [str(self._get_hashcat_exe()), "-m", m_value, "--show", str(TARGET_HASH_FILE)],
+                [str(self._get_hashcat_exe()), "-m", m_value, "--show", str(hash_file)],
                 cwd=self._get_hashcat_cwd(),
             )
             output = result.stdout.strip()
@@ -72,7 +92,12 @@ class HashcatEngine(BaseEngine):
             pass
         return None
 
-    def _build_hashcat_cmd(self, m_value: str, settings: dict[str, Any]) -> list[str]:
+    # ------------------------------------------------------------------ #
+    # Command builder                                                      #
+    # ------------------------------------------------------------------ #
+
+    def _build_hashcat_cmd(self, m_value: str, settings: dict[str, Any],
+                           hash_file: Path) -> list[str]:
         from core.sanitizer import validate_cli_arg
         cmd = [str(self._get_hashcat_exe())]
         a_mode = settings.get("attack_mode", "0")
@@ -154,8 +179,7 @@ class HashcatEngine(BaseEngine):
         if settings.get("limit"):
             cmd += ["--limit", settings["limit"]]
 
-        hash_file = settings.get("hash_file_path") or str(TARGET_HASH_FILE)
-        cmd.append(hash_file)
+        cmd.append(str(hash_file))
 
         mask = settings.get("mask")
         if mask:
@@ -191,22 +215,25 @@ class HashcatEngine(BaseEngine):
         return cmd
 
     # ------------------------------------------------------------------ #
-    # Internal helpers                                                     #
+    # Internal runner                                                      #
     # ------------------------------------------------------------------ #
+
+    def _ensure_callbacks(self) -> None:
+        """Guard: crash early if set_callbacks() was not called."""
+        if not self._on_output or not self._on_done:
+            raise RuntimeError(
+                "Callbacks not set! Call set_callbacks() before running the engine."
+            )
 
     def _run_hashcat(
         self,
         cmd: list[str],
-        on_output: Callable[[str], None],
         session_name: str | None = None,
         restore_file: "Path | None" = None,
     ) -> int:
         """Stream a hashcat command, track session info, and return the exit code.
 
-        This is the single place where:
-        - _last_session / _last_restore_file are updated (for checkpoint feedback)
-        - creation_flags are set (CREATE_NEW_PROCESS_GROUP for CTRL_BREAK)
-        - stream_process is called
+        Uses self._on_output for stdout streaming (set via set_callbacks).
         """
         if session_name:
             self._last_session = session_name
@@ -217,7 +244,7 @@ class HashcatEngine(BaseEngine):
         return self.process.stream_process(
             cmd,
             cwd=self._get_hashcat_cwd(),
-            on_output=on_output,
+            on_output=self._on_output,
             on_done=lambda: None,
             creation_flags=cflags,
             store_proc=True,
@@ -227,12 +254,27 @@ class HashcatEngine(BaseEngine):
     def _hashcat_exit_message(rc: int) -> str | None:
         """Return a human-readable summary for a hashcat exit code, or None for rc==0."""
         if rc == 1:
-            return "\n    \u274c  EXHAUSTED \u2014 Password not found in wordlist/mask.\n\n"
+            return "\n    ❌  EXHAUSTED — Password not found in wordlist/mask.\n\n"
         if rc == 2:
             return "[*] Hashcat aborted (checkpoint or quit).\n"
         if rc == 0:
             return None  # handled by the caller (cracked / finished)
         return f"[*] Hashcat exited with code {rc}.\n"
+
+    def check_potfile(self, hash_value: str, mode: str, settings: dict) -> str | None:
+        """Implements BaseEngine.check_potfile."""
+        if settings.get("disable_potfile") or settings.get("hash_file_path"):
+            return None
+        
+        session_id = settings.get("session_name", "shatter")
+        hash_file = self._target_hash_file(session_id)
+        
+        try:
+            hash_file.write_text(hash_value, encoding="utf-8")
+        except OSError:
+            return None
+            
+        return self._hashcat_show(mode, hash_file)
 
     # ------------------------------------------------------------------ #
     # Public API                                                           #
@@ -243,65 +285,36 @@ class HashcatEngine(BaseEngine):
         hash_value: str,
         m_value: str,
         settings: dict,
-        on_output: Callable[[str], None],
-        on_done: Callable[[], None],
     ) -> None:
+        """Run a hashcat crack.  Callbacks must be set via set_callbacks() first."""
+        self._ensure_callbacks()
+
+        session_id = settings.get("session_name", "shatter")
+        hash_file = self._target_hash_file(session_id)
+
         hash_file_path = settings.get("hash_file_path")
         if not hash_file_path:
             try:
-                TARGET_HASH_FILE.write_text(hash_value, encoding="utf-8")
+                hash_file.write_text(hash_value, encoding="utf-8")
             except OSError as e:
-                on_output(f"[!] Failed to write hash file: {e}\n")
-                on_done()
+                self._on_output(f"[!] Failed to write hash file: {e}\n")
+                self._on_done()
                 return
+        actual_hash_file = hash_file_path or str(hash_file)
+        cmd = self._build_hashcat_cmd(m_value, settings, Path(actual_hash_file))
+        self._on_output("─" * 60 + "\n")
 
-        if not settings.get("disable_potfile") and not hash_file_path:
-            existing_pw = self._hashcat_show(m_value)
-            if existing_pw:
-                on_output("\u2500" * 60 + "\n")
-                on_output("[+] Password already cracked (from potfile)!\n\n")
-                on_output(f"    \u2705  PASSWORD:  {existing_pw}\n\n")
-                on_output("\u2500" * 60 + "\n")
-                on_output("[*] Use 'Disable Potfile' in Advanced tab to re-crack.\n")
-                on_done()
-                return
-
-        cmd = self._build_hashcat_cmd(m_value, settings)
-        on_output("\u2500" * 60 + "\n")
-
-        # Capture cracked password from stdout (HASH:PASSWORD line).
-        # Works whether potfile is enabled or not.
-        _captured_pw: str | None = None
-
-        def _capturing_output(line: str) -> None:
-            nonlocal _captured_pw
-            on_output(line)
-            if _captured_pw is not None:
-                return
-            stripped = line.strip()
-            if not stripped or stripped.startswith(("[", "*", "#", "-", "=")):
-                return
-            target = hash_value.strip() if not hash_file_path else None
-            if target and stripped.startswith(target) and ":" in stripped[len(target):]:
-                _captured_pw = stripped[len(target) + 1:]
-
-        # Pull session info from the command we just built
         session_name = self._last_session
         restore_file = self._last_restore_file
-        rc = self._run_hashcat(cmd, _capturing_output, session_name, restore_file)
+        rc = self._run_hashcat(cmd, session_name, restore_file)
 
-        on_output(f"\n{'\u2500' * 60}\n")
-        cracked_pw = _captured_pw or (
-            self._hashcat_show(m_value) if not settings.get("disable_potfile") else None
-        )
-        if cracked_pw:
-            on_output(f"\n    \u2705  PASSWORD FOUND:  {cracked_pw}\n\n")
-        elif msg := self._hashcat_exit_message(rc):
-            on_output(msg)
+        self._on_output(f"\n{'─' * 60}\n")
+        if msg := self._hashcat_exit_message(rc):
+            self._on_output(msg)
         else:
-            on_output("[+] Hashcat finished successfully.\n")
+            self._on_output("[+] Hashcat finished successfully.\n")
 
-        on_done()
+        self._on_done()
 
     def get_devices(self) -> list[tuple[str, str]]:
         import re
@@ -328,32 +341,36 @@ class HashcatEngine(BaseEngine):
             devices.append(("1", "Default (No devices found)"))
         return devices
 
-    def run_benchmark(self, device_id: str, on_output: Callable[[str], None], on_done: Callable[[], None]) -> None:
+    def run_benchmark(self, device_id: str) -> None:
+        """Run a hashcat benchmark.  Callbacks must be set via set_callbacks() first."""
+        self._ensure_callbacks()
+
         cmd = [str(self._get_hashcat_exe()), "-b", "-d", device_id]
-        on_output(f"[*] Benchmarking Device ID: {device_id}\n")
-        on_output("─" * 60 + "\n")
+        self._on_output(f"[*] Benchmarking Device ID: {device_id}\n")
+        self._on_output("─" * 60 + "\n")
         
-        rc = self.process.stream_process(cmd, cwd=self._get_hashcat_cwd(), on_output=on_output, on_done=lambda: None)
+        rc = self._run_hashcat(cmd)
         
-        on_output(f"\n{'─' * 60}\n")
+        self._on_output(f"\n{'─' * 60}\n")
         if rc == 0:
-            on_output("[+] Benchmark finished successfully.\n")
+            self._on_output("[+] Benchmark finished successfully.\n")
         else:
-            on_output(f"[*] Benchmark exited with code {rc}.\n")
-        on_done()
+            self._on_output(f"[*] Benchmark exited with code {rc}.\n")
+        self._on_done()
 
     def run_restore(
         self,
         session_name: str,
         restore_file_path: str,
-        on_output: Callable[[str], None],
-        on_done: Callable[[], None],
     ) -> None:
+        """Restore a hashcat session.  Callbacks must be set via set_callbacks() first."""
+        self._ensure_callbacks()
+
         from core.sanitizer import validate_cli_arg
         valid, err = validate_cli_arg("session_name", session_name)
         if not valid:
-            on_output(f"[!] Invalid session_name: {err}\n")
-            on_done()
+            self._on_output(f"[!] Invalid session_name: {err}\n")
+            self._on_done()
             return
 
         cmd = [
@@ -364,16 +381,16 @@ class HashcatEngine(BaseEngine):
             "--status", "--status-timer=2",
         ]
 
-        on_output(f"[*] Restoring session: {session_name}\n")
-        on_output(f"[*] Restore file: {restore_file_path}\n")
-        on_output("\u2500" * 60 + "\n")
+        self._on_output(f"[*] Restoring session: {session_name}\n")
+        self._on_output(f"[*] Restore file: {restore_file_path}\n")
+        self._on_output("─" * 60 + "\n")
 
-        rc = self._run_hashcat(cmd, on_output, session_name, Path(restore_file_path))
+        rc = self._run_hashcat(cmd, session_name, Path(restore_file_path))
 
-        on_output(f"\n{'\u2500' * 60}\n")
+        self._on_output(f"\n{'─' * 60}\n")
         if rc == 0:
-            on_output("[+] Restored session finished successfully.\n")
+            self._on_output("[+] Restored session finished successfully.\n")
         elif msg := self._hashcat_exit_message(rc):
-            on_output(msg)
+            self._on_output(msg)
 
-        on_done()
+        self._on_done()

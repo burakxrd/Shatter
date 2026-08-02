@@ -1,10 +1,15 @@
 """
 cap_parser.py — Scapy-based .cap/.pcap/.pcapng → hashcat hc22000 converter.
 
-Parses WPA/WPA2 4-way EAPOL handshakes from capture files
+Parses WPA/WPA2/WPA3-Transition 4-way EAPOL handshakes from capture files
 and outputs hash lines in hashcat mode 22000 format:
 
-  WPA*02*MIC*MAC_AP*MAC_STA*ESSID_HEX*NONCE_AP*EAPOL*MESSAGEPAIR
+  WPA*VV*MIC*MAC_AP*MAC_STA*ESSID_HEX*NONCE_AP*EAPOL*MESSAGEPAIR
+
+Where VV is the key descriptor version:
+  01 = HMAC-MD5/RC4  (WPA1)
+  02 = HMAC-SHA1/AES  (WPA2)
+  03 = AES-128-CMAC   (802.11w / WPA3-Transition)
 
 Scapy is imported lazily (only when a .cap file is actually parsed)
 to avoid triggering Npcap/WinPcap UAC prompts on every program launch.
@@ -13,23 +18,16 @@ to avoid triggering Npcap/WinPcap UAC prompts on every program launch.
 import os
 import struct
 
+from core.result import ParseResult
 
-def _get_essid(pkt, Dot11Elt) -> str | None:
-    """Extract ESSID from a Beacon or Probe Response frame."""
-    elt = pkt.getlayer(Dot11Elt)
-    while elt:
-        if elt.ID == 0:  # SSID tag
-            try:
-                return elt.info.decode("utf-8", errors="replace")
-            except Exception:
-                return None
-        elt = elt.payload.getlayer(Dot11Elt)
-    return None
 
+# ──────────────────────────────────────────────────────────────────────
+#  EAPOL key frame parsing
+# ──────────────────────────────────────────────────────────────────────
 
 def _parse_eapol_key(raw_bytes: bytes) -> dict | None:
-    """
-    Parse an EAPOL-Key frame and extract fields.
+    """Parse an EAPOL-Key frame and extract handshake fields.
+
     Layout (after EAPOL header ver+type+len = 4 bytes):
       [0]     Descriptor type
       [1:3]   Key Info
@@ -46,8 +44,17 @@ def _parse_eapol_key(raw_bytes: bytes) -> dict | None:
         return None
 
     key_info = struct.unpack(">H", raw_bytes[1:3])[0]
+    replay_counter = raw_bytes[5:13]
     nonce = raw_bytes[13:45]
     mic = raw_bytes[77:93]
+    key_data_len = struct.unpack(">H", raw_bytes[93:95])[0]
+
+    # Key descriptor version: 01=HMAC-MD5, 02=HMAC-SHA1, 03=AES-128-CMAC
+    key_ver = key_info & 0x0007
+
+    # Exact EAPOL frame length (for truncating Ethernet padding)
+    # = EAPOL header (4) + Key Descriptor header (95) + Key Data
+    total_eapol_len = 4 + 95 + key_data_len
 
     is_pairwise = bool(key_info & 0x0008)
     has_install = bool(key_info & 0x0040)
@@ -58,7 +65,7 @@ def _parse_eapol_key(raw_bytes: bytes) -> dict | None:
     if not is_pairwise:
         return None
 
-    # Message identification
+    # Identify which of the 4-way handshake messages this is
     if has_ack and not has_mic:
         msg_num = 1
     elif not has_ack and has_mic and not has_secure:
@@ -74,12 +81,60 @@ def _parse_eapol_key(raw_bytes: bytes) -> dict | None:
         "msg_num": msg_num,
         "nonce": nonce,
         "mic": mic,
+        "key_ver": key_ver,
+        "replay_counter": replay_counter,
+        "total_eapol_len": total_eapol_len,
     }
 
 
-def _load_scapy():
+# ──────────────────────────────────────────────────────────────────────
+#  Dot11 helpers
+# ──────────────────────────────────────────────────────────────────────
+
+def _get_essid(pkt, Dot11Elt) -> str | None:
+    """Extract ESSID from a Beacon or Probe Response frame."""
+    elt = pkt.getlayer(Dot11Elt)
+    while elt:
+        if elt.ID == 0:  # SSID tag
+            try:
+                return elt.info.decode("utf-8", errors="replace")
+            except Exception:
+                return None
+        elt = elt.payload.getlayer(Dot11Elt)
+    return None
+
+
+def _get_direction(dot11) -> tuple[str, str] | None:
+    """Determine (mac_ap, mac_sta) from Dot11 frame flags.
+
+    Returns None if direction cannot be determined or MACs are invalid.
     """
-    Lazy-load scapy with Npcap/WinPcap disabled.
+    to_ds = dot11.FCfield.to_DS if hasattr(dot11.FCfield, "to_DS") else (dot11.FCfield & 0x1)
+    from_ds = dot11.FCfield.from_DS if hasattr(dot11.FCfield, "from_DS") else (dot11.FCfield & 0x2)
+
+    if to_ds and not from_ds:
+        mac_ap, mac_sta = dot11.addr1, dot11.addr2
+    elif from_ds and not to_ds:
+        mac_ap, mac_sta = dot11.addr2, dot11.addr1
+    else:
+        return None
+
+    # Validate: must be standard 17-char MAC strings (aa:bb:cc:dd:ee:ff)
+    if not mac_ap or not isinstance(mac_ap, str) or len(mac_ap) != 17:
+        return None
+    if not mac_sta or not isinstance(mac_sta, str) or len(mac_sta) != 17:
+        return None
+
+    return mac_ap.lower(), mac_sta.lower()
+
+
+# ──────────────────────────────────────────────────────────────────────
+#  Scapy lazy loader
+# ──────────────────────────────────────────────────────────────────────
+
+def _load_scapy():
+    """Lazy-load scapy with Npcap/WinPcap disabled.
+
     Returns (PcapReader, Dot11, Dot11Beacon, Dot11ProbeResp, Dot11Elt, EAPOL).
     """
     import logging
@@ -101,82 +156,81 @@ def _load_scapy():
     return PcapReader, Dot11, Dot11Beacon, Dot11ProbeResp, Dot11Elt, EAPOL
 
 
+# ──────────────────────────────────────────────────────────────────────
+#  Main parser — single-pass PCAP reader
+# ──────────────────────────────────────────────────────────────────────
+
 def parse_cap_to_hc22000(filepath: str) -> list[str]:
-    """
-    Parse a .cap/.pcap/.pcapng file with scapy, extract WPA/WPA2
-    handshakes, and return hash lines in hashcat 22000 format.
+    """Parse a .cap/.pcap/.pcapng file and return hc22000 hash lines.
+
+    Single-pass design: collects ESSIDs and EAPOL messages in one read,
+    then matches handshake pairs and builds hash lines.
     """
     PcapReader, Dot11, Dot11Beacon, Dot11ProbeResp, Dot11Elt, EAPOL = _load_scapy()
 
-    # ── Pass 1: Collect ESSIDs from Beacons / Probe Responses ──
-    essid_map: dict[str, str] = {}  # bssid → essid
-
-    with PcapReader(filepath) as pcap:
-        for pkt in pcap:
-            if pkt.haslayer(Dot11Beacon) or pkt.haslayer(Dot11ProbeResp):
-                dot11 = pkt.getlayer(Dot11)
-                if dot11:
-                    bssid = dot11.addr3
-                    if bssid:
-                        essid = _get_essid(pkt, Dot11Elt)
-                        if essid:
-                            essid_map[bssid.lower()] = essid
-
-    # ── Pass 2: Collect EAPOL key messages ──
+    essid_map: dict[str, str] = {}   # bssid → essid
     eapol_msgs: list[dict] = []
 
+    # ── Single pass: collect ESSIDs + EAPOL messages together ──
     with PcapReader(filepath) as pcap:
         for i, pkt in enumerate(pcap):
-            if not pkt.haslayer(EAPOL):
-                continue
-
             dot11 = pkt.getlayer(Dot11)
             if not dot11:
                 continue
 
-            # Determine direction from flags
-            to_ds = dot11.FCfield.to_DS if hasattr(dot11.FCfield, "to_DS") else (dot11.FCfield & 0x1)
-            from_ds = dot11.FCfield.from_DS if hasattr(dot11.FCfield, "from_DS") else (dot11.FCfield & 0x2)
-
-            mac_ap: str | None = None
-            mac_sta: str | None = None
-
-            if to_ds and not from_ds:
-                mac_ap = dot11.addr1   # BSSID
-                mac_sta = dot11.addr2  # STA
-            elif from_ds and not to_ds:
-                mac_ap = dot11.addr2   # BSSID
-                mac_sta = dot11.addr1  # STA
-            else:
+            # Beacon / Probe Response → extract ESSID
+            if pkt.haslayer(Dot11Beacon) or pkt.haslayer(Dot11ProbeResp):
+                bssid = dot11.addr3
+                if bssid:
+                    bssid_lower = bssid.lower()
+                    # Skip if we already know this BSSID (avoids re-parsing
+                    # thousands of beacon frames for the same AP)
+                    if bssid_lower not in essid_map:
+                        essid = _get_essid(pkt, Dot11Elt)
+                        if essid:
+                            essid_map[bssid_lower] = essid
                 continue
 
-            # Strict validation: Ensure they exist, are strings, and look like standard MAC addresses (17 chars)
-            if not mac_ap or not isinstance(mac_ap, str) or len(mac_ap) != 17:
-                continue
-            if not mac_sta or not isinstance(mac_sta, str) or len(mac_sta) != 17:
+            # EAPOL key message → extract handshake data
+            if not pkt.haslayer(EAPOL):
                 continue
 
-            # Full EAPOL frame bytes
+            direction = _get_direction(dot11)
+            if not direction:
+                continue
+            mac_ap, mac_sta = direction
+
             eapol_layer = pkt.getlayer(EAPOL)
             eapol_raw = bytes(eapol_layer)
-
-            # Key descriptor starts after EAPOL header (4 bytes)
             key_data = eapol_raw[4:] if len(eapol_raw) > 4 else b""
+
             parsed = _parse_eapol_key(key_data)
             if not parsed:
                 continue
 
-            parsed["mac_ap"] = mac_ap.lower()
-            parsed["mac_sta"] = mac_sta.lower()
-            parsed["eapol_raw"] = eapol_raw
+            # Truncate padding: Scapy may include Ethernet trailer bytes
+            # that would cause hashcat to reject the hash as malformed.
+            eapol_trimmed = eapol_raw[:parsed["total_eapol_len"]]
+
+            parsed["mac_ap"] = mac_ap
+            parsed["mac_sta"] = mac_sta
+            parsed["eapol_raw"] = eapol_trimmed
             parsed["pkt_index"] = i
             eapol_msgs.append(parsed)
 
-    # ── Pass 3: Match handshake pairs and build hc22000 lines ──
+    # ── Match handshake pairs and build hc22000 lines ──
+    return _build_hc22000_lines(eapol_msgs, essid_map)
+
+
+def _build_hc22000_lines(
+    eapol_msgs: list[dict],
+    essid_map: dict[str, str],
+) -> list[str]:
+    """Match M1/M3 + M2 pairs and emit hc22000 hash lines."""
     results: list[str] = []
     seen: set[str] = set()
 
-    # Group by AP+STA pair
+    # Group messages by AP+STA pair
     pairs: dict[tuple[str, str], list[dict]] = {}
     for msg in eapol_msgs:
         key = (msg["mac_ap"], msg["mac_sta"])
@@ -189,10 +243,15 @@ def parse_cap_to_hc22000(filepath: str) -> list[str]:
         m2_list = [m for m in msgs if m["msg_num"] == 2]
 
         for m2 in m2_list:
-            # Find best matching M1/M3 (closest before M2 in packet order)
+            # Find the closest M1/M3 that precedes this M2 AND shares
+            # the same Replay Counter.  Without this check, a retransmitted
+            # M1 (with a new Anonce) could be incorrectly paired with an
+            # M2 that was actually a response to the *original* M1,
+            # producing a hash that hashcat can never crack.
             best = None
             for m in m1_m3:
-                if m["pkt_index"] < m2["pkt_index"]:
+                if (m["pkt_index"] < m2["pkt_index"]
+                        and m["replay_counter"] == m2["replay_counter"]):
                     if best is None or m["pkt_index"] > best["pkt_index"]:
                         best = m
             if best is None:
@@ -200,14 +259,15 @@ def parse_cap_to_hc22000(filepath: str) -> list[str]:
 
             anonce = best["nonce"]
             mic = m2["mic"]
+            key_ver = m2["key_ver"]
 
-            # Zero MIC in EAPOL frame copy
+            # Zero MIC in EAPOL frame copy for hashcat
             eapol_frame = bytearray(m2["eapol_raw"])
-            mic_offset = 4 + 77  # EAPOL hdr (4) + key descriptor offset to MIC (77)
+            mic_offset = 4 + 77  # EAPOL hdr (4) + offset to MIC field (77)
             if len(eapol_frame) > mic_offset + 16:
                 eapol_frame[mic_offset:mic_offset + 16] = b"\x00" * 16
 
-            # Message pair value
+            # Message pair: 0 = M1+M2, 2 = M3+M2
             mp = 0 if best["msg_num"] == 1 else 2
 
             mac_ap_hex = mac_ap.replace(":", "")
@@ -215,7 +275,7 @@ def parse_cap_to_hc22000(filepath: str) -> list[str]:
             essid_hex = essid.encode("utf-8").hex()
 
             hash_line = (
-                f"WPA*02*{mic.hex()}*{mac_ap_hex}*{mac_sta_hex}"
+                f"WPA*{key_ver:02x}*{mic.hex()}*{mac_ap_hex}*{mac_sta_hex}"
                 f"*{essid_hex}*{anonce.hex()}*{bytes(eapol_frame).hex()}*{mp:02x}"
             )
 
@@ -227,12 +287,12 @@ def parse_cap_to_hc22000(filepath: str) -> list[str]:
     return results
 
 
-from core.result import ParseResult
+# ──────────────────────────────────────────────────────────────────────
+#  Convenience wrapper
+# ──────────────────────────────────────────────────────────────────────
 
 def cap_to_hc22000_string(filepath: str) -> ParseResult:
-    """
-    Convenience wrapper: returns the hash lines or an error message.
-    """
+    """Parse a capture file and return hash lines or an error."""
     try:
         hashes = parse_cap_to_hc22000(filepath)
         if not hashes:

@@ -154,7 +154,9 @@ def detect_hash_type(hash_value: str) -> str:
         Formatted string like "MD5 (m=0)  |  NTLM (m=1000)"
         or "Unknown / Custom" if nothing matches.
     """
-    h = hash_value.strip()
+    # Take only the first line — users may paste multi-line hash lists,
+    # which would break regex anchors (^ and $).
+    h = hash_value.splitlines()[0].strip() if hash_value.strip() else ""
     if not h:
         return "None"
 
@@ -189,17 +191,8 @@ def detect_hash_type(hash_value: str) -> str:
             if hc_mode is not None and not extended:
                 candidates.append(f"{name} (m={hc_mode})")
 
-    # Limit to top 5 most popular to keep UI clean
-    if len(candidates) > 5:
-        candidates = candidates[:5]
-
-    # ── De-duplicate while preserving order ──
-    seen: set[str] = set()
-    unique: list[str] = []
-    for c in candidates:
-        if c not in seen:
-            seen.add(c)
-            unique.append(c)
+    # De-duplicate while preserving order, then limit to top 5
+    unique = list(dict.fromkeys(candidates))[:5]
 
     if not unique:
         return "Unknown / Custom"

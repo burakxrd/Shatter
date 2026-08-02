@@ -137,6 +137,12 @@ class TerminalManager {
                 this._onExtractDone(d);
                 break;
 
+            case 'benchmark_result': {
+                const label = `${d.name} (m=${d.mode})`;
+                this._addEventCard('⚡', `${label} — ${d.speed}`, 'info');
+                break;
+            }
+
             case 'separator': {
                 const sep = document.createElement('div');
                 sep.className = 'log-separator';
@@ -520,6 +526,10 @@ const terminal = new TerminalManager(
         onStatusDone: (status) => {
             if (isCracking) {
                 window.onCrackDone();
+            }
+            // Reset benchmark button if a benchmark was running
+            if (typeof isBenchmarking !== 'undefined' && isBenchmarking) {
+                resetBenchmarkButton();
             }
         }
     }
@@ -1071,11 +1081,49 @@ async function checkpointCrack() {
     await bridge.checkpointCrack();
 }
 
+let isBenchmarking = false;
+
 async function runBenchmark() {
-    if (isCracking) return;
+    if (isCracking || isBenchmarking) return;
     const device = document.getElementById('device-select').value;
+    const btn = document.getElementById('btn-speedtest');
+
+    isBenchmarking = true;
     terminal.open();
+
+    // Switch button to cancel mode
+    if (btn) {
+        btn.dataset.originalHtml = btn.innerHTML;
+        btn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+        </svg> Cancel`;
+        btn.onclick = stopBenchmark;
+        btn.classList.add('border-danger', 'text-danger');
+    }
+
     await bridge.runBenchmark(device);
+}
+
+async function stopBenchmark() {
+    try {
+        await bridge.stopCrack();
+    } catch (e) {
+        console.error('stopBenchmark failed:', e);
+    }
+    resetBenchmarkButton();
+}
+
+function resetBenchmarkButton() {
+    isBenchmarking = false;
+    const btn = document.getElementById('btn-speedtest');
+    if (btn) {
+        if (btn.dataset.originalHtml) {
+            btn.innerHTML = btn.dataset.originalHtml;
+            delete btn.dataset.originalHtml;
+        }
+        btn.onclick = runBenchmark;
+        btn.classList.remove('border-danger', 'text-danger');
+    }
 }
 
 // ── Settings ──

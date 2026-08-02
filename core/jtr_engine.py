@@ -1,7 +1,6 @@
 import logging
 import subprocess
 import sys
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -10,14 +9,13 @@ from core.process import ManagedProcess
 
 log = logging.getLogger(__name__)
 
-TARGET_HASH_FILE = TEMP_DIR / "target_hash.txt"
-
 from core.engine_base import BaseEngine
 
 class JtrEngine(BaseEngine):
     """Manages John the Ripper command building and execution using ManagedProcess."""
 
     def __init__(self, jtr_dir: Path | None = None) -> None:
+        super().__init__()
         self.jtr_dir = jtr_dir
         self.jtr_exe: Path | None = None
         self.process = ManagedProcess()
@@ -57,9 +55,19 @@ class JtrEngine(BaseEngine):
     def is_paused(self) -> bool:
         return self.process.is_paused
 
-    def _jtr_show(self, format_name: str | None = None) -> str | None:
+    # ------------------------------------------------------------------ #
+    # Hash file helpers                                                    #
+    # ------------------------------------------------------------------ #
+
+    @staticmethod
+    def _target_hash_file(session_id: str) -> Path:
+        """Return a session-scoped hash file path."""
+        return TEMP_DIR / f"target_{session_id}.txt"
+
+    def _jtr_show(self, format_name: str | None, hash_file: Path) -> str | None:
+        """Run john --show and return the cracked password, or None."""
         try:
-            cmd = [str(self._get_jtr_exe()), "--show", str(TARGET_HASH_FILE)]
+            cmd = [str(self._get_jtr_exe()), "--show", str(hash_file)]
             if format_name:
                 cmd.insert(1, f"--format={format_name}")
                 
@@ -70,14 +78,32 @@ class JtrEngine(BaseEngine):
             # E.g. "password123      (admin)"
             for line in output.splitlines():
                 if " (" in line and line.endswith(")"):
-                    return line.split(" (", 1)[0].strip()
+                    return line.rsplit(" (", 1)[0].strip()
                     
         except Exception:
             pass
         return None
 
-    def _build_jtr_cmd(self, jtr_format: str | None, settings: dict[str, Any]) -> list[str]:
-        from core.sanitizer import validate_cli_arg
+    def check_potfile(self, hash_value: str, mode: str | None, settings: dict) -> str | None:
+        """Implements BaseEngine.check_potfile for JtR."""
+        if settings.get("disable_potfile") or settings.get("hash_file_path"):
+            return None
+        
+        session_id = settings.get("session_name", "shatter_jtr")
+        hash_file = self._target_hash_file(session_id)
+        
+        try:
+            hash_file.write_text(hash_value, encoding="utf-8")
+        except OSError:
+            return None
+            
+        return self._jtr_show(mode, hash_file)
+
+    # ------------------------------------------------------------------ #
+    # Command builder                                                      #
+    # ------------------------------------------------------------------ #
+
+    def _build_jtr_cmd(self, jtr_format: str | None, settings: dict[str, Any], hash_file: Path) -> list[str]:
         cmd = [str(self._get_jtr_exe())]
         
         if jtr_format:
@@ -95,56 +121,53 @@ class JtrEngine(BaseEngine):
         # Add a status timer so we get regular output for progress bar
         cmd.append("--status-timer=2")
             
-        hash_file = settings.get("hash_file_path") or str(TARGET_HASH_FILE)
-        cmd.append(hash_file)
-
+        cmd.append(str(hash_file))
         return cmd
+
+    # ------------------------------------------------------------------ #
+    # Public API                                                           #
+    # ------------------------------------------------------------------ #
+
+    def _ensure_callbacks(self) -> None:
+        if not self._on_output or not self._on_done:
+            raise RuntimeError("Callbacks not set! Call set_callbacks() before running the engine.")
 
     def run_crack(
         self,
         hash_value: str,
         jtr_format: str | None,
         settings: dict,
-        on_output: Callable[[str], None],
-        on_done: Callable[[], None],
     ) -> None:
+        """Run a JtR crack. Callbacks must be set via set_callbacks() first."""
+        self._ensure_callbacks()
+
+        session_id = settings.get("session_name", "shatter_jtr")
+        hash_file = self._target_hash_file(session_id)
+
         hash_file_path = settings.get("hash_file_path")
         if not hash_file_path:
             try:
-                TARGET_HASH_FILE.write_text(hash_value, encoding="utf-8")
+                hash_file.write_text(hash_value, encoding="utf-8")
             except OSError as e:
-                on_output(f"[!] Failed to write hash file: {e}\n")
-                on_done()
+                self._on_output(f"[!] Failed to write hash file: {e}\n")
+                self._on_done()
                 return
 
-        # Check potfile
-        if not settings.get("disable_potfile") and not hash_file_path:
-            existing_pw = self._jtr_show(jtr_format)
-            if existing_pw:
-                on_output("─" * 60 + "\n")
-                on_output(f"[+] Password already cracked (from JtR potfile)!\n\n")
-                on_output(f"    ✅  PASSWORD:  {existing_pw}\n\n")
-                on_output("─" * 60 + "\n")
-                on_done()
-                return
-
-        cmd = self._build_jtr_cmd(jtr_format, settings)
-        on_output("─" * 60 + "\n")
+        actual_hash_file = hash_file_path or str(hash_file)
+        cmd = self._build_jtr_cmd(jtr_format, settings, Path(actual_hash_file))
+        self._on_output("─" * 60 + "\n")
         
         cflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if sys.platform == "win32" else 0
 
         rc = self.process.stream_process(
-            cmd, cwd=self._get_jtr_cwd(), on_output=on_output, on_done=lambda: None,
+            cmd, cwd=self._get_jtr_cwd(), on_output=self._on_output, on_done=lambda: None,
             creation_flags=cflags, store_proc=True,
         )
 
-        on_output(f"\n{'─' * 60}\n")
-        cracked_pw = self._jtr_show(jtr_format)
-        if cracked_pw:
-            on_output(f"\n    ✅  PASSWORD FOUND:  {cracked_pw}\n\n")
-        elif rc != 0:
-            on_output(f"[*] John the Ripper exited with code {rc}.\n")
+        self._on_output(f"\n{'─' * 60}\n")
+        if rc != 0:
+            self._on_output(f"[*] John the Ripper exited with code {rc}.\n")
         else:
-            on_output("[+] John the Ripper finished successfully.\n")
+            self._on_output("[+] John the Ripper finished successfully.\n")
 
-        on_done()
+        self._on_done()
