@@ -122,6 +122,23 @@ class TestSessionDedup:
         restore_arg = cmd[cmd.index("--restore-file-path") + 1]
         assert restore_arg.endswith("mycrack.restore")
 
+    def test_existing_checkpoint_survives_new_run(self, engine, tmp_path, monkeypatch):
+        """A saved default checkpoint is kept; the new run takes the next free name."""
+        monkeypatch.setattr("core.hc_engine.SESSIONS_DIR", tmp_path)
+        (tmp_path / "shatter.restore").write_text("saved")
+        cmd = engine._build_hashcat_cmd("0", _base_settings(session_name="shatter"), Path("dummy.txt"))
+        assert (tmp_path / "shatter.restore").read_text() == "saved"
+        assert cmd[cmd.index("--session") + 1] == "shatter1"
+        assert cmd[cmd.index("--restore-file-path") + 1] == str(tmp_path / "shatter1.restore")
+
+    def test_custom_session_with_checkpoint_raises(self, engine, tmp_path, monkeypatch):
+        """A custom name that already has a checkpoint is refused, not overwritten."""
+        monkeypatch.setattr("core.hc_engine.SESSIONS_DIR", tmp_path)
+        (tmp_path / "mycrack.restore").write_text("saved")
+        with pytest.raises(ValueError, match="already has a saved checkpoint"):
+            engine._build_hashcat_cmd("0", _base_settings(session_name="mycrack"), Path("dummy.txt"))
+        assert (tmp_path / "mycrack.restore").read_text() == "saved"
+
     def test_last_session_tracked_after_build(self, engine, tmp_path, monkeypatch):
         """_last_session and _last_restore_file are set after _build_hashcat_cmd."""
         monkeypatch.setattr("core.hc_engine.SESSIONS_DIR", tmp_path)

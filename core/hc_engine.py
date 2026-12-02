@@ -113,6 +113,31 @@ class HashcatEngine(BaseEngine):
     # Command builder                                                      #
     # ------------------------------------------------------------------ #
 
+    DEFAULT_SESSION = "shatter"
+
+    @classmethod
+    def _pick_restore_file(cls, session: str) -> tuple[str, Path]:
+        """Choose the session name and restore file for a new run.
+
+        Existing checkpoints are never deleted. The default name takes the first
+        free slot (shatter, shatter1, shatter2, ...); a custom name that already
+        has a checkpoint is refused.
+        """
+        if session == cls.DEFAULT_SESSION:
+            name, counter = session, 1
+            while (SESSIONS_DIR / f"{name}.restore").exists():
+                name = f"{session}{counter}"
+                counter += 1
+            return name, SESSIONS_DIR / f"{name}.restore"
+
+        restore_file = SESSIONS_DIR / f"{session}.restore"
+        if restore_file.exists():
+            raise ValueError(
+                f'Session "{session}" already has a saved checkpoint. '
+                "Restore it or choose another session name."
+            )
+        return session, restore_file
+
     def _build_hashcat_cmd(self, m_value: str, settings: dict[str, Any],
                            hash_file: Path) -> list[str]:
         from core.sanitizer import validate_cli_arg
@@ -138,38 +163,7 @@ class HashcatEngine(BaseEngine):
         if session:
             valid, err = validate_cli_arg("session_name", session)
             if valid:
-                DEFAULT_SESSION = "shatter"
-
-                # Always wipe ALL existing restore files for this session name from
-                # SESSIONS_DIR and the hashcat CWD so hashcat doesn't see a stale
-                # session and exit with code 4294967295 ("Session already exists").
-                for existing in SESSIONS_DIR.glob(f"{session}*.restore"):
-                    try:
-                        existing.unlink()
-                    except Exception:
-                        pass
-                old_cwd_restore = self._get_hashcat_cwd() / f"{session}.restore"
-                if old_cwd_restore.exists():
-                    try:
-                        old_cwd_restore.unlink()
-                    except Exception:
-                        pass
-
-                # Now pick the save path.
-                # For the default name ("shatter") keep a numbered history so previous
-                # sessions aren't lost — the NEW file will be written by hashcat during
-                # this run and we use the first free slot (shatter.restore,
-                # shatter1.restore, …) as the target path.
-                if session == DEFAULT_SESSION:
-                    restore_file = SESSIONS_DIR / f"{session}.restore"
-                    counter = 1
-                    # After the glob-delete above the dir should be clean; this guard
-                    # is a safety net in case something else created a file in between.
-                    while restore_file.exists():
-                        restore_file = SESSIONS_DIR / f"{session}{counter}.restore"
-                        counter += 1
-                else:
-                    restore_file = SESSIONS_DIR / f"{session}.restore"
+                session, restore_file = self._pick_restore_file(session)
 
                 cmd += ["--session", session]
                 cmd += ["--restore-file-path", str(restore_file)]
