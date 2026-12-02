@@ -43,7 +43,7 @@ Pause, Resume, Checkpoint (Save & Exit), Restore, Kill — all wired to the actu
 Searchable table of cracked hash:password pairs from both `hashcat.potfile` and `john.pot`
 
 **Auto Tool Setup**
-Discovers Hashcat and JtR automatically on first run. On Windows, downloads them from within the app. On Linux, guides you to install via package manager.
+Discovers Hashcat and JtR automatically on first run. On Windows, downloads them from within the app. On Linux, guides you to install via package manager. Downloads come from the official GitHub releases over HTTPS; they are not signature-checked, and the SHA-256 of each download is written to `temp/shatter.log` so you can compare it with the release page.
 
 ---
 
