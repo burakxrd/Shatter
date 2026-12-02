@@ -36,6 +36,9 @@ Built-in Scapy-based WPA/WPA2 handshake parser for `.cap`, `.pcap`, `.pcapng` �
 **Attack Modes**
 All 5 Hashcat modes (Wordlist, Combinator, Mask, Hybrid ×2) with multi-rule stacking, 4 custom charsets, and skip/limit for keyspace splitting
 
+**Engine Choice**
+Auto picks John the Ripper for hashes pulled by `*2john` tools, for hashes hashcat has no mode for, or when hashcat is missing; otherwise Hashcat. Either engine can be forced.
+
 **Process Control**
 Pause, Resume, Checkpoint (Save & Exit), Restore, Kill — all wired to the actual hashcat/john process via `psutil` and `CTRL_BREAK` / `SIGINT`
 
@@ -69,8 +72,8 @@ Shatter/
 │   ├── api_crack.py      # Crack / restore / checkpoint mixin
 │   ├── api_config.py     # Config and tool path management mixin
 │   ├── api_download.py   # Hashcat & JtR download mixin
-│   └── web/              # Frontend (HTML + CSS + vanilla JS)
-├── tests/                # pytest test suite (98 tests)
+│   └── web/              # Frontend: index.html, shatter.css (components), style.css (precompiled Tailwind), app.js
+├── tests/                # pytest suite (unit + GPU integration tests)
 └── temp/                 # Runtime config, sessions, logs
 ```
 
