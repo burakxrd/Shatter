@@ -98,6 +98,10 @@ class CrackManager:
         """Sets the 'starting' flag to prevent race conditions."""
         self._starting = True
 
+    def clear_starting(self) -> None:
+        """Clears the 'starting' flag after a run failed before the engine finished."""
+        self._starting = False
+
     @property
     def is_running(self) -> bool:
         """Check if any engine is currently running."""

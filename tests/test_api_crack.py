@@ -302,3 +302,37 @@ class TestEngineRunningError:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+# ---------------------------------------------------------------------------
+# Worker exceptions must not leave the manager stuck in "starting"
+# ---------------------------------------------------------------------------
+
+class TestWorkerExceptions:
+
+    def _failing_api(self):
+        from core.crack_manager import CrackManager
+        mgr = CrackManager()
+        mgr.run_crack = MagicMock(side_effect=FileNotFoundError("Hashcat not configured"))
+        return FakeCrackMixin(mgr), mgr
+
+    def _join_workers(self):
+        for t in threading.enumerate():
+            if t is not threading.current_thread() and t.daemon:
+                t.join(timeout=5)
+
+    def test_exception_emits_error_and_stopped(self):
+        api, _ = self._failing_api()
+        api.run_crack("5f4dcc3b5aa765d61d8327deb882cf99", "0", {})
+        self._join_workers()
+        errors = [e for e in api.emitted if e["type"] == "error"]
+        assert any("Hashcat not configured" in e["data"]["message"] for e in errors)
+        assert {"type": "status", "data": {"status": "Stopped"}} in api.emitted
+
+    def test_start_after_engine_exception_is_allowed(self):
+        api, mgr = self._failing_api()
+        api.run_crack("5f4dcc3b5aa765d61d8327deb882cf99", "0", {})
+        self._join_workers()
+        assert mgr.is_running is False
+        assert api.run_crack("5f4dcc3b5aa765d61d8327deb882cf99", "0", {})["success"] is True
+        self._join_workers()

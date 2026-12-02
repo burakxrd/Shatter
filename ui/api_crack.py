@@ -54,6 +54,24 @@ class CrackMixin:
             self._emit_event({"type": "status", "data": {"status": "Stopped"}})
         return _done
 
+    def _spawn_worker(self, target, args: tuple, on_done) -> None:
+        """Run an engine call in a daemon thread.
+
+        If the call raises (engine not configured, invalid settings, ...), the
+        error is reported, the manager's 'starting' flag is cleared and on_done
+        runs, so the app never stays stuck in a "running" state.
+        """
+        def _run():
+            try:
+                target(*args)
+            except Exception as e:
+                log.exception("Engine worker failed")
+                self._emit_event({"type": "error", "data": {"message": f"Engine failed to start: {e}"}})
+                self._crack_manager.clear_starting()
+                on_done()
+
+        threading.Thread(target=_run, daemon=True).start()
+
     def _engine_running_error(self):
         """Return a standardised 'already running' error response."""
         debug = (
@@ -135,11 +153,7 @@ class CrackMixin:
         self._emit_event({"type": "info", "data": {"message": f"Speed Test — Device #{device_id}"}})
         self._crack_manager.mark_starting()
 
-        threading.Thread(
-            target=self._crack_manager.run_benchmark,
-            args=(device_id, _out, _done),
-            daemon=True,
-        ).start()
+        self._spawn_worker(self._crack_manager.run_benchmark, (device_id, _out, _done), _done)
         return _ok({"status": "running"})
 
     def run_restore(self, restore_file_path: str) -> dict:
@@ -161,12 +175,12 @@ class CrackMixin:
         self._emit_event({"type": "info", "data": {"message": f"Restore file: {restore_file_path}"}})
         self._crack_manager.mark_starting()
 
-        threading.Thread(
-            target=self._crack_manager.run_restore,
-            args=(session_name, restore_file_path,
-                  self._make_output_callback(), self._make_done_callback()),
-            daemon=True,
-        ).start()
+        done = self._make_done_callback()
+        self._spawn_worker(
+            self._crack_manager.run_restore,
+            (session_name, restore_file_path, self._make_output_callback(), done),
+            done,
+        )
         return _ok({"status": "running"})
 
     def run_crack(self, hash_val: str, m_val: str, settings: dict) -> dict:
@@ -179,12 +193,12 @@ class CrackMixin:
         self._emit_event({"type": "status", "data": {"status": "Starting..."}})
         self._crack_manager.mark_starting()
 
-        threading.Thread(
-            target=self._crack_manager.run_crack,
-            args=(hash_val, m_val, settings,
-                  self._make_output_callback(), self._make_done_callback()),
-            daemon=True,
-        ).start()
+        done = self._make_done_callback()
+        self._spawn_worker(
+            self._crack_manager.run_crack,
+            (hash_val, m_val, settings, self._make_output_callback(), done),
+            done,
+        )
         return _ok({"status": "running"})
 
     def stop_crack(self) -> dict:
