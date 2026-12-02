@@ -162,3 +162,19 @@ class TestOutfile:
         HashcatEngine.outfile_path("shatter").write_text(
             "password\n$HEX[70613a7373]\npassword\n", encoding="utf-8")
         assert HashcatEngine.read_outfile("shatter") == ["password", "pa:ss"]
+
+
+def test_cmd_potfile_path(engine, tmp_path, monkeypatch):
+    import core.hc_engine as hc
+    monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
+    pot = str(tmp_path / "test.potfile")
+    cmd = engine._build_hashcat_cmd("0", {"attack_mode": "0", "potfile_path": pot}, Path("h.txt"))
+    assert cmd[cmd.index("--potfile-path") + 1] == pot
+
+
+def test_show_uses_potfile_path(engine, tmp_path):
+    from unittest.mock import MagicMock
+    engine.process.run_quiet = MagicMock(return_value=MagicMock(stdout=""))
+    engine.check_potfile("abc", "0", {"potfile_path": str(tmp_path / "p.pot")})
+    cmd = engine.process.run_quiet.call_args.args[0]
+    assert cmd[cmd.index("--potfile-path") + 1] == str(tmp_path / "p.pot")

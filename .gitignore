@@ -51,5 +51,6 @@ CLAUDE.md
 
 # Ignored Folders
 graphify-out/
-.github/
-docs/
+
+# Local screenshots (not referenced by README)
+docs/screenshots/

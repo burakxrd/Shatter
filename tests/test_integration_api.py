@@ -30,6 +30,23 @@ pytestmark = pytest.mark.skipif(
 #  Shared helpers
 # ---------------------------------------------------------------------------
 
+@pytest.fixture(autouse=True)
+def _isolate_user_files(tmp_path, monkeypatch):
+    """Keep sessions, outfiles and potfiles of these runs away from the user's.
+
+    Engines write restore files and per-session temp files; potfile helpers
+    point at the real hashcat/john potfiles. Redirect all of them to tmp_path.
+    """
+    import core.hc_engine as hc
+    import core.jtr_engine as jtr
+    import core.tool_paths as tp
+    monkeypatch.setattr(hc, "SESSIONS_DIR", tmp_path)
+    monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
+    monkeypatch.setattr(jtr, "TEMP_DIR", tmp_path)
+    monkeypatch.setattr(tp, "hashcat_potfile_candidates", lambda: [tmp_path / "hashcat.potfile"])
+    monkeypatch.setattr(tp, "jtr_potfile_candidates", lambda: [tmp_path / "john.pot"])
+
+
 def _make_api_with_capture():
     """Create an Api instance with a mocked pywebview window that captures
     all events pushed via evaluate_js.

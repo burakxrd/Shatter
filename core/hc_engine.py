@@ -98,15 +98,17 @@ class HashcatEngine(BaseEngine):
         plains = [decode_hex_password(line) for line in lines if line]
         return list(dict.fromkeys(plains))
 
-    def _hashcat_show(self, m_value: str, hash_file: Path, hash_value: str) -> str | None:
+    def _hashcat_show(self, m_value: str, hash_file: Path, hash_value: str,
+                      potfile_path: str | None = None) -> str | None:
         """Run hashcat --show and return the decoded password for hash_value, or None."""
         from core.potfile_parser import decode_hex_password
+        from core.sanitizer import require
         prefix = hash_value.strip().lower() + ":"
+        cmd = [str(self._get_hashcat_exe()), "-m", m_value, "--show", str(hash_file)]
+        if potfile_path:
+            cmd += ["--potfile-path", require("path", potfile_path)]
         try:
-            result = self.process.run_quiet(
-                [str(self._get_hashcat_exe()), "-m", m_value, "--show", str(hash_file)],
-                cwd=self._get_hashcat_cwd(),
-            )
+            result = self.process.run_quiet(cmd, cwd=self._get_hashcat_cwd())
         except Exception:
             return None
         for line in result.stdout.splitlines():
@@ -183,6 +185,8 @@ class HashcatEngine(BaseEngine):
 
         if settings.get("disable_potfile"):
             cmd.append("--potfile-disable")
+        elif settings.get("potfile_path"):
+            cmd += ["--potfile-path", require("path", settings["potfile_path"])]
         if settings.get("disable_self_test"):
             cmd.append("--self-test-disable")
         if settings.get("skip"):
@@ -311,7 +315,7 @@ class HashcatEngine(BaseEngine):
         except OSError:
             return None
             
-        return self._hashcat_show(mode, hash_file, hash_value)
+        return self._hashcat_show(mode, hash_file, hash_value, settings.get("potfile_path"))
 
     # ------------------------------------------------------------------ #
     # Public API                                                           #

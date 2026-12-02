@@ -1310,9 +1310,12 @@ async function loadDevices() {
         }
 
         sel.disabled = false;
-        sel.innerHTML = devices
-            .map(d => `<option value="${d.id}">${d.name}</option>`)
-            .join('');
+        sel.replaceChildren(...devices.map((d) => {
+            const opt = document.createElement('option');
+            opt.value = d.id;
+            opt.textContent = d.name;
+            return opt;
+        }));
     } catch (e) {
         console.error('Failed to load devices:', e);
         sel.innerHTML = '<option value="" disabled selected>Failed to load devices</option>';
