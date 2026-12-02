@@ -1,0 +1,124 @@
+# Shatter code review — 2026-12-02
+
+Scope: the whole repository at `5ddda06` (branch `review/overhaul`), read by hand:
+`core/`, `ui/` (Python bridge and `ui/web/`), `tests/`, packaging and CI config.
+Linux (Arch, WebKitGTK, hashcat 8.1.0 with CUDA, john from the distro package) is
+the test machine. The README says Windows and Linux are both supported.
+
+Severity: **P0** breaks a core flow or loses data; **P1** wrong behaviour users will hit;
+**P2** robustness, security hardening or Linux gaps; **P3** code quality.
+
+"Verified" means it was reproduced on this machine, not only read.
+
+---
+
+## P0 — breaks core flows or loses data
+
+### 1. A failed start leaves the app stuck in "already running" forever (verified)
+`ui/api_crack.py` `run_crack` / `run_restore` / `run_benchmark` call
+`mark_starting()` and then run `CrackManager.run_*` in a bare thread. Anything raised
+inside (hashcat not configured, unknown engine, `_build_hashcat_cmd` errors) kills the
+thread without calling `on_done`, so `CrackManager._starting` stays `True`.
+Every later start answers `Engine is already running … starting=True` until restart.
+Reproduced: start with no hashcat path, then start again.
+
+### 2. Cracked passwords never reach the UI when "Disable Potfile" is on (verified)
+`core/hc_event_parser.py` has no rule for hashcat's own `hash:password` result line, so
+it becomes a `log` event, and `ui/web/app.js` `renderEvent` has no `case 'log'` —
+the line is dropped. The only path that shows a password is the post-run potfile check
+in `CrackManager._on_engine_done`, which is skipped when `disable_potfile` is set.
+Integration test `test_md5_crack_emits_hash_cracked_or_password` fails for this reason.
+
+### 3. Starting any crack deletes every saved checkpoint for that session name
+`core/hc_engine.py` `_build_hashcat_cmd` globs `SESSIONS_DIR/{session}*.restore` and
+unlinks all matches before each run. With the default name `shatter` this wipes
+`shatter.restore`, `shatter1.restore`, … — the "numbered history so previous sessions
+aren't lost" logic right below it can never keep anything. A user who checkpointed a
+long run and then starts a quick test loses the checkpoint.
+
+### 4. Integration tests delete the user's real potfiles
+`tests/test_integration_api.py` calls `api.clear_potfile()` against the real
+`tool_paths.hashcat_dir` / `jtr_dir`. Running the suite on a machine with a real
+install wipes `hashcat.potfile` / `john.pot`.
+
+### 5. Wrong password shown in the "cracked" reveal
+`ui/web/app.js` `onCrackDone` matches potfile entries with
+`e.hash.includes(targetHash) || targetHash.includes(e.hash)`. Any potfile hash that is
+a substring of the target (or the reverse) is shown as the target's password.
+
+---
+
+## P1 — wrong behaviour users will hit
+
+6. **`--show` results are not `$HEX` decoded** (`HashcatEngine._hashcat_show`).
+   hashcat 8.1 writes any plain containing `:` as `$HEX[…]` (verified: `pa:ss` →
+   `$HEX[70613a7373]`), so splitting the potfile on the last `:` is correct for hashcat,
+   and `potfile_parser` already decodes `$HEX`. But `_hashcat_show` returns the raw
+   `$HEX[…]` string to the UI. `line.strip()` in the potfile reader also drops trailing
+   spaces that are part of a password.
+7. **JtR potfile pre/post check never matches.** `JtrEngine._jtr_show` looks for the
+   live-crack format `password (user)`, but `john --show` prints `user:password`.
+8. **Wrong parser after switching engines.** `_make_output_callback` picks the parser
+   from `running_engine_name` *before* the worker thread calls `_activate_engine`, so
+   the first JtR run after a hashcat run is parsed with the hashcat parser (and back).
+9. **`is_running` counts any hashcat/john process on the system** (`ManagedProcess.is_running`
+   scans `psutil.process_iter`). A hashcat run in a terminal blocks the app; the
+   integration "concurrent crack" tests are flaky because of it.
+10. **`stream_process` calls `on_done` twice** when a second process is rejected
+    (explicit call, then again in `finally`).
+11. **Stop during "Starting…" is ignored.** `stop()` only acts on `_active_proc`;
+    a stop pressed before the subprocess is stored is lost and the run starts anyway.
+12. **`.cap` extraction requires JtR, other formats don't check for it** —
+    `Api.extract_hash` has the condition inverted. `.cap` is parsed natively with scapy;
+    `.zip`/`.rar`/… need JtR, and with `jtr_dir=None` they fail with
+    `unsupported operand type(s) for /: 'NoneType' and 'str'`.
+13. **Tool auto-discovery is dead code.** `tool_paths.configure()` (and so
+    `find_hashcat`/`find_jtr`) is never called by the app; stale paths from another OS
+    stay in `config.json` (seen on this machine: `C:\Users\…` on Linux).
+14. **`warning` and `log` events are silently dropped** by the UI (no `case`), so tool-path
+    warnings and every unrecognised hashcat line (errors such as "No hashes loaded")
+    are invisible.
+15. **`session_start` always renders "Hashcat v…"** — JtR and restore runs show
+    "Hashcat vJtr Engine" / "Hashcat vRestore Mode".
+16. **Start requires a hashcat path even for JtR** (`startCrack` checks `store.hcPath` only).
+17. **Hashcat exit codes 3 (checkpoint quit) and 4 (runtime limit)** fall through to
+    "exited with code N"; negative codes after a kill are reported as errors.
+
+## P2 — robustness, security hardening, Linux gaps
+
+18. **Option injection in hashcat/john argv.** Only `session_name`, `workload_profile`
+    and `mask` are validated. `wordlist`, `wordlist2`, `rules`, `custom_charset_*`,
+    `skip`, `limit`, `hwmon_temp_abort`, `device`, `attack_mode`, `m_value`,
+    `hash_file_path` go straight into argv; a value starting with `-` becomes an option
+    (e.g. `--outfile=…`, `--potfile-path=…`). JtR `--wordlist=` is concatenated.
+    Values come from the local UI, so impact is limited, but the API is the trust boundary.
+19. **`session_name` is used in file paths without validation** in `check_potfile` /
+    `run_crack` (`TEMP_DIR / f"target_{session_id}.txt"`) — `../` escapes `temp/`.
+20. **Zip-slip check uses a string prefix** (`_safe_extract_zip`): `/x/hashcat` accepts
+    `/x/hashcat_evil/…`. Use `Path.is_relative_to`. The 7z paths have no check.
+21. **Downloaded binaries are not verified** (no checksum/signature), only TLS.
+22. **Linux potfile locations are wrong.** Distro hashcat writes
+    `~/.local/share/hashcat/hashcat.potfile` (XDG); john uses `~/.john/john.pot`.
+    `get_potfile` / `clear_potfile` look next to the binary (`/usr/bin`), so the
+    Potfile tab is always empty on Linux and "clear" does nothing.
+23. **Linux `*2john` scripts are not found.** Distro packages ship `office2john`,
+    `pfx2john`, … without `.py`, or put the `.py` in `/usr/lib/john`; the extractor
+    only looks for `<jtr_dir>/<name>.py`.
+24. **`localStorage` threw on WebKitGTK and aborted init** — fixed in `5ddda06`.
+25. **Device names go into `innerHTML`** (`loadDevices`); use `textContent`.
+26. **`.gitignore` ignores `.github/` and `docs/`** while `.github/` is tracked — new
+    workflow or template files are silently left out of commits.
+27. **Dependencies are unpinned** (`requirements.txt`, `pyproject.toml`); the project
+    classifier lists only Windows; CI runs 3.11/3.12 while the dev venv is 3.14.
+
+## P3 — code quality
+
+28. `ManagedProcess.stop/pause/resume/checkpoint` read `_active_proc` without the lock.
+29. `CrackManager.set_tool_paths(None, …)` leaves the old `hashcat_exe` in place.
+30. `last_session_info` / `checkpoint_crack` reach into private attributes of other
+    objects (`hc_engine._last_session`, `_active_engine.process._active_proc`).
+31. `DownloadMixin.download_hashcat` / `download_jtr` are copy-pasted.
+32. `_engine_running_error` leaks internal debug state into a user-facing message.
+33. The test suite has 8 failures on a machine with real hashcat (`test_integration_api.py`).
+</content>
+</invoke>
