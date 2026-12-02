@@ -122,3 +122,21 @@ a substring of the target (or the reverse) is shown as the target's password.
 33. The test suite has 8 failures on a machine with real hashcat (`test_integration_api.py`).
 </content>
 </invoke>
+
+---
+
+## Found while fixing (2026-12-02)
+
+34. **JtR cracking is unreachable from the UI.** No control sends the `engine` setting,
+    so every run uses hashcat; `JtrEngine.run_crack` is only reachable from tests.
+    Not changed on this branch (needs a UI control — belongs to the redesign).
+35. **A missing hashcat directory crashed `set_tool_paths`** (`iterdir` on a path that
+    does not exist), so a stale path from another machine broke `Api()` and saving
+    settings. Fixed.
+36. **`.github/` was never committed** (it was in `.gitignore`), so the Tests workflow
+    and the issue/PR templates never existed on GitHub. Fixed.
+37. **The "Speed Test" ran hashcat's whole default benchmark set** — 65 modes in 8.x,
+    over 8 minutes on an RTX 5060. Now MD5, SHA1, NTLM, SHA2-256. Fixed.
+38. **Stop pressed right after Start could be lost**: pywebview runs each JS call on
+    its own thread, so `stop_crack` could reach the backend before `start_crack`.
+    Fixed in the frontend (Stop waits for the pending Start).
