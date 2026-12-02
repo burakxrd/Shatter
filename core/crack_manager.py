@@ -190,7 +190,7 @@ class CrackManager:
         if engine is not None and settings is not None and on_output is not None:
             plains: list[str] = []
             if engine is self.hc_engine:
-                plains = self.hc_engine.read_outfile(settings.get("session_name") or "shatter")
+                plains = self.hc_engine.read_outfile(self.hc_engine._session_id(settings))
             if not plains and not self._cracked_live and hash_value and mode:
                 cracked_pw = engine.check_potfile(hash_value, mode, settings)
                 if cracked_pw:

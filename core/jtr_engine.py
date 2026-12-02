@@ -14,6 +14,7 @@ import re
 _JTR_SUMMARY = re.compile(r"^\d+ password hash(es)? cracked")
 
 from core.engine_base import BaseEngine
+from core.sanitizer import require
 
 class JtrEngine(BaseEngine):
     """Manages John the Ripper command building and execution using ManagedProcess."""
@@ -96,9 +97,8 @@ class JtrEngine(BaseEngine):
         if settings.get("disable_potfile") or settings.get("hash_file_path"):
             return None
         
-        session_id = settings.get("session_name", "shatter_jtr")
-        hash_file = self._target_hash_file(session_id)
-        
+        hash_file = self._target_hash_file(require("session_name", settings.get("session_name") or "shatter_jtr"))
+
         try:
             hash_file.write_text(hash_value, encoding="utf-8")
         except OSError:
@@ -114,21 +114,16 @@ class JtrEngine(BaseEngine):
         cmd = [str(self._get_jtr_exe())]
         
         if jtr_format:
-            # Only alphanumeric, hyphen and underscore
-            import re
-            if re.match(r'^[a-zA-Z0-9_\-]+$', jtr_format):
-                cmd.append(f"--format={jtr_format}")
-            else:
-                log.warning("Invalid jtr_format rejected: %s", jtr_format)
-            
+            cmd.append(f"--format={require('jtr_format', jtr_format)}")
+
         # JtR uses --wordlist for dictionary attacks
         if settings.get("wordlist"):
-            cmd.append(f"--wordlist={settings['wordlist']}")
+            cmd.append(f"--wordlist={require('path', settings['wordlist'])}")
             
         # Add a status timer so we get regular output for progress bar
         cmd.append("--status-timer=2")
             
-        cmd.append(str(hash_file))
+        cmd.append(require("path", str(hash_file)))
         return cmd
 
     # ------------------------------------------------------------------ #
@@ -148,8 +143,7 @@ class JtrEngine(BaseEngine):
         """Run a JtR crack. Callbacks must be set via set_callbacks() first."""
         self._ensure_callbacks()
 
-        session_id = settings.get("session_name", "shatter_jtr")
-        hash_file = self._target_hash_file(session_id)
+        hash_file = self._target_hash_file(require("session_name", settings.get("session_name") or "shatter_jtr"))
 
         hash_file_path = settings.get("hash_file_path")
         if not hash_file_path:

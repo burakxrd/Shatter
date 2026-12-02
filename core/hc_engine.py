@@ -76,6 +76,12 @@ class HashcatEngine(BaseEngine):
         return TEMP_DIR / f"target_{session_id}.txt"
 
     @staticmethod
+    def _session_id(settings: dict) -> str:
+        """The validated session name used for temp file names."""
+        from core.sanitizer import require
+        return require("session_name", settings.get("session_name") or "shatter")
+
+    @staticmethod
     def outfile_path(session_id: str) -> Path:
         """Return the per-session file hashcat writes cracked plains to."""
         return TEMP_DIR / f"cracked_{session_id}.txt"
@@ -139,11 +145,11 @@ class HashcatEngine(BaseEngine):
 
     def _build_hashcat_cmd(self, m_value: str, settings: dict[str, Any],
                            hash_file: Path) -> list[str]:
-        from core.sanitizer import validate_cli_arg
+        from core.sanitizer import validate_cli_arg, require
         cmd = [str(self._get_hashcat_exe())]
-        a_mode = settings.get("attack_mode", "0")
-        cmd += ["-a", a_mode, "-m", m_value]
-        cmd += ["-d", settings.get("device", "1")]
+        a_mode = require("attack_mode", settings.get("attack_mode") or "0")
+        cmd += ["-a", a_mode, "-m", require("m_value", m_value)]
+        cmd += ["-d", require("device", settings.get("device") or "1")]
 
         workload = settings.get("workload_profile", "2")
         if workload:
@@ -160,41 +166,40 @@ class HashcatEngine(BaseEngine):
         
         session = settings.get("session_name")
         if session:
-            valid, err = validate_cli_arg("session_name", session)
-            if valid:
-                session, restore_file = self._pick_restore_file(session)
-
-                cmd += ["--session", session]
-                cmd += ["--restore-file-path", str(restore_file)]
-                # Track for checkpoint/UI feedback
-                self._last_session = session
-                self._last_restore_file = restore_file
-            else:
-                log.warning("Invalid session_name rejected: %s", err)
+            session, restore_file = self._pick_restore_file(require("session_name", session))
+            cmd += ["--session", session]
+            cmd += ["--restore-file-path", str(restore_file)]
+            # Track for checkpoint/UI feedback
+            self._last_session = session
+            self._last_restore_file = restore_file
 
         if settings.get("hwmon_temp_abort"):
-            cmd += ["--hwmon-temp-abort", settings["hwmon_temp_abort"]]
+            cmd += ["--hwmon-temp-abort", require("hwmon_temp_abort", settings["hwmon_temp_abort"])]
 
         for i in range(1, 5):
             cs = settings.get(f"custom_charset_{i}")
             if cs:
-                cmd += [f"-{i}", cs]
+                cmd += [f"-{i}", require("custom_charset", cs)]
 
         if settings.get("disable_potfile"):
             cmd.append("--potfile-disable")
         if settings.get("disable_self_test"):
             cmd.append("--self-test-disable")
         if settings.get("skip"):
-            cmd += ["-s", settings["skip"]]
+            cmd += ["-s", require("skip", settings["skip"])]
         if settings.get("limit"):
-            cmd += ["--limit", settings["limit"]]
+            cmd += ["--limit", require("limit", settings["limit"])]
 
         # Cracked plains go to a per-session outfile (format 2 = plain only), so
         # they can be reported even when the potfile is disabled.
-        outfile_id = settings.get("session_name") or "shatter"
+        outfile_id = self._session_id(settings)
         cmd += ["--outfile", str(self.outfile_path(outfile_id)), "--outfile-format", "2"]
 
-        cmd.append(str(hash_file))
+        cmd.append(require("path", str(hash_file)))
+
+        def wl(key: str) -> str | None:
+            value = settings.get(key)
+            return require("path", value) if value else None
 
         mask = settings.get("mask")
         if mask:
@@ -209,25 +214,25 @@ class HashcatEngine(BaseEngine):
                 cmd.append(mask)
         elif a_mode == "1":
             # Combinator: left wordlist + right wordlist, no rules, no mask
-            if settings.get("wordlist"):
-                cmd.append(settings["wordlist"])
-            if settings.get("wordlist2"):
-                cmd.append(settings["wordlist2"])
+            if wl("wordlist"):
+                cmd.append(wl("wordlist"))
+            if wl("wordlist2"):
+                cmd.append(wl("wordlist2"))
         elif a_mode in ("6", "7"):
             if a_mode == "6":
-                if settings.get("wordlist"):
-                    cmd.append(settings["wordlist"])
+                if wl("wordlist"):
+                    cmd.append(wl("wordlist"))
                 if mask:
                     cmd.append(mask)
             else:
                 if mask:
                     cmd.append(mask)
-                if settings.get("wordlist"):
-                    cmd.append(settings["wordlist"])
+                if wl("wordlist"):
+                    cmd.append(wl("wordlist"))
         else:
             # Straight (0), Association (9), or any other mode
-            if settings.get("wordlist"):
-                cmd.append(settings["wordlist"])
+            if wl("wordlist"):
+                cmd.append(wl("wordlist"))
             # Rules are only valid for attack modes 0 (Dictionary) and 9
             # (Association).  Combination (1) does NOT support -r and hashcat
             # will exit with code -1 (unsigned 4294967295) if rules are passed.
@@ -235,9 +240,9 @@ class HashcatEngine(BaseEngine):
                 rules = settings.get("rules", [])
                 if rules:
                     for r in rules:
-                        cmd += ["-r", r]
+                        cmd += ["-r", require("path", r)]
                 elif settings.get("rule"):
-                    cmd += ["-r", settings["rule"]]
+                    cmd += ["-r", require("path", settings["rule"])]
 
         return cmd
 
@@ -299,9 +304,8 @@ class HashcatEngine(BaseEngine):
         if settings.get("disable_potfile") or settings.get("hash_file_path"):
             return None
         
-        session_id = settings.get("session_name", "shatter")
-        hash_file = self._target_hash_file(session_id)
-        
+        hash_file = self._target_hash_file(self._session_id(settings))
+
         try:
             hash_file.write_text(hash_value, encoding="utf-8")
         except OSError:
@@ -320,9 +324,10 @@ class HashcatEngine(BaseEngine):
         settings: dict,
     ) -> None:
         """Run a hashcat crack.  Callbacks must be set via set_callbacks() first."""
+        from core.sanitizer import require
         self._ensure_callbacks()
 
-        session_id = settings.get("session_name", "shatter")
+        session_id = self._session_id(settings)
         hash_file = self._target_hash_file(session_id)
 
         hash_file_path = settings.get("hash_file_path")
@@ -333,8 +338,8 @@ class HashcatEngine(BaseEngine):
                 self._on_output(f"[!] Failed to write hash file: {e}\n")
                 self._on_done()
                 return
-        actual_hash_file = hash_file_path or str(hash_file)
-        self.outfile_path(settings.get("session_name") or "shatter").unlink(missing_ok=True)
+        actual_hash_file = require("path", hash_file_path) if hash_file_path else str(hash_file)
+        self.outfile_path(session_id).unlink(missing_ok=True)
         cmd = self._build_hashcat_cmd(m_value, settings, Path(actual_hash_file))
         self._on_output("─" * 60 + "\n")
 
@@ -381,6 +386,7 @@ class HashcatEngine(BaseEngine):
 
     def run_benchmark(self, device_id: str) -> None:
         """Run a quick hashcat speed test.  Callbacks must be set via set_callbacks() first."""
+        from core.sanitizer import require
         self._ensure_callbacks()
 
         self._on_output(f"[*] Benchmarking Device ID: {device_id}\n")
@@ -390,7 +396,7 @@ class HashcatEngine(BaseEngine):
         for mode in self.BENCHMARK_MODES:
             if self.process.stop_requested:
                 break
-            cmd = [str(self._get_hashcat_exe()), "-b", "-m", mode, "-d", device_id]
+            cmd = [str(self._get_hashcat_exe()), "-b", "-m", mode, "-d", require("device", device_id)]
             rc = self._run_hashcat(cmd)
             if rc != 0:
                 break
@@ -410,7 +416,7 @@ class HashcatEngine(BaseEngine):
         """Restore a hashcat session.  Callbacks must be set via set_callbacks() first."""
         self._ensure_callbacks()
 
-        from core.sanitizer import validate_cli_arg
+        from core.sanitizer import validate_cli_arg, require
         valid, err = validate_cli_arg("session_name", session_name)
         if not valid:
             self._on_output(f"[!] Invalid session_name: {err}\n")
@@ -421,7 +427,7 @@ class HashcatEngine(BaseEngine):
             str(self._get_hashcat_exe()),
             "--session", session_name,
             "--restore",
-            "--restore-file-path", restore_file_path,
+            "--restore-file-path", require("path", restore_file_path),
             "--status", "--status-timer=2",
         ]
 
