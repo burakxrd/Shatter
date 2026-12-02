@@ -112,3 +112,55 @@ class TestParsePotfile:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestRealPotfileParser:
+    """Tests against core.potfile_parser itself (not a copy of its logic)."""
+
+    def test_potfile_keeps_trailing_space(self, tmp_path):
+        from core.potfile_parser import parse_hashcat_potfile
+        pot = tmp_path / "hashcat.potfile"
+        pot.write_text("h:pw \n", encoding="utf-8")
+        assert [e["password"] for e in parse_hashcat_potfile(pot)] == ["pw "]
+
+
+class TestShowParsing:
+
+    def test_show_decodes_hex_plain(self, hc_engine, tmp_path):
+        from unittest.mock import MagicMock
+        h = "77fd169859742c5dcbcb6001c2c66ac8"
+        hc_engine.process.run_quiet = MagicMock(
+            return_value=MagicMock(stdout=f"{h}:$HEX[70613a7373]\n"))
+        assert hc_engine._hashcat_show("0", tmp_path / "h.txt", h) == "pa:ss"
+
+    def test_show_ignores_other_hashes(self, hc_engine, tmp_path):
+        from unittest.mock import MagicMock
+        hc_engine.process.run_quiet = MagicMock(
+            return_value=MagicMock(stdout="aaaa:wrong\n"))
+        assert hc_engine._hashcat_show("0", tmp_path / "h.txt", "bbbb") is None
+
+    def test_jtr_show_parses_user_colon_password(self, jtr_engine, tmp_path):
+        from unittest.mock import MagicMock
+        jtr_engine.jtr_exe = MagicMock(is_file=lambda: True, __str__=lambda s: "john")
+        jtr_engine.process.run_quiet = MagicMock(
+            return_value=MagicMock(stdout="?:password\n\n1 password hash cracked, 0 left\n"))
+        assert jtr_engine._jtr_show("raw-md5", tmp_path / "h.txt") == "password"
+
+
+class TestPotfileLocations:
+
+    def test_hashcat_potfile_candidates_include_xdg(self, tmp_path, monkeypatch):
+        import core.tool_paths as tp
+        monkeypatch.setattr(tp.Path, "home", classmethod(lambda cls: tmp_path))
+        monkeypatch.setattr(tp, "hashcat_dir", Path("/usr/bin"))
+        assert tp.hashcat_potfile_candidates() == [
+            Path("/usr/bin/hashcat.potfile"),
+            tmp_path / ".local/share/hashcat/hashcat.potfile",
+            tmp_path / ".hashcat/hashcat.potfile",
+        ]
+
+    def test_jtr_potfile_candidates_skip_unset_dir(self, tmp_path, monkeypatch):
+        import core.tool_paths as tp
+        monkeypatch.setattr(tp.Path, "home", classmethod(lambda cls: tmp_path))
+        monkeypatch.setattr(tp, "jtr_dir", None)
+        assert tp.jtr_potfile_candidates() == [tmp_path / ".john/john.pot"]

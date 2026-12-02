@@ -92,21 +92,20 @@ class HashcatEngine(BaseEngine):
         plains = [decode_hex_password(line) for line in lines if line]
         return list(dict.fromkeys(plains))
 
-    def _hashcat_show(self, m_value: str, hash_file: Path) -> str | None:
-        """Run hashcat --show and return the cracked password, or None."""
+    def _hashcat_show(self, m_value: str, hash_file: Path, hash_value: str) -> str | None:
+        """Run hashcat --show and return the decoded password for hash_value, or None."""
+        from core.potfile_parser import decode_hex_password
+        prefix = hash_value.strip().lower() + ":"
         try:
             result = self.process.run_quiet(
                 [str(self._get_hashcat_exe()), "-m", m_value, "--show", str(hash_file)],
                 cwd=self._get_hashcat_cwd(),
             )
-            output = result.stdout.strip()
-            if output:
-                last_line = output.splitlines()[-1]
-                password = last_line.rsplit(":", 1)[-1]
-                if password:
-                    return password
         except Exception:
-            pass
+            return None
+        for line in result.stdout.splitlines():
+            if line.lower().startswith(prefix):
+                return decode_hex_password(line[len(prefix):]) or None
         return None
 
     # ------------------------------------------------------------------ #
@@ -302,7 +301,7 @@ class HashcatEngine(BaseEngine):
         except OSError:
             return None
             
-        return self._hashcat_show(mode, hash_file)
+        return self._hashcat_show(mode, hash_file, hash_value)
 
     # ------------------------------------------------------------------ #
     # Public API                                                           #

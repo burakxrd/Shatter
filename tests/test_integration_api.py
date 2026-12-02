@@ -124,8 +124,6 @@ class TestEndToEndCrack:
             "disable_self_test": True,    # speed up
         }
 
-        # Clear any residual potfile entry
-        api.clear_potfile()
 
         response = api.start_crack(settings)
         assert response["success"] is True
@@ -160,7 +158,6 @@ class TestEndToEndCrack:
             "disable_self_test": True,
         }
 
-        api.clear_potfile()
         api.start_crack(settings)
         _wait_until_stopped(api)
 
@@ -197,7 +194,6 @@ class TestEndToEndCrack:
             "disable_self_test": True,
         }
 
-        api.clear_potfile()
         api.start_crack(settings)
         _wait_until_stopped(api)
 

@@ -994,7 +994,7 @@ window.onCrackDone = async function () {
         const entries = await bridge.getPotfile();
         if (entries) {
             const found = entries.find(
-                (e) => e.hash.includes(targetHash) || targetHash.includes(e.hash)
+                (e) => e.hash.toLowerCase() === targetHash.toLowerCase()
             );
             if (found) {
                 document.getElementById('cracked-password-display').innerText = found.password;

@@ -211,3 +211,27 @@ def set_jtr_dir(path: str) -> bool:
         jtr_dir = d
         return True
     return False
+
+
+# ──────────────────────────────────────────────
+#  Potfile locations
+# ──────────────────────────────────────────────
+
+def hashcat_potfile_candidates() -> list[Path]:
+    """Possible hashcat potfiles, most specific first.
+
+    Portable/Windows installs keep the potfile next to the binary; distro
+    packages on Linux use the XDG data dir (older versions ~/.hashcat).
+    """
+    home = Path.home()
+    paths = [hashcat_dir / "hashcat.potfile"] if hashcat_dir else []
+    return paths + [
+        home / ".local" / "share" / "hashcat" / "hashcat.potfile",
+        home / ".hashcat" / "hashcat.potfile",
+    ]
+
+
+def jtr_potfile_candidates() -> list[Path]:
+    """Possible John the Ripper potfiles, most specific first."""
+    paths = [jtr_dir / "john.pot", jtr_dir / "run" / "john.pot"] if jtr_dir else []
+    return paths + [Path.home() / ".john" / "john.pot"]

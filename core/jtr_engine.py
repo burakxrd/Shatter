@@ -9,6 +9,10 @@ from core.process import ManagedProcess
 
 log = logging.getLogger(__name__)
 
+import re
+
+_JTR_SUMMARY = re.compile(r"^\d+ password hash(es)? cracked")
+
 from core.engine_base import BaseEngine
 
 class JtrEngine(BaseEngine):
@@ -74,12 +78,15 @@ class JtrEngine(BaseEngine):
             result = self.process.run_quiet(cmd, cwd=self._get_jtr_cwd())
             output = result.stdout.strip()
             
-            # Look for lines indicating cracked passwords
-            # E.g. "password123      (admin)"
+            # `john --show` prints "label:password[:extra fields]" lines, then a
+            # "N password hash(es) cracked, M left" summary. Unlabelled hashes
+            # get the label "?", and then the rest of the line is the password.
             for line in output.splitlines():
-                if " (" in line and line.endswith(")"):
-                    return line.rsplit(" (", 1)[0].strip()
-                    
+                if not line or ":" not in line or _JTR_SUMMARY.match(line):
+                    continue
+                label, rest = line.split(":", 1)
+                return rest if label == "?" else rest.split(":", 1)[0]
+
         except Exception:
             pass
         return None

@@ -36,8 +36,8 @@ def _iter_potfile(
     try:
         with open(pot_path, "r", encoding="utf-8", errors="replace") as f:
             for line_num, raw_line in enumerate(f, 1):
-                line = raw_line.strip()
-                if not line or line.startswith("#"):
+                line = raw_line.rstrip("\r\n")
+                if not line.strip() or line.startswith("#"):
                     continue
                 try:
                     entry = line_parser(line)
@@ -71,7 +71,6 @@ def _parse_potline(line: str) -> dict | None:
 
 def decode_hex_password(pwd: str) -> str:
     """Decode passwords in $HEX[...] format."""
-    pwd = pwd.strip()
     if pwd.startswith("$HEX[") and pwd.endswith("]"):
         try:
             return bytes.fromhex(pwd[5:-1]).decode("utf-8", errors="replace")

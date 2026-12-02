@@ -202,19 +202,15 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         entries = []
         seen = set()
 
-        if tool_paths.hashcat_dir:
-            hc_pot = tool_paths.hashcat_dir / "hashcat.potfile"
-            for entry in parse_hashcat_potfile(hc_pot):
-                key = (entry["hash"], entry["password"])
-                if key not in seen:
-                    seen.add(key)
-                    entries.append(entry)
-
-        if tool_paths.jtr_dir:
-            jtr_pot = tool_paths.jtr_dir / "john.pot"
-            if not jtr_pot.exists():
-                jtr_pot = tool_paths.jtr_dir / "run" / "john.pot"
-            for entry in parse_jtr_potfile(jtr_pot):
+        sources = (
+            (tool_paths.hashcat_potfile_candidates(), parse_hashcat_potfile),
+            (tool_paths.jtr_potfile_candidates(), parse_jtr_potfile),
+        )
+        for candidates, parser in sources:
+            pot = next((p for p in candidates if p.is_file()), None)
+            if pot is None:
+                continue
+            for entry in parser(pot):
                 key = (entry["hash"], entry["password"])
                 if key not in seen:
                     seen.add(key)
@@ -223,16 +219,9 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         return _ok(entries)
 
     def clear_potfile(self) -> dict:
-        if tool_paths.hashcat_dir:
-            pot_path = tool_paths.hashcat_dir / "hashcat.potfile"
-            if pot_path.exists():
-                pot_path.unlink(missing_ok=True)
-        if tool_paths.jtr_dir:
-            jtr_pot = tool_paths.jtr_dir / "john.pot"
-            if not jtr_pot.exists():
-                jtr_pot = tool_paths.jtr_dir / "run" / "john.pot"
-            if jtr_pot.exists():
-                jtr_pot.unlink(missing_ok=True)
+        for pot in tool_paths.hashcat_potfile_candidates() + tool_paths.jtr_potfile_candidates():
+            if pot.is_file():
+                pot.unlink(missing_ok=True)
         return _ok()
 
     # ── Window Management ──
