@@ -208,5 +208,3 @@
 - [ ] **Step 1:** `.venv/bin/python -m pytest -q` — expect `0 failed`.
 - [ ] **Step 2:** Launch `.venv/bin/python shatter.pyw`; crack MD5 `5f4dcc3b5aa765d61d8327deb882cf99` with a one-line wordlist `password`, once with potfile enabled and once with "Disable Potfile" — the reveal shows `password` both times; Stop during "Starting…" leaves no `hashcat` process (`pgrep -x hashcat` empty).
 - [ ] **Step 3:** Use superpowers:requesting-code-review for a whole-branch review, apply accepted findings, commit.
-</content>
-</invoke>

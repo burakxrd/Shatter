@@ -225,10 +225,22 @@ def hashcat_potfile_candidates() -> list[Path]:
     """
     home = Path.home()
     paths = [hashcat_dir / "hashcat.potfile"] if hashcat_dir else []
+    # hashcat prefers a legacy ~/.hashcat folder over the XDG one when it exists.
     return paths + [
-        home / ".local" / "share" / "hashcat" / "hashcat.potfile",
         home / ".hashcat" / "hashcat.potfile",
+        home / ".local" / "share" / "hashcat" / "hashcat.potfile",
     ]
+
+
+def shown_potfiles() -> list[Path]:
+    """The potfiles the app reads and clears: the first existing hashcat
+    candidate and the first existing John candidate."""
+    found = []
+    for candidates in (hashcat_potfile_candidates(), jtr_potfile_candidates()):
+        pot = next((p for p in candidates if p.is_file()), None)
+        if pot is not None:
+            found.append(pot)
+    return found
 
 
 def jtr_potfile_candidates() -> list[Path]:

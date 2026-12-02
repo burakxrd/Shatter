@@ -8,6 +8,17 @@ from core.jtr_engine import JtrEngine
 
 log = logging.getLogger(__name__)
 
+def password_found_line(plain: str) -> str:
+    """The output line that reports a cracked plain to the event parsers.
+
+    Parsers strip each line, so a plain with surrounding whitespace (or an
+    empty one) is sent $HEX-encoded and decoded again by the parser.
+    """
+    if plain != plain.strip() or not plain:
+        plain = f"$HEX[{plain.encode('utf-8').hex()}]"
+    return f"\n    ✅  PASSWORD FOUND:  {plain}\n\n"
+
+
 class CrackManager:
     """Orchestrates between Hashcat and John the Ripper engines."""
 
@@ -84,7 +95,16 @@ class CrackManager:
         # Currently only supporting hashcat restore
         self._starting = True
         self._activate_engine("hashcat")
-        self.hc_engine.set_callbacks(on_output, lambda: self._on_engine_done(on_done))
+        outfile = self.hc_engine.restore_outfile(Path(restore_file_path))
+
+        def done():
+            # A restored run writes plains to the outfile of the original run
+            # and prints nothing on stdout, so report them here.
+            for plain in self.hc_engine.read_plains(outfile):
+                on_output(password_found_line(plain))
+            self._on_engine_done(on_done)
+
+        self.hc_engine.set_callbacks(on_output, done)
         self.hc_engine.run_restore(session_name, restore_file_path)
 
     def stop(self) -> None:
@@ -199,6 +219,6 @@ class CrackManager:
                 if cracked_pw:
                     plains = [cracked_pw]
             for plain in plains:
-                on_output(f"\n    ✅  PASSWORD FOUND:  {plain}\n\n")
+                on_output(password_found_line(plain))
 
         user_callback()

@@ -155,8 +155,8 @@ class TestPotfileLocations:
         monkeypatch.setattr(tp, "hashcat_dir", Path("/usr/bin"))
         assert tp.hashcat_potfile_candidates() == [
             Path("/usr/bin/hashcat.potfile"),
-            tmp_path / ".local/share/hashcat/hashcat.potfile",
             tmp_path / ".hashcat/hashcat.potfile",
+            tmp_path / ".local/share/hashcat/hashcat.potfile",
         ]
 
     def test_jtr_potfile_candidates_skip_unset_dir(self, tmp_path, monkeypatch):

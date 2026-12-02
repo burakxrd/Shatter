@@ -80,9 +80,11 @@ def _h_cracked(s, m):
     return {"type": "hash_cracked", "data": {"hash": user_or_hash, "password": pwd}}
 
 def _h_password_found(s, m):
+    from core.potfile_parser import decode_hex_password
     parts = s.split(":", 1)
     if len(parts) == 2 and parts[1].strip():
-        return {"type": "hash_cracked", "data": {"hash": "Session Result", "password": parts[1].strip()}}
+        password = decode_hex_password(parts[1].strip())
+        return {"type": "hash_cracked", "data": {"hash": "Session Result", "password": password}}
     return {"type": "success", "data": {"message": s[1:].strip()}}
 
 

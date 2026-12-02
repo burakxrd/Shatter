@@ -157,6 +157,7 @@ class TestRunHashcat:
     def test_updates_last_session(self, engine):
         """_run_hashcat sets _last_session even without a real process."""
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 0
 
         engine.set_callbacks(lambda l: None, lambda: None)
@@ -167,6 +168,7 @@ class TestRunHashcat:
 
     def test_updates_last_restore_file(self, engine):
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 0
         rf = Path("custom.restore")
 
@@ -177,6 +179,7 @@ class TestRunHashcat:
 
     def test_returns_exit_code(self, engine):
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 1  # EXHAUSTED
 
         engine.set_callbacks(lambda l: None, lambda: None)
@@ -187,6 +190,7 @@ class TestRunHashcat:
         """On Windows, CREATE_NEW_PROCESS_GROUP must be passed."""
         import subprocess, sys as _sys
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 0
 
         with patch.object(_sys, "platform", "win32"):
@@ -214,6 +218,7 @@ class TestRunRestoreCommand:
             return 0
 
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.side_effect = fake_stream
 
         output_lines = []
@@ -247,6 +252,7 @@ class TestRunRestoreCommand:
     def test_tracking_set_after_run(self, engine):
         """_last_session and _last_restore_file should be set after run_restore."""
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 0
 
         engine.set_callbacks(lambda l: None, lambda: None)
@@ -260,6 +266,7 @@ class TestRunRestoreCommand:
     def test_exhausted_message_in_output(self, engine):
         """rc==1 should produce an EXHAUSTED line in on_output."""
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 1
 
         lines = []
@@ -272,6 +279,7 @@ class TestRunRestoreCommand:
     def test_rc2_checkpoint_message(self, engine):
         """rc==2 should produce a checkpoint/abort message."""
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 2
 
         lines = []
@@ -298,6 +306,7 @@ class TestRunRestoreOnDone:
 
     def test_on_done_called_after_stream(self, engine):
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 0
         done_called = []
 
@@ -326,8 +335,8 @@ class TestMoreExitCodes:
     def test_rc4_runtime_limit_message(self, engine):
         assert engine._hashcat_exit_message(4) == "[*] Hashcat reached its runtime limit.\n"
 
-    def test_negative_rc_stopped_message(self, engine):
-        assert engine._hashcat_exit_message(-9) == "[*] Hashcat was stopped.\n"
+    def test_stop_flag_gives_stopped_message(self, engine):
+        assert engine._hashcat_exit_message(-9, stopped=True) == "[*] Hashcat was stopped.\n"
 
 
 class TestQuickBenchmark:

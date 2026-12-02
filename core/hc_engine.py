@@ -89,14 +89,37 @@ class HashcatEngine(BaseEngine):
     @staticmethod
     def read_outfile(session_id: str) -> list[str]:
         """Return the decoded cracked plains from the session outfile, de-duplicated."""
-        from core.potfile_parser import decode_hex_password
-        path = HashcatEngine.outfile_path(session_id)
+        return HashcatEngine.read_plains(HashcatEngine.outfile_path(session_id))
+
+    @staticmethod
+    def restore_outfile(restore_file: Path) -> Path | None:
+        """Return the --outfile recorded in a hashcat .restore file, if any.
+
+        A restore file stores the original argv one argument per line, so a
+        resumed run writes its plains to the same outfile as the first run.
+        """
         try:
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            args = Path(restore_file).read_bytes().split(b"\n")
+        except OSError:
+            return None
+        for i, arg in enumerate(args):
+            if arg == b"--outfile" and i + 1 < len(args):
+                return Path(args[i + 1].decode("utf-8", "replace"))
+            if arg.startswith(b"--outfile="):
+                return Path(arg[len(b"--outfile="):].decode("utf-8", "replace"))
+        return None
+
+    @staticmethod
+    def read_plains(path: Path | None) -> list[str]:
+        """Return the decoded plains in a hashcat outfile, de-duplicated."""
+        from core.potfile_parser import decode_hex_password
+        if path is None:
+            return []
+        try:
+            lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
             return []
-        plains = [decode_hex_password(line) for line in lines if line]
-        return list(dict.fromkeys(plains))
+        return list(dict.fromkeys(decode_hex_password(line) for line in lines if line))
 
     def _hashcat_show(self, m_value: str, hash_file: Path, hash_value: str,
                       potfile_path: str | None = None) -> str | None:
@@ -155,17 +178,16 @@ class HashcatEngine(BaseEngine):
 
         workload = settings.get("workload_profile", "2")
         if workload:
-            valid, err = validate_cli_arg("workload_profile", workload)
-            if valid:
-                cmd += ["-w", workload]
-            else:
-                log.warning("Invalid workload_profile rejected: %s", err)
+            cmd += ["-w", require("workload_profile", workload)]
 
         cmd += ["--status", "--status-timer=2"]
 
         if settings.get("optimized_kernel"):
             cmd.append("-O")
         
+        # Reset so an unnamed run never reports a previous run's checkpoint.
+        self._last_session = None
+        self._last_restore_file = None
         session = settings.get("session_name")
         if session:
             session, restore_file = self._pick_restore_file(require("session_name", session))
@@ -207,10 +229,7 @@ class HashcatEngine(BaseEngine):
 
         mask = settings.get("mask")
         if mask:
-            valid, err = validate_cli_arg("mask", mask)
-            if not valid:
-                log.warning("Invalid mask rejected: %s", err)
-                mask = None
+            mask = require("mask", mask)
 
         if a_mode == "3":
             # Brute-force: mask only
@@ -287,8 +306,15 @@ class HashcatEngine(BaseEngine):
         )
 
     @staticmethod
-    def _hashcat_exit_message(rc: int) -> str | None:
-        """Return a human-readable summary for a hashcat exit code, or None for rc==0."""
+    def _hashcat_exit_message(rc: int, stopped: bool = False) -> str | None:
+        """Return a human-readable summary for a hashcat exit code, or None for rc==0.
+
+        stopped says the user pressed Stop: a killed process exits with a
+        negative code on POSIX but with 1 on Windows, which would read as
+        "exhausted".
+        """
+        if stopped:
+            return "[*] Hashcat was stopped.\n"
         if rc == 1:
             return "\n    ❌  EXHAUSTED — Password not found in wordlist/mask.\n\n"
         if rc == 2:
@@ -300,7 +326,7 @@ class HashcatEngine(BaseEngine):
         if rc == 0:
             return None  # handled by the caller (cracked / finished)
         if rc < 0:
-            return "[*] Hashcat was stopped.\n"
+            return "[!] Hashcat could not run (see the message above).\n"
         return f"[*] Hashcat exited with code {rc}.\n"
 
     def check_potfile(self, hash_value: str, mode: str, settings: dict) -> str | None:
@@ -350,9 +376,17 @@ class HashcatEngine(BaseEngine):
         session_name = self._last_session
         restore_file = self._last_restore_file
         rc = self._run_hashcat(cmd, session_name, restore_file)
+        stopped = self.process.stop_requested
+
+        # Stop discards the checkpoint this run created (the name was free when
+        # it started); "Save & exit" leaves stop_requested unset and keeps it.
+        if stopped and restore_file is not None:
+            restore_file.unlink(missing_ok=True)
+            self._last_session = None
+            self._last_restore_file = None
 
         self._on_output(f"\n{'─' * 60}\n")
-        if msg := self._hashcat_exit_message(rc):
+        if msg := self._hashcat_exit_message(rc, stopped):
             self._on_output(msg)
         else:
             self._on_output("[+] Hashcat finished successfully.\n")
@@ -444,7 +478,7 @@ class HashcatEngine(BaseEngine):
         self._on_output(f"\n{'─' * 60}\n")
         if rc == 0:
             self._on_output("[+] Restored session finished successfully.\n")
-        elif msg := self._hashcat_exit_message(rc):
+        elif msg := self._hashcat_exit_message(rc, self.process.stop_requested):
             self._on_output(msg)
 
         self._on_done()

@@ -18,7 +18,9 @@ _VALIDATORS = {
         "description": "Workload profile (1-4)",
     },
     "mask": {
-        "pattern": re.compile(r'^[a-zA-Z0-9?!@#$%^&*\-_.,/\\:;|~\[\]{}()+= ]+$'),
+        # Any printable character: masks hold literal password text, which may
+        # include quotes or non-ASCII letters. A leading '-' is still rejected.
+        "pattern": re.compile(r'^[^\x00-\x1f\x7f]+$'),
         "max_length": 256,
         "description": "Mask pattern",
     },

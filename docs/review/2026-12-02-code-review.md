@@ -120,8 +120,6 @@ a substring of the target (or the reverse) is shown as the target's password.
 31. `DownloadMixin.download_hashcat` / `download_jtr` are copy-pasted.
 32. `_engine_running_error` leaks internal debug state into a user-facing message.
 33. The test suite has 8 failures on a machine with real hashcat (`test_integration_api.py`).
-</content>
-</invoke>
 
 ---
 
