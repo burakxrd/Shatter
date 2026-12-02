@@ -555,6 +555,7 @@ const bridge = new HashcatBridge();
 const store = new SettingsStore(bridge);
 
 let isCracking = false;
+let pendingStart = null;
 
 // ── Expose callbacks for backend → JS ──
 
@@ -1056,7 +1057,11 @@ async function startCrack() {
     resetPauseButton();
     terminal.open();
 
-    const res = await bridge.startCrack(settings);
+    // Kept so stopCrack() can wait for it: pywebview runs each JS call on its
+    // own thread, so a Stop sent right after Start could reach the backend first.
+    pendingStart = bridge.startCrack(settings);
+    const res = await pendingStart;
+    pendingStart = null;
     if (!res) {
         window.onCrackDone();
         return;
@@ -1079,7 +1084,9 @@ async function restoreCrack() {
     resetPauseButton();
     terminal.open();
 
-    const res = await bridge.restoreCrack(restorePath);
+    pendingStart = bridge.restoreCrack(restorePath);
+    const res = await pendingStart;
+    pendingStart = null;
     if (!res) {
         window.onCrackDone();
         return;
@@ -1088,6 +1095,7 @@ async function restoreCrack() {
 
 async function stopCrack() {
     try {
+        if (pendingStart) await pendingStart;
         await bridge.stopCrack();
     } catch (e) {
         console.error('stopCrack failed:', e);
