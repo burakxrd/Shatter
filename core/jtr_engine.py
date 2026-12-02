@@ -33,6 +33,12 @@ class JtrEngine(BaseEngine):
             exe = self.jtr_dir / exe_name
             if exe.is_file():
                 return exe
+        # Distro packages keep the *2john scripts (jtr_dir) apart from the
+        # john binary, which is on PATH.
+        import shutil
+        which = shutil.which("john") or shutil.which("john.exe")
+        if which:
+            return Path(which)
         raise FileNotFoundError("John the Ripper not configured. Go to General → Tool Paths.")
 
     def _get_jtr_cwd(self) -> Path:

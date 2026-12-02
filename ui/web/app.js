@@ -1186,6 +1186,18 @@ function resetBenchmarkButton() {
 
 // ── Settings ──
 
+/** Apply tool paths in the backend and keep the paths it actually uses
+ *  (it falls back to auto-discovery when a saved path is invalid). */
+async function applyToolPaths() {
+    const res = await bridge.setToolPaths(store.hcPath || '', store.jtrPath || '');
+    if (!res) return;
+    store.hcPath = res.hc_path || null;
+    store.jtrPath = res.jtr_path || null;
+    document.getElementById('set-hc-path').value = res.hc_path || '';
+    document.getElementById('set-jtr-path').value = res.jtr_path || '';
+    store.save();
+}
+
 async function browseFolder(type) {
     const res = await bridge.browseFolder();
     if (res && res.path) {
@@ -1196,8 +1208,7 @@ async function browseFolder(type) {
             store.jtrPath = res.path;
             document.getElementById('set-jtr-path').value = store.jtrPath;
         }
-        await bridge.setToolPaths(store.hcPath || '', store.jtrPath || '');
-        store.save();
+        await applyToolPaths();
         if (type === 'hc') loadDevices();
     }
 }
@@ -1337,7 +1348,7 @@ window.addEventListener('pywebviewready', async function () {
 
     const cfg = await store.restore();
     if (cfg) {
-        await bridge.setToolPaths(store.hcPath || '', store.jtrPath || '');
+        await applyToolPaths();
 
         // Trigger mode UI update
         document.getElementById('set-attack-mode').dispatchEvent(new Event('change'));

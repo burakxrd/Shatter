@@ -40,6 +40,9 @@ class CrackManager:
             exe_path = hc_dir / exe_name
             if exe_path.is_file():
                 self.hc_engine.hashcat_exe = exe_path
+            elif not hc_dir.is_dir():
+                self.hc_engine.hashcat_exe = None
+                log.error("Hashcat directory does not exist: %s", hc_dir)
             else:
                 candidates = [
                     f for f in hc_dir.iterdir()

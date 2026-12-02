@@ -102,12 +102,11 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         path = result[0]
         self._sync_engine_paths()
 
-        # JtR is only needed for packet capture files; plain hash files don't need it
-        _CAP_EXTENSIONS = {".cap", ".pcap", ".pcapng"}
-        if Path(path).suffix.lower() in _CAP_EXTENSIONS:
-            jtr_dir = tool_paths.jtr_dir
-            if not jtr_dir:
-                return self._error_response("John the Ripper is not configured. Go to General -> Tool Paths.")
+        # Packet captures are parsed natively (scapy); every other format
+        # needs a *2john tool from John the Ripper.
+        from core.extractor import CAP_EXTENSIONS
+        if Path(path).suffix.lower() not in CAP_EXTENSIONS and not tool_paths.jtr_dir:
+            return self._error_response("John the Ripper is not configured. Go to General -> Tool Paths.")
 
         def _extract_task():
             try:

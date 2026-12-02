@@ -55,6 +55,41 @@ HASH_EXTRACTORS: dict[str, tuple[str, list[str]]] = {
     for ext, (base, native_ext, extra) in _HASH_EXTRACTORS_RAW.items()
 }
 
+# Where distro packages put the *2john scripts (Arch: /usr/lib/john).
+_SYSTEM_JTR_DIRS: tuple[Path, ...] = () if _IS_WIN else (Path("/usr/lib/john"), Path("/usr/share/john"))
+
+
+def resolve_tool(jtr_dir: Path, base: str, ext: str) -> list[str] | None:
+    """Return the command prefix that runs a *2john tool, or None if not found.
+
+    Looks in jtr_dir, then the distro script dirs, then PATH. Scripts get their
+    interpreter prepended; distro packages often ship them without extension.
+    """
+    import shutil
+    if ext in (".py", ".pl"):
+        names = [f"{base}{ext}", base]
+    else:
+        names = [f"{base}{ext}"] if _IS_WIN else [base]
+
+    found: Path | None = None
+    for d in ([jtr_dir] if jtr_dir else []) + list(_SYSTEM_JTR_DIRS):
+        found = next((d / n for n in names if (d / n).is_file()), None)
+        if found:
+            break
+    if found is None:
+        which = shutil.which(base)
+        if not which:
+            return None
+        found = Path(which)
+
+    if found.suffix == ".py":
+        return [_get_python_interpreter(), str(found)]
+    if found.suffix == ".pl":
+        perl = shutil.which("perl")
+        return [perl, str(found)] if perl else None
+    return [str(found)]
+
+
 # Extensions handled natively by cap_parser (not via *2john tools)
 CAP_EXTENSIONS = {".cap", ".pcap", ".pcapng"}
 
@@ -89,25 +124,15 @@ def extract_hash_from_file(filepath: str, jtr_dir: Path) -> ParseResult:
         return ParseResult(error=f"No extractor for '{ext}' files. Supported: {supported}")
 
     tool, extra = extractor
-    tool_path = jtr_dir / tool
+    base, native_ext, _ = _HASH_EXTRACTORS_RAW[ext]
+    try:
+        prefix = resolve_tool(jtr_dir, base, native_ext)
+    except FileNotFoundError as e:
+        return ParseResult(error=str(e))
+    if prefix is None:
+        return ParseResult(error=f"'{tool}' not found in {jtr_dir}, the system John dirs or PATH.")
 
-    if not tool_path.exists():
-        return ParseResult(error=f"'{tool}' not found in {jtr_dir}.")
-
-    cmd: list[str] = [str(tool_path)] + extra + [filepath]
-
-    if tool.endswith(".py"):
-        try:
-            python = _get_python_interpreter()
-            cmd = [python] + cmd
-        except FileNotFoundError as e:
-            return ParseResult(error=str(e))
-    elif tool.endswith(".pl"):
-        import shutil
-        perl = shutil.which("perl")
-        if not perl:
-            return ParseResult(error="Perl interpreter not found.")
-        cmd = [perl] + cmd
+    cmd: list[str] = prefix + extra + [filepath]
 
     log.info("Running: %s", ' '.join(cmd))
     timeout = _calculate_timeout(filepath)
