@@ -1,0 +1,92 @@
+"""tests/test_engine_choice.py — the Auto engine picks hashcat or John."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import pytest
+from core.crack_manager import CrackManager
+
+
+@pytest.fixture
+def mgr(monkeypatch):
+    m = CrackManager()
+    monkeypatch.setattr(m, "_hashcat_available", lambda: True)
+    monkeypatch.setattr(m, "_jtr_available", lambda: True)
+    return m
+
+
+@pytest.mark.parametrize("choice", ["hashcat", "jtr"])
+def test_explicit_choice_is_kept(mgr, choice):
+    assert mgr.resolve_engine({"engine": choice}, "0") == choice
+
+
+def test_auto_defaults_to_hashcat(mgr):
+    assert mgr.resolve_engine({"engine": "auto"}, "0") == "hashcat"
+
+
+def test_missing_engine_means_auto(mgr):
+    assert mgr.resolve_engine({}, "0") == "hashcat"
+
+
+def test_auto_uses_john_for_2john_output(mgr):
+    assert mgr.resolve_engine({"engine": "auto", "engine_hint": "jtr"}, "0") == "jtr"
+
+
+def test_auto_uses_john_when_mode_unknown(mgr):
+    assert mgr.resolve_engine({"engine": "auto"}, "") == "jtr"
+
+
+def test_auto_uses_john_without_hashcat(mgr, monkeypatch):
+    monkeypatch.setattr(mgr, "_hashcat_available", lambda: False)
+    assert mgr.resolve_engine({"engine": "auto"}, "0") == "jtr"
+
+
+def test_auto_keeps_hashcat_when_john_missing(mgr, monkeypatch):
+    monkeypatch.setattr(mgr, "_jtr_available", lambda: False)
+    assert mgr.resolve_engine({"engine": "auto", "engine_hint": "jtr"}, "") == "hashcat"
+
+
+def test_unknown_engine_rejected(mgr):
+    with pytest.raises(ValueError):
+        mgr.resolve_engine({"engine": "aircrack"}, "0")
+
+
+def test_api_run_crack_uses_resolved_engine(monkeypatch):
+    from ui.api import Api
+    api = Api()
+    events = []
+    api._emit_event = events.append
+    monkeypatch.setattr(api._crack_manager, "resolve_engine", lambda s, m: "jtr")
+    captured = {}
+    monkeypatch.setattr(api, "_spawn_worker", lambda target, args, done: captured.update(args=args))
+    api.run_crack("abc", "", {"engine": "auto"})
+    assert captured["args"][2]["engine"] == "jtr"
+    assert any(e.get("data", {}).get("version") == "John the Ripper" for e in events)
+
+
+# ── John command line ──
+
+def _jtr(tmp_path):
+    from core.jtr_engine import JtrEngine
+    john = tmp_path / "john"
+    john.write_text("")
+    return JtrEngine(jtr_dir=tmp_path)
+
+
+def test_jtr_uses_progress_every_not_status_timer(tmp_path):
+    cmd = _jtr(tmp_path)._build_jtr_cmd(None, {"wordlist": "/w.txt"}, Path("/h.txt"))
+    assert "--status-timer=2" not in cmd
+    assert "--progress-every=2" in cmd
+
+
+def test_jtr_mask_attack(tmp_path):
+    cmd = _jtr(tmp_path)._build_jtr_cmd(None, {"attack_mode": "3", "mask": "?l?l?d"}, Path("/h.txt"))
+    assert "--mask=?l?l?d" in cmd
+    assert not any(a.startswith("--wordlist") for a in cmd)
+
+
+def test_jtr_rejects_hashcat_only_modes(tmp_path):
+    with pytest.raises(ValueError, match="John"):
+        _jtr(tmp_path)._build_jtr_cmd(None, {"attack_mode": "1", "wordlist": "/a", "wordlist2": "/b"}, Path("/h.txt"))

@@ -187,9 +187,14 @@ class CrackMixin:
         if self._crack_manager.is_running:
             return self._engine_running_error()
 
-        engine_choice = settings.get("engine", "hashcat")
+        try:
+            engine_choice = self._crack_manager.resolve_engine(settings, m_val)
+        except ValueError as e:
+            return _err(str(e))
+        settings = {**settings, "engine": engine_choice}
+        label = "John the Ripper" if engine_choice == "jtr" else "Hashcat"
         self._emit_event({"type": "separator"})
-        self._emit_event({"type": "session_start", "data": {"version": f"{engine_choice.title()} Engine"}})
+        self._emit_event({"type": "session_start", "data": {"version": label}})
         self._emit_event({"type": "status", "data": {"status": "Starting..."}})
         self._crack_manager.mark_starting()
 

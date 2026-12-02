@@ -38,6 +38,8 @@ def _make_manager(*, is_running=False, session_name="shatter1", restore_path=Non
     mgr = MagicMock()
     mgr.is_running = is_running
     mgr.running_engine_name = "hashcat"
+    # Explicit engine choices pass through, as in the real manager
+    mgr.resolve_engine = lambda settings, m_value: settings.get("engine") or "hashcat"
     # _starting attribute (used by the debug string)
     mgr._starting = False
     # last_session_info returns (name, path)
@@ -229,7 +231,7 @@ class TestRunCrack:
         assert "separator" in types
         assert "session_start" in types
         assert any(
-            e.get("data", {}).get("version", "").lower() == "hashcat engine"
+            e.get("data", {}).get("version", "") == "Hashcat"
             for e in mixin.emitted if e["type"] == "session_start"
         )
 
@@ -244,7 +246,7 @@ class TestRunCrack:
 
         se = next((e for e in mixin.emitted if e["type"] == "session_start"), None)
         assert se is not None
-        assert "Jtr" in se["data"]["version"] or "jtr" in se["data"]["version"].lower()
+        assert se["data"]["version"] == "John the Ripper"
 
 
 # ---------------------------------------------------------------------------

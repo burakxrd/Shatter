@@ -34,6 +34,35 @@ class CrackManager:
         """Called by the API/Parser when a cracked password is caught live."""
         self._cracked_live = True
 
+    ENGINES = ("hashcat", "jtr")
+
+    def _hashcat_available(self) -> bool:
+        exe = self.hc_engine.hashcat_exe
+        return bool(exe) and Path(exe).is_file()
+
+    def _jtr_available(self) -> bool:
+        try:
+            self.jtr_engine._get_jtr_exe()
+            return True
+        except FileNotFoundError:
+            return False
+
+    def resolve_engine(self, settings: dict, m_value: str) -> str:
+        """Pick the engine for a run. "auto" (the default) uses John when the
+        hash came from a *2john tool, when no hashcat mode is known, or when
+        hashcat is missing; otherwise hashcat. An explicit choice is kept."""
+        choice = settings.get("engine") or "auto"
+        if choice in self.ENGINES:
+            return choice
+        if choice != "auto":
+            raise ValueError(f"Unknown engine: {choice}")
+        if not self._jtr_available():
+            return "hashcat"
+        if (settings.get("engine_hint") == "jtr" or not (m_value or "").strip()
+                or not self._hashcat_available()):
+            return "jtr"
+        return "hashcat"
+
     def _activate_engine(self, engine_name: str) -> None:
         """Safely switches the active engine."""
         if engine_name not in ("hashcat", "jtr"):

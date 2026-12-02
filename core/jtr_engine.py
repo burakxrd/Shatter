@@ -122,12 +122,22 @@ class JtrEngine(BaseEngine):
         if jtr_format:
             cmd.append(f"--format={require('jtr_format', jtr_format)}")
 
-        # JtR uses --wordlist for dictionary attacks
-        if settings.get("wordlist"):
-            cmd.append(f"--wordlist={require('path', settings['wordlist'])}")
-            
-        # Add a status timer so we get regular output for progress bar
-        cmd.append("--status-timer=2")
+        attack_mode = settings.get("attack_mode") or "0"
+        if attack_mode == "3":
+            if settings.get("mask"):
+                cmd.append(f"--mask={require('mask', settings['mask'])}")
+        elif attack_mode == "0":
+            if settings.get("wordlist"):
+                cmd.append(f"--wordlist={require('path', settings['wordlist'])}")
+            # No wordlist: john runs its default single/wordlist/incremental modes.
+        else:
+            raise ValueError(
+                "John the Ripper supports wordlist and mask attacks here; "
+                "combinator and hybrid attacks need hashcat."
+            )
+
+        # Progress line every 2 s (john has no --status-timer).
+        cmd.append("--progress-every=2")
             
         cmd.append(require("path", str(hash_file)))
         return cmd
