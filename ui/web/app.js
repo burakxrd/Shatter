@@ -425,12 +425,12 @@ class SettingsStore {
         const cfg = this.getSettingsObject();
         cfg.hc_path = this.hcPath;
         cfg.jtr_path = this.jtrPath;
-        localStorage.setItem('shatter_settings_backup', JSON.stringify(cfg));
+        safeStorageSet('shatter_settings_backup', JSON.stringify(cfg));
 
         if (this._saveTimeout) clearTimeout(this._saveTimeout);
         this._saveTimeout = setTimeout(async () => {
             await this._bridge.saveConfig(cfg);
-            localStorage.removeItem('shatter_settings_backup');
+            safeStorageRemove('shatter_settings_backup');
             this._saveTimeout = null;
         }, 500);
     }
@@ -1301,14 +1301,27 @@ async function loadDevices() {
     }
 }
 
+// ── Safe localStorage ──
+// WebKitGTK (pywebview on Linux, private_mode) throws on localStorage access.
+// Storage is only a crash-recovery backup, so failures must never block the UI.
+function safeStorageGet(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+function safeStorageSet(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) { /* storage unavailable */ }
+}
+function safeStorageRemove(key) {
+    try { localStorage.removeItem(key); } catch (e) { /* storage unavailable */ }
+}
+
 // ── Initialization ──
 
 window.addEventListener('pywebviewready', async function () {
-    const backup = localStorage.getItem('shatter_settings_backup');
+    const backup = safeStorageGet('shatter_settings_backup');
     if (backup) {
         try {
             await bridge.saveConfig(JSON.parse(backup));
-            localStorage.removeItem('shatter_settings_backup');
+            safeStorageRemove('shatter_settings_backup');
         } catch (e) {
             console.warn('Failed to recover settings backup:', e);
         }
