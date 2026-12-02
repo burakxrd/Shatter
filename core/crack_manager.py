@@ -181,11 +181,17 @@ class CrackManager:
         if the event parser drops a log line.
         """
         self._starting = False
-        
-        # Post-run double check (only for run_crack, not benchmark/restore)
-        if engine and hash_value and mode and settings and on_output and not self._cracked_live:
-            cracked_pw = engine.check_potfile(hash_value, mode, settings)
-            if cracked_pw:
-                on_output(f"\n    ✅  PASSWORD FOUND:  {cracked_pw}\n\n")
-                
+
+        # Post-run report (only for run_crack, not benchmark/restore)
+        if engine is not None and settings is not None and on_output is not None:
+            plains: list[str] = []
+            if engine is self.hc_engine:
+                plains = self.hc_engine.read_outfile(settings.get("session_name") or "shatter")
+            if not plains and not self._cracked_live and hash_value and mode:
+                cracked_pw = engine.check_potfile(hash_value, mode, settings)
+                if cracked_pw:
+                    plains = [cracked_pw]
+            for plain in plains:
+                on_output(f"\n    ✅  PASSWORD FOUND:  {plain}\n\n")
+
         user_callback()

@@ -66,10 +66,10 @@ def _parse_potline(line: str) -> dict | None:
     if not h:
         return None
 
-    return {"hash": h, "password": _decode_hex_password(p)}
+    return {"hash": h, "password": decode_hex_password(p)}
 
 
-def _decode_hex_password(pwd: str) -> str:
+def decode_hex_password(pwd: str) -> str:
     """Decode passwords in $HEX[...] format."""
     pwd = pwd.strip()
     if pwd.startswith("$HEX[") and pwd.endswith("]"):

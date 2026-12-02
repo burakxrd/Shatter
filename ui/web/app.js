@@ -133,6 +133,14 @@ class TerminalManager {
                 this._addEventCard('ℹ️', d.message, 'info');
                 break;
 
+            case 'warning':
+                this._addEventCard('⚠️', d.message, 'warning');
+                break;
+
+            case 'log':
+                this._addEventCard('·', d.message, 'log');
+                break;
+
             case 'extract_done':
                 this._onExtractDone(d);
                 break;

@@ -144,3 +144,21 @@ class TestBuildHashcatCmd:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestOutfile:
+    """Cracked plains are read from a per-session hashcat outfile."""
+
+    def test_cmd_has_outfile_format_2(self, engine, tmp_path, monkeypatch):
+        import core.hc_engine as hc
+        monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
+        cmd = engine._build_hashcat_cmd("0", {"attack_mode": "0", "wordlist": "w.txt"}, Path("h.txt"))
+        assert cmd[cmd.index("--outfile") + 1] == str(HashcatEngine.outfile_path("shatter"))
+        assert cmd[cmd.index("--outfile-format") + 1] == "2"
+
+    def test_outfile_reports_all_plains(self, tmp_path, monkeypatch):
+        import core.hc_engine as hc
+        monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
+        HashcatEngine.outfile_path("shatter").write_text(
+            "password\n$HEX[70613a7373]\npassword\n", encoding="utf-8")
+        assert HashcatEngine.read_outfile("shatter") == ["password", "pa:ss"]

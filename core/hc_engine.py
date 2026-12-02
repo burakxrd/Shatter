@@ -75,6 +75,23 @@ class HashcatEngine(BaseEngine):
         when running multiple cracks concurrently)."""
         return TEMP_DIR / f"target_{session_id}.txt"
 
+    @staticmethod
+    def outfile_path(session_id: str) -> Path:
+        """Return the per-session file hashcat writes cracked plains to."""
+        return TEMP_DIR / f"cracked_{session_id}.txt"
+
+    @staticmethod
+    def read_outfile(session_id: str) -> list[str]:
+        """Return the decoded cracked plains from the session outfile, de-duplicated."""
+        from core.potfile_parser import decode_hex_password
+        path = HashcatEngine.outfile_path(session_id)
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return []
+        plains = [decode_hex_password(line) for line in lines if line]
+        return list(dict.fromkeys(plains))
+
     def _hashcat_show(self, m_value: str, hash_file: Path) -> str | None:
         """Run hashcat --show and return the cracked password, or None."""
         try:
@@ -178,6 +195,11 @@ class HashcatEngine(BaseEngine):
             cmd += ["-s", settings["skip"]]
         if settings.get("limit"):
             cmd += ["--limit", settings["limit"]]
+
+        # Cracked plains go to a per-session outfile (format 2 = plain only), so
+        # they can be reported even when the potfile is disabled.
+        outfile_id = settings.get("session_name") or "shatter"
+        cmd += ["--outfile", str(self.outfile_path(outfile_id)), "--outfile-format", "2"]
 
         cmd.append(str(hash_file))
 
@@ -313,6 +335,7 @@ class HashcatEngine(BaseEngine):
                 self._on_done()
                 return
         actual_hash_file = hash_file_path or str(hash_file)
+        self.outfile_path(settings.get("session_name") or "shatter").unlink(missing_ok=True)
         cmd = self._build_hashcat_cmd(m_value, settings, Path(actual_hash_file))
         self._on_output("─" * 60 + "\n")
 
