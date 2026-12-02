@@ -390,6 +390,7 @@ class SettingsStore {
 
         // Persistent state
         this.wordlistPath = null;
+        this.wordlist2Path = null;
         this.rulePaths = [];
         this.hashFilePath = null;
         this.hcPath = null;
@@ -402,6 +403,7 @@ class SettingsStore {
             hash: document.getElementById('hash-input').value.trim(),
             m_value: document.getElementById('hash-mode').value.trim(),
             wordlist: this.wordlistPath,
+            wordlist2: this.wordlist2Path,
             rules: this.rulePaths,
             hash_file_path: this.hashFilePath,
             mask: document.getElementById('mask-input').value.trim(),
@@ -455,8 +457,15 @@ class SettingsStore {
             lbl.innerText = `📋 Loaded File: ${name}`;
             lbl.classList.remove('hidden');
         }
+        if (cfg.wordlist2) {
+            this.wordlist2Path = cfg.wordlist2;
+            document.getElementById('wordlist2-path').innerText = this.wordlist2Path.split(/[\\/]/).pop();
+        }
         if (cfg.mask) document.getElementById('mask-input').value = cfg.mask;
-        if (cfg.attack_mode) document.getElementById('set-attack-mode').value = cfg.attack_mode;
+        if (cfg.attack_mode) {
+            document.getElementById('set-attack-mode').value = cfg.attack_mode;
+            updatePayloadVisibility(cfg.attack_mode);
+        }
         if (cfg.workload_profile) document.getElementById('set-workload').value = cfg.workload_profile;
         if (cfg.optimized_kernel) document.getElementById('set-opt-kernel').checked = cfg.optimized_kernel;
         if (cfg.session_name) document.getElementById('set-session').value = cfg.session_name;
@@ -869,6 +878,18 @@ async function selectWordlist() {
     }
 }
 
+async function selectWordlist2() {
+    const btn = document.getElementById('btn-wordlist2');
+    setButtonLoading(btn, true);
+    const res = await bridge.selectWordlist();
+    setButtonLoading(btn, false);
+    if (res && res.path) {
+        store.wordlist2Path = res.path;
+        document.getElementById('wordlist2-path').innerText = res.path.split(/[\\/]/).pop();
+        store.save();
+    }
+}
+
 async function addRule() {
     const btn = document.getElementById('btn-add-rule');
     setButtonLoading(btn, true);
@@ -887,25 +908,50 @@ function clearRules() {
     store.save();
 }
 
-document.getElementById('set-attack-mode').addEventListener('change', (e) => {
-    const mode = e.target.value;
-    const wlBtn = document.getElementById('wordlist-path').parentElement;
-    const ruleSec = document.getElementById('rule-section');
-    const maskInp = document.getElementById('mask-input');
+/**
+ * Show/hide payload inputs based on the selected attack mode.
+ *
+ * Mode 0 (Straight):   Wordlist + Rules
+ * Mode 1 (Combinator): Left Wordlist + Right Wordlist
+ * Mode 3 (Mask):       Mask only
+ * Mode 6 (Hybrid W+M): Wordlist + Mask
+ * Mode 7 (Hybrid M+W): Wordlist + Mask
+ */
+function updatePayloadVisibility(mode) {
+    const wlRow      = document.getElementById('wordlist-row');
+    const wl2Row     = document.getElementById('wordlist2-row');
+    const ruleSec    = document.getElementById('rule-section');
+    const maskInp    = document.getElementById('mask-input');
+    const wlBtnLabel = document.getElementById('wordlist-btn-label');
 
-    if (mode === '3') {
-        wlBtn.style.display = 'none';
-        ruleSec.style.display = 'none';
+    // Defaults — hide everything, then selectively show
+    wlRow.style.display   = 'none';
+    wl2Row.style.display  = 'none';
+    ruleSec.style.display = 'none';
+    maskInp.style.display = 'none';
+    wlBtnLabel.textContent = 'Wordlist';
+
+    if (mode === '0' || mode === '9') {
+        // Straight / Association: wordlist + rules
+        wlRow.style.display   = 'flex';
+        ruleSec.style.display = 'flex';
+    } else if (mode === '1') {
+        // Combinator: two wordlists, relabel first
+        wlBtnLabel.textContent = 'Left Wordlist';
+        wlRow.style.display  = 'flex';
+        wl2Row.style.display = 'flex';
+    } else if (mode === '3') {
+        // Brute-force: mask only
         maskInp.style.display = 'block';
     } else if (mode === '6' || mode === '7') {
-        wlBtn.style.display = 'flex';
-        ruleSec.style.display = 'none';
+        // Hybrid: wordlist + mask
+        wlRow.style.display   = 'flex';
         maskInp.style.display = 'block';
-    } else {
-        wlBtn.style.display = 'flex';
-        ruleSec.style.display = 'flex';
-        maskInp.style.display = 'none';
     }
+}
+
+document.getElementById('set-attack-mode').addEventListener('change', (e) => {
+    updatePayloadVisibility(e.target.value);
     store.save();
 });
 
@@ -983,6 +1029,10 @@ async function startCrack() {
 
     if (needsWordlist && !settings.wordlist && !settings.hash_file_path) {
         showToast('Please select a wordlist for this attack mode.', 'warning');
+        return;
+    }
+    if (mode === '1' && !settings.wordlist2) {
+        showToast('Combinator mode requires two wordlists. Please select the right wordlist.', 'warning');
         return;
     }
     if (needsMask && !settings.mask) {

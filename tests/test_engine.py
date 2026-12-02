@@ -111,6 +111,36 @@ class TestBuildHashcatCmd:
         assert "-s" in cmd and "100" in cmd
         assert "--limit" in cmd and "500" in cmd
 
+    def test_combination_mode_strips_rules(self, engine):
+        """Combination attack (mode 1) does NOT support -r/--rules-file.
+        Hashcat exits with code -1 (unsigned 4294967295) if rules are passed."""
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(
+            attack_mode="1", rules=["best64.rule", "toggles.rule"]
+        ), Path("dummy.txt"))
+        assert "-a" in cmd and cmd[cmd.index("-a") + 1] == "1"
+        assert "-r" not in cmd
+        assert "best64.rule" not in cmd
+        # Left wordlist should still be present
+        assert "C:/wordlists/rockyou.txt" in cmd
+
+    def test_combination_mode_two_wordlists(self, engine):
+        """Combinator mode appends left wordlist then right wordlist."""
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(
+            attack_mode="1", wordlist2="C:/wordlists/custom.txt"
+        ), Path("dummy.txt"))
+        assert "C:/wordlists/rockyou.txt" in cmd
+        assert "C:/wordlists/custom.txt" in cmd
+        left_idx = cmd.index("C:/wordlists/rockyou.txt")
+        right_idx = cmd.index("C:/wordlists/custom.txt")
+        assert left_idx < right_idx
+
+    def test_combination_mode_ignores_mask(self, engine):
+        """Combinator mode should not include a mask in the command."""
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(
+            attack_mode="1", mask="?a?a?a?a"
+        ), Path("dummy.txt"))
+        assert "?a?a?a?a" not in cmd
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

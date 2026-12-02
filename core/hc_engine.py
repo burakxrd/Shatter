@@ -189,8 +189,15 @@ class HashcatEngine(BaseEngine):
                 mask = None
 
         if a_mode == "3":
+            # Brute-force: mask only
             if mask:
                 cmd.append(mask)
+        elif a_mode == "1":
+            # Combinator: left wordlist + right wordlist, no rules, no mask
+            if settings.get("wordlist"):
+                cmd.append(settings["wordlist"])
+            if settings.get("wordlist2"):
+                cmd.append(settings["wordlist2"])
         elif a_mode in ("6", "7"):
             if a_mode == "6":
                 if settings.get("wordlist"):
@@ -203,14 +210,19 @@ class HashcatEngine(BaseEngine):
                 if settings.get("wordlist"):
                     cmd.append(settings["wordlist"])
         else:
+            # Straight (0), Association (9), or any other mode
             if settings.get("wordlist"):
                 cmd.append(settings["wordlist"])
-            rules = settings.get("rules", [])
-            if rules:
-                for r in rules:
-                    cmd += ["-r", r]
-            elif settings.get("rule"):
-                cmd += ["-r", settings["rule"]]
+            # Rules are only valid for attack modes 0 (Dictionary) and 9
+            # (Association).  Combination (1) does NOT support -r and hashcat
+            # will exit with code -1 (unsigned 4294967295) if rules are passed.
+            if a_mode in ("0", "9"):
+                rules = settings.get("rules", [])
+                if rules:
+                    for r in rules:
+                        cmd += ["-r", r]
+                elif settings.get("rule"):
+                    cmd += ["-r", settings["rule"]]
 
         return cmd
 

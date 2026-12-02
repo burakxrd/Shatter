@@ -45,6 +45,9 @@ Thumbs.db
 
 # Agents
 .agents/
+.claude/
+.claudesignore
+CLAUDE.md
 
 # Ignored Folders
 graphify-out/
