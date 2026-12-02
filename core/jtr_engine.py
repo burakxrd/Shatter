@@ -136,6 +136,14 @@ class JtrEngine(BaseEngine):
                 "combinator and hybrid attacks need hashcat."
             )
 
+        if settings.get("disable_potfile"):
+            # A fresh scratch pot: john ignores hashes already in its potfile,
+            # so this is the only way to crack them again.
+            session = require("session_name", settings.get("session_name") or "shatter_jtr")
+            pot = TEMP_DIR / f"jtr_{session}.pot"
+            pot.unlink(missing_ok=True)
+            cmd.append(f"--pot={pot}")
+
         # Progress line every 2 s (john has no --status-timer).
         cmd.append("--progress-every=2")
             

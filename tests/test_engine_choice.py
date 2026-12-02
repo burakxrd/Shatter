@@ -90,3 +90,32 @@ def test_jtr_mask_attack(tmp_path):
 def test_jtr_rejects_hashcat_only_modes(tmp_path):
     with pytest.raises(ValueError, match="John"):
         _jtr(tmp_path)._build_jtr_cmd(None, {"attack_mode": "1", "wordlist": "/a", "wordlist2": "/b"}, Path("/h.txt"))
+
+
+# ── John status lines that end in "(see FAQ)" are not cracked passwords ──
+
+def test_jtr_nothing_left_is_not_a_password():
+    from core.jtr_event_parser import parse_jtr_line
+    ev = parse_jtr_line("No password hashes left to crack (see FAQ)")
+    assert ev["type"] == "info"
+    assert "potfile" in ev["data"]["message"]
+
+
+def test_jtr_nothing_loaded_is_an_error():
+    from core.jtr_event_parser import parse_jtr_line
+    ev = parse_jtr_line("No password hashes loaded (see FAQ)")
+    assert ev["type"] == "error"
+
+
+def test_jtr_parser_reads_potfile_hit_line():
+    from core.jtr_event_parser import parse_jtr_line
+    ev = parse_jtr_line("    ✅  PASSWORD:  password")
+    assert ev["type"] == "hash_cracked" and ev["data"]["password"] == "password"
+
+
+def test_jtr_disable_potfile_uses_a_scratch_pot(tmp_path, monkeypatch):
+    import core.jtr_engine as je
+    monkeypatch.setattr(je, "TEMP_DIR", tmp_path)
+    cmd = _jtr(tmp_path)._build_jtr_cmd(None, {"disable_potfile": True, "session_name": "s"}, Path("/h.txt"))
+    pot = next(a for a in cmd if a.startswith("--pot="))
+    assert Path(pot[len("--pot="):]).parent == tmp_path

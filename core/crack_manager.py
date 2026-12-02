@@ -209,9 +209,9 @@ class CrackManager:
         if cracked_pw:
             on_output("─" * 60 + "\n")
             on_output("[+] Password already cracked (from potfile)!\n\n")
-            on_output(f"    ✅  PASSWORD:  {cracked_pw}\n\n")
+            on_output(password_found_line(cracked_pw))
             on_output("─" * 60 + "\n")
-            on_output("[*] Use 'Disable Potfile' in Advanced tab to re-crack.\n")
+            on_output("[*] To crack it again, turn on \"Don't use the potfile\" in Settings.\n")
             # Call on_done directly, we didn't start the engine
             self._starting = False
             on_done()
