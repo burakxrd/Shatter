@@ -984,12 +984,19 @@ document.getElementById('set-attack-mode').addEventListener('change', (e) => {
 
 // ── Engine choice ──
 
-/** The engine a run would use: mirrors CrackManager.resolve_engine. */
+/** Whether the backend can run each engine. It reports this from
+ *  set_tool_paths (john may be on PATH with no folder saved); until then
+ *  fall back to the saved paths. */
+function hcAvailable() { return store.hcAvailable ?? !!store.hcPath; }
+function jtrAvailable() { return store.jtrAvailable ?? !!store.jtrPath; }
+
+/** The engine a run would use: the preview of CrackManager.resolve_engine,
+ *  fed with the backend's availability facts. The backend decides at Start. */
 function effectiveEngine() {
     if (store.engine !== 'auto') return store.engine;
-    if (!store.jtrPath) return 'hashcat';
+    if (!jtrAvailable()) return 'hashcat';
     const mode = document.getElementById('hash-mode').value.trim();
-    if (store.engineHint === 'jtr' || !mode || !store.hcPath) return 'jtr';
+    if (store.engineHint === 'jtr' || !mode || !hcAvailable()) return 'jtr';
     return 'hashcat';
 }
 
@@ -1005,7 +1012,7 @@ function updateEngineUI() {
     let text = '';
     if (store.engine === 'auto' && eff === 'jtr') {
         if (store.engineHint === 'jtr') text = 'Auto: John the Ripper, because this hash came from a *2john extractor.';
-        else if (!store.hcPath) text = 'Auto: John the Ripper, because hashcat is not set up.';
+        else if (!hcAvailable()) text = 'Auto: John the Ripper, because hashcat is not set up.';
         else text = 'Auto: John the Ripper, because no hashcat mode is known. John detects the format itself.';
     }
     const attack = document.getElementById('set-attack-mode').value;
@@ -1123,12 +1130,12 @@ function setPausedUI(paused) {
 
 async function startCrack() {
     const engine = effectiveEngine();
-    if (engine === 'hashcat' && !store.hcPath) {
+    if (engine === 'hashcat' && !hcAvailable()) {
         showToast('Hashcat is not set up. Pick its folder in Settings, or install John the Ripper.', 'warning');
         nav('settings');
         return;
     }
-    if (engine === 'jtr' && !store.jtrPath) {
+    if (engine === 'jtr' && !jtrAvailable()) {
         showToast('John the Ripper is not set up. Pick its folder in Settings.', 'warning');
         nav('settings');
         return;
@@ -1312,6 +1319,8 @@ async function applyToolPaths() {
     if (!res) return;
     store.hcPath = res.hc_path || null;
     store.jtrPath = res.jtr_path || null;
+    store.hcAvailable = !!res.hashcat_available;
+    store.jtrAvailable = !!res.jtr_available;
     updateEngineUI();
     document.getElementById('set-hc-path').value = res.hc_path || '';
     document.getElementById('set-jtr-path').value = res.jtr_path || '';

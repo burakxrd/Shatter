@@ -153,7 +153,8 @@ class TestOutfile:
         import core.hc_engine as hc
         monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
         cmd = engine._build_hashcat_cmd("0", {"attack_mode": "0", "wordlist": "w.txt"}, Path("h.txt"))
-        assert cmd[cmd.index("--outfile") + 1] == str(HashcatEngine.outfile_path("shatter"))
+        # No session name: the outfile uses the reserved unnamed id
+        assert cmd[cmd.index("--outfile") + 1] == str(HashcatEngine.outfile_path(HashcatEngine.UNNAMED_ID))
         assert cmd[cmd.index("--outfile-format") + 1] == "2"
 
     def test_outfile_reports_all_plains(self, tmp_path, monkeypatch):

@@ -232,18 +232,56 @@ def hashcat_potfile_candidates() -> list[Path]:
     ]
 
 
-def shown_potfiles() -> list[Path]:
-    """The potfiles the app reads and clears: the first existing hashcat
-    candidate and the first existing John candidate."""
-    found = []
-    for candidates in (hashcat_potfile_candidates(), jtr_potfile_candidates()):
-        pot = next((p for p in candidates if p.is_file()), None)
-        if pot is not None:
-            found.append(pot)
-    return found
-
-
 def jtr_potfile_candidates() -> list[Path]:
     """Possible John the Ripper potfiles, most specific first."""
     paths = [jtr_dir / "john.pot", jtr_dir / "run" / "john.pot"] if jtr_dir else []
     return paths + [Path.home() / ".john" / "john.pot"]
+
+
+# Folders a distro/system package installs binaries into. hashcat and john
+# run from there use the per-user profile folder, not the binary's folder.
+_SYSTEM_BIN_DIRS = {Path(p) for p in (
+    "/usr/bin", "/usr/local/bin", "/bin", "/usr/sbin", "/opt/homebrew/bin",
+    "/usr/lib/john", "/usr/share/john", "/usr/libexec/john",
+)}
+
+
+def active_hashcat_potfile() -> Path | None:
+    """The potfile the configured hashcat writes to (it may not exist yet).
+
+    Windows and portable installs keep it next to the binary. A system install
+    uses ~/.hashcat when that folder exists, else $XDG_DATA_HOME/hashcat.
+    Never falls back to another install's potfile.
+    """
+    import os
+    if hashcat_dir is None:
+        return None
+    if sys.platform == "win32" or Path(hashcat_dir) not in _SYSTEM_BIN_DIRS:
+        return Path(hashcat_dir) / "hashcat.potfile"
+    home = Path.home()
+    if (home / ".hashcat").is_dir():
+        return home / ".hashcat" / "hashcat.potfile"
+    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share")
+    return data / "hashcat" / "hashcat.potfile"
+
+
+def active_jtr_potfile() -> Path | None:
+    """The potfile the configured John writes to (it may not exist yet).
+
+    A jumbo build run from its own folder keeps john.pot next to the binary;
+    a distro install (scripts in a system folder, john on PATH) uses ~/.john.
+    """
+    if jtr_dir is not None and Path(jtr_dir) not in _SYSTEM_BIN_DIRS:
+        d = Path(jtr_dir)
+        for run_dir in (d, d / "run"):
+            if (run_dir / "john").is_file() or (run_dir / "john.exe").is_file():
+                return run_dir / "john.pot"
+    if jtr_dir is None and not shutil.which("john"):
+        return None
+    return Path.home() / ".john" / "john.pot"
+
+
+def shown_potfiles() -> list[Path]:
+    """The existing potfiles of the configured tools: what the Potfile view
+    reads and what Clear deletes."""
+    return [p for p in (active_hashcat_potfile(), active_jtr_potfile()) if p and p.is_file()]

@@ -41,10 +41,17 @@ class JtrEngine(BaseEngine):
             return Path(which)
         raise FileNotFoundError("John the Ripper not configured. Go to General → Tool Paths.")
 
+    @staticmethod
+    def _session_id(settings: dict) -> str:
+        """The validated session name used for John's temp file names."""
+        return require("session_name", settings.get("session_name") or "shatter_jtr")
+
     def _get_jtr_cwd(self) -> Path:
         if self.jtr_dir:
             return self.jtr_dir
-        raise FileNotFoundError("JtR directory not configured.")
+        # john found only on PATH: run it from its own folder, matching the
+        # availability check in CrackManager._jtr_available.
+        return self._get_jtr_exe().parent
 
     def stop(self) -> None:
         self.process.stop()
@@ -103,7 +110,7 @@ class JtrEngine(BaseEngine):
         if settings.get("disable_potfile") or settings.get("hash_file_path"):
             return None
         
-        hash_file = self._target_hash_file(require("session_name", settings.get("session_name") or "shatter_jtr"))
+        hash_file = self._target_hash_file(self._session_id(settings))
 
         try:
             hash_file.write_text(hash_value, encoding="utf-8")
@@ -139,7 +146,7 @@ class JtrEngine(BaseEngine):
         if settings.get("disable_potfile"):
             # A fresh scratch pot: john ignores hashes already in its potfile,
             # so this is the only way to crack them again.
-            session = require("session_name", settings.get("session_name") or "shatter_jtr")
+            session = self._session_id(settings)
             pot = TEMP_DIR / f"jtr_{session}.pot"
             pot.unlink(missing_ok=True)
             cmd.append(f"--pot={pot}")
@@ -167,7 +174,7 @@ class JtrEngine(BaseEngine):
         """Run a JtR crack. Callbacks must be set via set_callbacks() first."""
         self._ensure_callbacks()
 
-        hash_file = self._target_hash_file(require("session_name", settings.get("session_name") or "shatter_jtr"))
+        hash_file = self._target_hash_file(self._session_id(settings))
 
         hash_file_path = settings.get("hash_file_path")
         if not hash_file_path:

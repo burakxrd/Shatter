@@ -80,9 +80,14 @@ class ConfigMixin:
 
         if hasattr(self, "_sync_engine_paths"):
             self._sync_engine_paths()
+        manager = getattr(self, "_crack_manager", None)
         return _ok({
             "hc_path": str(tool_paths.hashcat_dir) if tool_paths.hashcat_dir else "",
             "jtr_path": str(tool_paths.jtr_dir) if tool_paths.jtr_dir else "",
+            # What the backend can actually run (john may be on PATH only),
+            # so the UI's Auto preview uses the same facts as resolve_engine.
+            "hashcat_available": bool(manager and manager._hashcat_available()),
+            "jtr_available": bool(manager and manager._jtr_available()),
         })
 
     def _warn(self, message: str) -> None:

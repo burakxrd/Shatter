@@ -123,15 +123,25 @@ def _extract_7z(archive: Path, dest: Path) -> None:
             for name in dirnames + filenames:
                 if not (Path(dirpath) / name).resolve().is_relative_to(root):
                     raise ValueError(f"Blocked path traversal in archive: {name}")
-        for item in tmp.iterdir():
-            target = dest / item.name
-            if target.is_dir() and not target.is_symlink():
-                shutil.rmtree(target)
-            elif target.exists() or target.is_symlink():
-                target.unlink()
-            shutil.move(str(item), str(target))
+        _merge_into(tmp, dest)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _merge_into(src: Path, dst: Path) -> None:
+    """Move src's contents into dst, replacing files the archive ships and
+    keeping everything else (the portable potfile, user rules, ...)."""
+    import shutil
+    for item in src.iterdir():
+        target = dst / item.name
+        if item.is_dir() and not item.is_symlink() and target.is_dir() and not target.is_symlink():
+            _merge_into(item, target)
+            continue
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        elif target.exists() or target.is_symlink():
+            target.unlink()
+        shutil.move(str(item), str(target))
 
 
 def _extract_7z_raw(archive: Path, dest: Path) -> None:

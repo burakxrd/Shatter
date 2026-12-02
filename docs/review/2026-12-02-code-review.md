@@ -138,3 +138,32 @@ a substring of the target (or the reverse) is shown as the target's password.
 38. **Stop pressed right after Start could be lost**: pywebview runs each JS call on
     its own thread, so `stop_crack` could reach the backend before `start_crack`.
     Fixed in the frontend (Stop waits for the pending Start).
+
+---
+
+## Cloud review of PR #1 (ultrareview, 2026-12-02)
+
+All ten findings were confirmed against the code and fixed with tests in
+`tests/test_ultrareview_fixes.py`.
+
+39. **Reinstalling hashcat deleted the portable potfile.** `_extract_7z` replaced
+    the existing top-level folder; it now merges the archive into it.
+40. **"Clear potfiles" could delete another install's potfile.** The candidates
+    list fell through to the next existing file. `active_hashcat_potfile()` /
+    `active_jtr_potfile()` now return the file the configured tool uses, even
+    when it does not exist yet.
+41. **A refused run overwrote a checkpoint's hash file and deleted its outfile.**
+    The session is now picked (or refused) before any temp file is written.
+42. **The outfile was named after the requested session, not the picked one**
+    (`shatter` vs. `shatter1`), so two runs shared it. Temp files now follow the
+    picked session; the pre-run `--show` uses its own scratch file.
+43. **`--show` matched only lines that repeat the input hash**, so re-encoded
+    modes (22000) were never reported. A single result line is accepted.
+44. **Auto picked John when only the binary was on PATH, then failed to start.**
+    John now runs from its binary's folder in that case.
+45. **The app reported "not running" before the post-run report finished**,
+    so a new Start could race the old `--show`. Busy until the report is done.
+46. **A later John run or speed test reported the last hashcat session as saved.**
+47. **The UI's Auto preview used only the saved paths.** The backend now reports
+    which engines it can run.
+48. **The John session-id rule was written out three times.** One helper.

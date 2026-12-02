@@ -75,8 +75,8 @@ def test_clear_potfile_only_touches_shown_file(tmp_path, monkeypatch):
     shown, other = tmp_path / "a.potfile", tmp_path / "b.potfile"
     shown.write_text("h:p\n")
     other.write_text("h2:p2\n")
-    monkeypatch.setattr(tp, "hashcat_potfile_candidates", lambda: [shown, other])
-    monkeypatch.setattr(tp, "jtr_potfile_candidates", lambda: [])
+    monkeypatch.setattr(tp, "active_hashcat_potfile", lambda: shown)
+    monkeypatch.setattr(tp, "active_jtr_potfile", lambda: None)
     Api().clear_potfile()
     assert not shown.exists()
     assert other.exists()

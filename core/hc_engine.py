@@ -34,6 +34,14 @@ class HashcatEngine(BaseEngine):
         self.process = ManagedProcess()
         self._last_session: str | None = None
         self._last_restore_file: Path | None = None
+        self.last_outfile: Path | None = None
+        self.last_hash_file: Path | None = None
+
+    def forget_session(self) -> None:
+        """Drop the last run's session so a later John run or benchmark does
+        not report it as just saved."""
+        self._last_session = None
+        self._last_restore_file = None
 
     def _get_hashcat_exe(self) -> Path:
         if self.hashcat_exe:
@@ -134,9 +142,15 @@ class HashcatEngine(BaseEngine):
             result = self.process.run_quiet(cmd, cwd=self._get_hashcat_cwd())
         except Exception:
             return None
-        for line in result.stdout.splitlines():
+        lines = [line for line in result.stdout.splitlines() if line.strip()]
+        for line in lines:
             if line.lower().startswith(prefix):
                 return decode_hex_password(line[len(prefix):]) or None
+        # Some modes print the hash re-encoded (22000 shows MIC:MAC:MAC:ESSID).
+        # The file holds one hash, so a single line is its result; hashcat
+        # writes a plain containing ':' as $HEX[...], so the last field is it.
+        if len(lines) == 1 and ":" in lines[0]:
+            return decode_hex_password(lines[0].rsplit(":", 1)[1]) or None
         return None
 
     # ------------------------------------------------------------------ #
@@ -168,8 +182,14 @@ class HashcatEngine(BaseEngine):
             )
         return session, restore_file
 
+    # File id for runs without --session. A leading '-' is never a valid
+    # session name, so this cannot collide with a user's session files.
+    UNNAMED_ID = "-unnamed"
+
     def _build_hashcat_cmd(self, m_value: str, settings: dict[str, Any],
-                           hash_file: Path) -> list[str]:
+                           hash_file: Path | None) -> list[str]:
+        """Build the argv. hash_file None means the session's own target file,
+        which the caller writes only after the session has been accepted."""
         from core.sanitizer import validate_cli_arg, require
         cmd = [str(self._get_hashcat_exe())]
         a_mode = require("attack_mode", settings.get("attack_mode") or "0")
@@ -188,6 +208,7 @@ class HashcatEngine(BaseEngine):
         # Reset so an unnamed run never reports a previous run's checkpoint.
         self._last_session = None
         self._last_restore_file = None
+        self.last_outfile = None
         session = settings.get("session_name")
         if session:
             session, restore_file = self._pick_restore_file(require("session_name", session))
@@ -217,10 +238,16 @@ class HashcatEngine(BaseEngine):
             cmd += ["--limit", require("limit", settings["limit"])]
 
         # Cracked plains go to a per-session outfile (format 2 = plain only), so
-        # they can be reported even when the potfile is disabled.
-        outfile_id = self._session_id(settings)
-        cmd += ["--outfile", str(self.outfile_path(outfile_id)), "--outfile-format", "2"]
+        # they can be reported even when the potfile is disabled. Temp files are
+        # named after the session actually picked, so a kept checkpoint's files
+        # (referenced by its .restore argv) are never shared or overwritten.
+        file_id = self._last_session or self.UNNAMED_ID
+        self.last_outfile = self.outfile_path(file_id)
+        cmd += ["--outfile", str(self.last_outfile), "--outfile-format", "2"]
 
+        if hash_file is None:
+            hash_file = self._target_hash_file(file_id)
+        self.last_hash_file = Path(hash_file)
         cmd.append(require("path", str(hash_file)))
 
         def wl(key: str) -> str | None:
@@ -334,13 +361,14 @@ class HashcatEngine(BaseEngine):
         if settings.get("disable_potfile") or settings.get("hash_file_path"):
             return None
         
-        hash_file = self._target_hash_file(self._session_id(settings))
+        # Its own scratch file: the run's target file may belong to a checkpoint.
+        hash_file = TEMP_DIR / f"show_{self._session_id(settings)}.txt"
 
         try:
             hash_file.write_text(hash_value, encoding="utf-8")
         except OSError:
             return None
-            
+
         return self._hashcat_show(mode, hash_file, hash_value, settings.get("potfile_path"))
 
     # ------------------------------------------------------------------ #
@@ -357,20 +385,19 @@ class HashcatEngine(BaseEngine):
         from core.sanitizer import require
         self._ensure_callbacks()
 
-        session_id = self._session_id(settings)
-        hash_file = self._target_hash_file(session_id)
-
         hash_file_path = settings.get("hash_file_path")
+        # Building the argv picks (or refuses) the session first, so a refused
+        # run leaves a saved checkpoint's temp files untouched.
+        cmd = self._build_hashcat_cmd(
+            m_value, settings, Path(require("path", hash_file_path)) if hash_file_path else None)
         if not hash_file_path:
             try:
-                hash_file.write_text(hash_value, encoding="utf-8")
+                self.last_hash_file.write_text(hash_value, encoding="utf-8")
             except OSError as e:
                 self._on_output(f"[!] Failed to write hash file: {e}\n")
                 self._on_done()
                 return
-        actual_hash_file = require("path", hash_file_path) if hash_file_path else str(hash_file)
-        self.outfile_path(session_id).unlink(missing_ok=True)
-        cmd = self._build_hashcat_cmd(m_value, settings, Path(actual_hash_file))
+        self.last_outfile.unlink(missing_ok=True)
         self._on_output("─" * 60 + "\n")
 
         session_name = self._last_session

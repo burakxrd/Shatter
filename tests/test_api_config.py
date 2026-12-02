@@ -21,7 +21,8 @@ def test_set_tool_paths_falls_back_to_discovery(monkeypatch, tmp_path):
     monkeypatch.setattr(tp, "find_hashcat", lambda: tmp_path / "hashcat")
     monkeypatch.setattr(tp, "find_jtr", lambda: tmp_path)
     res = _Cfg().set_tool_paths("C:\\Users\\x\\hashcat", "C:\\Users\\x\\john")
-    assert res["data"] == {"hc_path": str(tmp_path), "jtr_path": str(tmp_path)}
+    assert res["data"]["hc_path"] == str(tmp_path)
+    assert res["data"]["jtr_path"] == str(tmp_path)
     assert tp.hashcat_dir == tmp_path
 
 

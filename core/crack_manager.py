@@ -117,6 +117,7 @@ class CrackManager:
 
     def run_benchmark(self, device_id: str, on_output: Callable[[str], None], on_done: Callable[[], None]) -> None:
         self._activate_engine("hashcat")
+        self.hc_engine.forget_session()
         self.hc_engine.set_callbacks(on_output, lambda: self._on_engine_done(on_done))
         self.hc_engine.run_benchmark(device_id)
 
@@ -124,6 +125,7 @@ class CrackManager:
         # Currently only supporting hashcat restore
         self._starting = True
         self._activate_engine("hashcat")
+        self.hc_engine.forget_session()
         outfile = self.hc_engine.restore_outfile(Path(restore_file_path))
 
         def done():
@@ -194,6 +196,8 @@ class CrackManager:
         engine_choice = settings.get("engine", "hashcat")
         self._activate_engine(engine_choice)
         engine = self._active_engine
+        self.hc_engine.forget_session()
+        self.hc_engine.last_outfile = None
         
         mode = settings.get("jtr_format") if engine_choice == "jtr" else m_value
         
@@ -236,18 +240,20 @@ class CrackManager:
         Optionally double-checks the potfile to ensure cracked passwords aren't missed
         if the event parser drops a log line.
         """
-        self._starting = False
-
-        # Post-run report (only for run_crack, not benchmark/restore)
-        if engine is not None and settings is not None and on_output is not None:
-            plains: list[str] = []
-            if engine is self.hc_engine:
-                plains = self.hc_engine.read_outfile(self.hc_engine._session_id(settings))
-            if not plains and not self._cracked_live and hash_value and mode:
-                cracked_pw = engine.check_potfile(hash_value, mode, settings)
-                if cracked_pw:
-                    plains = [cracked_pw]
-            for plain in plains:
-                on_output(password_found_line(plain))
-
+        try:
+            # Post-run report (only for run_crack, not benchmark/restore).
+            # The app stays "running" until it is done, so a new Start cannot
+            # race the --show check of this run.
+            if engine is not None and settings is not None and on_output is not None:
+                plains: list[str] = []
+                if engine is self.hc_engine:
+                    plains = self.hc_engine.read_plains(self.hc_engine.last_outfile)
+                if not plains and not self._cracked_live and hash_value and mode:
+                    cracked_pw = engine.check_potfile(hash_value, mode, settings)
+                    if cracked_pw:
+                        plains = [cracked_pw]
+                for plain in plains:
+                    on_output(password_found_line(plain))
+        finally:
+            self._starting = False
         user_callback()

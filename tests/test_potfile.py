@@ -136,7 +136,7 @@ class TestShowParsing:
     def test_show_ignores_other_hashes(self, hc_engine, tmp_path):
         from unittest.mock import MagicMock
         hc_engine.process.run_quiet = MagicMock(
-            return_value=MagicMock(stdout="aaaa:wrong\n"))
+            return_value=MagicMock(stdout="aaaa:wrong\ncccc:other\n"))
         assert hc_engine._hashcat_show("0", tmp_path / "h.txt", "bbbb") is None
 
     def test_jtr_show_parses_user_colon_password(self, jtr_engine, tmp_path):

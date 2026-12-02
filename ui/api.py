@@ -202,12 +202,11 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         seen = set()
 
         sources = (
-            (tool_paths.hashcat_potfile_candidates(), parse_hashcat_potfile),
-            (tool_paths.jtr_potfile_candidates(), parse_jtr_potfile),
+            (tool_paths.active_hashcat_potfile(), parse_hashcat_potfile),
+            (tool_paths.active_jtr_potfile(), parse_jtr_potfile),
         )
-        for candidates, parser in sources:
-            pot = next((p for p in candidates if p.is_file()), None)
-            if pot is None:
+        for pot, parser in sources:
+            if pot is None or not pot.is_file():
                 continue
             for entry in parser(pot):
                 key = (entry["hash"], entry["password"])

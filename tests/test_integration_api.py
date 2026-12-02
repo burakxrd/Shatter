@@ -43,8 +43,8 @@ def _isolate_user_files(tmp_path, monkeypatch):
     monkeypatch.setattr(hc, "SESSIONS_DIR", tmp_path)
     monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
     monkeypatch.setattr(jtr, "TEMP_DIR", tmp_path)
-    monkeypatch.setattr(tp, "hashcat_potfile_candidates", lambda: [tmp_path / "hashcat.potfile"])
-    monkeypatch.setattr(tp, "jtr_potfile_candidates", lambda: [tmp_path / "john.pot"])
+    monkeypatch.setattr(tp, "active_hashcat_potfile", lambda: tmp_path / "hashcat.potfile")
+    monkeypatch.setattr(tp, "active_jtr_potfile", lambda: tmp_path / "john.pot")
 
 
 def _make_api_with_capture():
