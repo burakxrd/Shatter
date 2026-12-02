@@ -33,7 +33,9 @@ class CrackManager:
     def set_tool_paths(self, hc_dir: Path | None, jtr_dir: Path | None) -> None:
         import sys
         self.hc_engine.hashcat_dir = hc_dir
-        if hc_dir:
+        if not hc_dir:
+            self.hc_engine.hashcat_exe = None
+        else:
             exe_name = "hashcat.exe" if sys.platform == "win32" else "hashcat"
             exe_path = hc_dir / exe_name
             if exe_path.is_file():
@@ -97,6 +99,8 @@ class CrackManager:
     def mark_starting(self) -> None:
         """Sets the 'starting' flag to prevent race conditions."""
         self._starting = True
+        self.hc_engine.process.arm()
+        self.jtr_engine.process.arm()
 
     def clear_starting(self) -> None:
         """Clears the 'starting' flag after a run failed before the engine finished."""

@@ -232,8 +232,10 @@ class TestStopCrack:
         settings = {
             "hash": "5f4dcc3b5aa765d61d8327deb882cf99",
             "m_value": "0",
-            "attack_mode": "0",
-            "wordlist": str(large_wordlist),
+            # Brute force over a 9-char keyspace: runs far longer than the test,
+            # even on a fast GPU (a 100k wordlist finishes in under a second).
+            "attack_mode": "3",
+            "mask": "?a?a?a?a?a?a?a?a?a",
             "device": "1",
             "disable_potfile": True,
             "disable_self_test": True,
@@ -391,8 +393,10 @@ class TestAppCloseCleanup:
         settings = {
             "hash": "5f4dcc3b5aa765d61d8327deb882cf99",
             "m_value": "0",
-            "attack_mode": "0",
-            "wordlist": str(large_wordlist),
+            # Brute force over a 9-char keyspace: runs far longer than the test,
+            # even on a fast GPU (a 100k wordlist finishes in under a second).
+            "attack_mode": "3",
+            "mask": "?a?a?a?a?a?a?a?a?a",
             "device": "1",
             "disable_potfile": True,
             "disable_self_test": True,
@@ -436,8 +440,10 @@ class TestEngineGuard:
         settings = {
             "hash": "5f4dcc3b5aa765d61d8327deb882cf99",
             "m_value": "0",
-            "attack_mode": "0",
-            "wordlist": str(large_wordlist),
+            # Brute force over a 9-char keyspace: runs far longer than the test,
+            # even on a fast GPU (a 100k wordlist finishes in under a second).
+            "attack_mode": "3",
+            "mask": "?a?a?a?a?a?a?a?a?a",
             "device": "1",
             "disable_potfile": True,
         }
