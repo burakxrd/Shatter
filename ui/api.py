@@ -218,9 +218,9 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         return _ok(entries)
 
     def clear_potfile(self) -> dict:
-        for pot in tool_paths.hashcat_potfile_candidates() + tool_paths.jtr_potfile_candidates():
-            if pot.is_file():
-                pot.unlink(missing_ok=True)
+        # Only the files the Potfile view shows; other installs keep theirs.
+        for pot in tool_paths.shown_potfiles():
+            pot.unlink(missing_ok=True)
         return _ok()
 
     # ── Window Management ──
