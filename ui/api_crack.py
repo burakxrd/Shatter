@@ -14,13 +14,13 @@ class CrackMixin:
     # Shared helpers                                                       #
     # ------------------------------------------------------------------ #
 
-    def _make_output_callback(self):
-        """Return the line-by-line output callback used by both crack and restore."""
-        
-        # 1. Determine active engine ONCE
-        engine_name = self._crack_manager.running_engine_name
-        
-        # 2. Import and select parser ONCE
+    def _make_output_callback(self, engine_name: str):
+        """Return the line-by-line output callback used by both crack and restore.
+
+        engine_name is the engine this run will use ("hashcat" or "jtr"). It is
+        passed in because the manager only switches engines inside the worker.
+        """
+        # Select the parser ONCE
         if engine_name == "jtr":
             from core.jtr_event_parser import parse_jtr_line
             parser_func = parse_jtr_line
@@ -178,7 +178,7 @@ class CrackMixin:
         done = self._make_done_callback()
         self._spawn_worker(
             self._crack_manager.run_restore,
-            (session_name, restore_file_path, self._make_output_callback(), done),
+            (session_name, restore_file_path, self._make_output_callback("hashcat"), done),
             done,
         )
         return _ok({"status": "running"})
@@ -196,7 +196,7 @@ class CrackMixin:
         done = self._make_done_callback()
         self._spawn_worker(
             self._crack_manager.run_crack,
-            (hash_val, m_val, settings, self._make_output_callback(), done),
+            (hash_val, m_val, settings, self._make_output_callback(engine_choice), done),
             done,
         )
         return _ok({"status": "running"})

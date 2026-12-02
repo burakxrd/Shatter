@@ -316,3 +316,41 @@ class TestRunRestoreOnDone:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestMoreExitCodes:
+
+    def test_rc3_checkpoint_message(self, engine):
+        assert engine._hashcat_exit_message(3) == "[*] Hashcat stopped at checkpoint.\n"
+
+    def test_rc4_runtime_limit_message(self, engine):
+        assert engine._hashcat_exit_message(4) == "[*] Hashcat reached its runtime limit.\n"
+
+    def test_negative_rc_stopped_message(self, engine):
+        assert engine._hashcat_exit_message(-9) == "[*] Hashcat was stopped.\n"
+
+
+class TestQuickBenchmark:
+    """The speed test benchmarks a short fixed mode list, one -b run per mode."""
+
+    def _capture(self, engine, stop_after=None):
+        from unittest.mock import MagicMock
+        cmds = []
+        def fake_run(cmd, *a, **k):
+            cmds.append(cmd)
+            if stop_after is not None and len(cmds) == stop_after:
+                engine.process.stop()
+            return 0
+        engine._run_hashcat = fake_run
+        engine.set_callbacks(MagicMock(), MagicMock())
+        engine.process.arm()
+        engine.run_benchmark("1")
+        return cmds
+
+    def test_runs_quick_mode_set(self, engine):
+        cmds = self._capture(engine)
+        assert [c[c.index("-m") + 1] for c in cmds] == ["0", "100", "1000", "1400"]
+        assert all("-b" in c and c[c.index("-d") + 1] == "1" for c in cmds)
+
+    def test_stop_ends_benchmark_early(self, engine):
+        assert len(self._capture(engine, stop_after=1)) == 1

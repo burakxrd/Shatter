@@ -79,7 +79,7 @@ def _h_cross(s, m):
     return {"type": "error", "data": {"message": s.replace("❌", "").strip()}}
 
 def _h_version(s, m):
-    return {"type": "session_start", "data": {"version": m.group(1)}}
+    return {"type": "session_start", "data": {"version": f"Hashcat v{m.group(1)}"}}
 
 def _h_device(s, m):
     if "skipped" in s.lower():

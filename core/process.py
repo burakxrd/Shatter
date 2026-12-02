@@ -28,6 +28,12 @@ class ManagedProcess:
         with self._proc_lock:
             self._stop_requested = False
 
+    @property
+    def stop_requested(self) -> bool:
+        """True once stop() was called and before the next arm()."""
+        with self._proc_lock:
+            return self._stop_requested
+
     def _current_proc(self) -> subprocess.Popen | None:
         with self._proc_lock:
             return self._active_proc

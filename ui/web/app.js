@@ -46,7 +46,7 @@ class TerminalManager {
 
         switch (type) {
             case 'session_start':
-                this._addEventCard('🚀', `Session started — Hashcat v${d.version}`, 'info');
+                this._addEventCard('🚀', `Session started — ${d.version}`, 'info');
                 break;
 
             case 'device_info': {

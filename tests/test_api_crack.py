@@ -125,7 +125,7 @@ class TestMakeOutputCallback:
         mgr = _make_manager()
         mgr.running_engine_name = "hashcat"
         mixin = FakeCrackMixin(mgr)
-        out = mixin._make_output_callback()
+        out = mixin._make_output_callback("hashcat")
 
         # A status line that hc_event_parser recognises
         out("Status..........: Running\n")
@@ -136,7 +136,7 @@ class TestMakeOutputCallback:
         """Lines the parser returns None for should not produce events."""
         mgr = _make_manager()
         mixin = FakeCrackMixin(mgr)
-        out = mixin._make_output_callback()
+        out = mixin._make_output_callback("hashcat")
 
         before = len(mixin.emitted)
         out("   \n")          # blank line → parser returns None
@@ -336,3 +336,20 @@ class TestWorkerExceptions:
         assert mgr.is_running is False
         assert api.run_crack("5f4dcc3b5aa765d61d8327deb882cf99", "0", {})["success"] is True
         self._join_workers()
+
+
+class TestParserSelection:
+
+    def test_jtr_run_after_hashcat_uses_jtr_parser(self):
+        from core.crack_manager import CrackManager
+        mgr = CrackManager()            # active engine defaults to hashcat
+        mgr.run_crack = MagicMock()
+        api = FakeCrackMixin(mgr)
+        api.run_crack("hash", "0", {"engine": "jtr"})
+        for t in threading.enumerate():
+            if t is not threading.current_thread() and t.daemon:
+                t.join(timeout=5)
+        on_output = mgr.run_crack.call_args.args[3]
+        on_output("password123      (admin)\n")
+        cracked = [e for e in api.emitted if e["type"] == "hash_cracked"]
+        assert cracked and cracked[0]["data"]["password"] == "password123"

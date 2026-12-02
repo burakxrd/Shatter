@@ -284,8 +284,14 @@ class HashcatEngine(BaseEngine):
             return "\n    ❌  EXHAUSTED — Password not found in wordlist/mask.\n\n"
         if rc == 2:
             return "[*] Hashcat aborted (checkpoint or quit).\n"
+        if rc == 3:
+            return "[*] Hashcat stopped at checkpoint.\n"
+        if rc == 4:
+            return "[*] Hashcat reached its runtime limit.\n"
         if rc == 0:
             return None  # handled by the caller (cracked / finished)
+        if rc < 0:
+            return "[*] Hashcat was stopped.\n"
         return f"[*] Hashcat exited with code {rc}.\n"
 
     def check_potfile(self, hash_value: str, mode: str, settings: dict) -> str | None:
@@ -369,16 +375,26 @@ class HashcatEngine(BaseEngine):
             devices.append(("1", "Default (No devices found)"))
         return devices
 
+    # Speed test modes: MD5, SHA1, NTLM, SHA2-256. A bare `-b` benchmarks
+    # hashcat's whole default set (65 modes in 8.x, over 8 minutes on a GPU).
+    BENCHMARK_MODES = ("0", "100", "1000", "1400")
+
     def run_benchmark(self, device_id: str) -> None:
-        """Run a hashcat benchmark.  Callbacks must be set via set_callbacks() first."""
+        """Run a quick hashcat speed test.  Callbacks must be set via set_callbacks() first."""
         self._ensure_callbacks()
 
-        cmd = [str(self._get_hashcat_exe()), "-b", "-d", device_id]
         self._on_output(f"[*] Benchmarking Device ID: {device_id}\n")
         self._on_output("─" * 60 + "\n")
-        
-        rc = self._run_hashcat(cmd)
-        
+
+        rc = 0
+        for mode in self.BENCHMARK_MODES:
+            if self.process.stop_requested:
+                break
+            cmd = [str(self._get_hashcat_exe()), "-b", "-m", mode, "-d", device_id]
+            rc = self._run_hashcat(cmd)
+            if rc != 0:
+                break
+
         self._on_output(f"\n{'─' * 60}\n")
         if rc == 0:
             self._on_output("[+] Benchmark finished successfully.\n")
