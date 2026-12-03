@@ -5,9 +5,39 @@ Main application entry point.
 
 import atexit
 import logging
+import os
 import sys
 from pathlib import Path
-import webview
+
+
+def _use_host_gtk() -> None:
+    """Linux build: use the system's GTK and WebKitGTK as installed.
+
+    PyInstaller's runtime hooks point GTK, GIO, gdk-pixbuf and GObject
+    introspection at copies inside the bundle; the build leaves those out on
+    purpose (see shatter.spec), so undo the redirections. LD_LIBRARY_PATH is
+    restored for child processes (WebKit's web process, hashcat, john): they
+    must load the host's libraries, not the bundle's.
+    """
+    if not (getattr(sys, "frozen", False) and sys.platform.startswith("linux")):
+        return
+    for var in ("GI_TYPELIB_PATH", "GIO_MODULE_DIR", "GDK_PIXBUF_MODULE_FILE",
+                "GTK_DATA_PREFIX", "GTK_EXE_PREFIX", "GTK_PATH",
+                "PANGO_LIBDIR", "PANGO_SYSCONFDIR"):
+        os.environ.pop(var, None)
+    bundled = os.path.join(sys._MEIPASS, "share")
+    dirs = [d for d in os.environ.get("XDG_DATA_DIRS", "").split(os.pathsep) if d and d != bundled]
+    os.environ["XDG_DATA_DIRS"] = os.pathsep.join(dirs or ["/usr/local/share", "/usr/share"])
+    orig = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+    if orig is not None:
+        os.environ["LD_LIBRARY_PATH"] = orig
+    else:
+        os.environ.pop("LD_LIBRARY_PATH", None)
+
+
+_use_host_gtk()
+
+import webview  # noqa: E402  (after the environment is set up)
 
 from core import BUNDLE_DIR
 from core.log_config import setup_logging
@@ -62,9 +92,22 @@ def main() -> None:
     )
     
     api.set_window(window)
-    
-    # Start webview loop (blocks until closed)
-    webview.start(debug="--debug" in sys.argv)
+
+    icon = BUNDLE_DIR / "assets" / "Shatter.png"
+    if sys.platform.startswith("linux"):
+        # The window's WM class matches the .desktop file (StartupWMClass),
+        # so docks and task bars show Shatter's icon, not Python's.
+        try:
+            from gi.repository import GLib
+            GLib.set_prgname("shatter")
+            GLib.set_application_name("Shatter")
+        except Exception as e:
+            log.debug("Could not set the program name: %s", e)
+
+    # Start webview loop (blocks until closed). The icon applies to the
+    # GTK window; the Windows build takes it from Shatter.exe.
+    webview.start(debug="--debug" in sys.argv,
+                  icon=str(icon) if icon.is_file() else None)
 
 if __name__ == "__main__":
     main()

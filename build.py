@@ -1,69 +1,146 @@
-"""build.py — Build Shatter portable executable.
+"""build.py — Build Shatter's release packages.
 
 Usage:
-    python build.py          Build portable folder (dist/Shatter/)
-    python build.py --zip    Build + create .zip archive
+    python build.py                 Build the one-folder app (dist/Shatter/)
+    python build.py --package       ... and pack it for this platform:
+                                      Windows: Shatter-<ver>-windows-x64.zip
+                                      Linux:   Shatter-<ver>-linux-x86_64.tar.gz
+    python build.py --appimage      (Linux) ... and Shatter-<ver>-x86_64.AppImage
+                                    (needs appimagetool on PATH or in $APPIMAGETOOL)
+
+Every package gets a line in dist/SHA256SUMS.
 
 Requires:
     pip install pyinstaller
+    Linux also: PyGObject and WebKitGTK 4.1 (the app uses the system's).
 """
 
+import hashlib
+import os
+import shlex
 import shutil
+import stat
 import subprocess
 import sys
+import tarfile
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).parent
 DIST_DIR = ROOT / "dist"
-OUTPUT_NAME = "Shatter"
+APP_NAME = "Shatter"
+IS_WIN = sys.platform == "win32"
 
 
-def build():
-    """Run PyInstaller with the spec file."""
-    print("[*] Building Shatter portable...")
-
-    cmd = [
-        sys.executable, "-m", "PyInstaller",
-        str(ROOT / "shatter.spec"),
-        "--noconfirm",
-        "--clean",
-    ]
-
-    result = subprocess.run(cmd, cwd=str(ROOT))
-    if result.returncode != 0:
-        print("[!] Build failed!")
-        sys.exit(1)
-
-    output_dir = DIST_DIR / OUTPUT_NAME
-    if not output_dir.is_dir():
-        print(f"[!] Expected output not found: {output_dir}")
-        sys.exit(1)
-
-    # Create temp directory in the output (portable needs it)
-    (output_dir / "temp").mkdir(exist_ok=True)
-
-    print(f"[+] Build complete: {output_dir}")
-    return output_dir
+def version() -> str:
+    with open(ROOT / "pyproject.toml", "rb") as f:
+        return tomllib.load(f)["project"]["version"]
 
 
-def create_zip(output_dir: Path):
-    """Create a .zip archive of the portable build."""
-    zip_path = DIST_DIR / OUTPUT_NAME
-    print(f"[*] Creating {zip_path}.zip...")
-    shutil.make_archive(str(zip_path), "zip", str(DIST_DIR), OUTPUT_NAME)
-    print(f"[+] Archive: {zip_path}.zip")
+def build() -> Path:
+    """Run PyInstaller with the spec file; the one-folder app."""
+    print("[*] Building Shatter...")
+    cmd = [sys.executable, "-m", "PyInstaller", str(ROOT / "shatter.spec"),
+           "--noconfirm", "--clean"]
+    if subprocess.run(cmd, cwd=str(ROOT)).returncode != 0:
+        sys.exit("[!] Build failed!")
+
+    app_dir = DIST_DIR / APP_NAME
+    if not app_dir.is_dir():
+        sys.exit(f"[!] Expected output not found: {app_dir}")
+    for name in ("LICENSE", "README.md"):
+        shutil.copy2(ROOT / name, app_dir / name)
+    if IS_WIN:
+        # The Windows build is portable: user data lives next to Shatter.exe.
+        (app_dir / "temp").mkdir(exist_ok=True)
+    print(f"[+] Build complete: {app_dir}")
+    return app_dir
 
 
-def main():
-    output_dir = build()
+def pack_zip(app_dir: Path) -> Path:
+    base = DIST_DIR / f"{APP_NAME}-{version()}-windows-x64"
+    shutil.make_archive(str(base), "zip", str(DIST_DIR), app_dir.name)
+    return base.with_suffix(".zip")
 
-    if "--zip" in sys.argv:
-        create_zip(output_dir)
 
-    print()
-    print("[+] Portable folder: dist/Shatter/")
-    print("    -> Zip it and distribute. Users run Shatter.exe directly.")
-    print("    -> Hashcat/JtR can be downloaded from within the app.")
+def pack_tar(app_dir: Path) -> Path:
+    out = DIST_DIR / f"{APP_NAME}-{version()}-linux-x86_64.tar.gz"
+    with tarfile.open(out, "w:gz") as tar:
+        tar.add(app_dir, arcname=app_dir.name)
+    return out
+
+
+APPRUN = """#!/bin/sh
+# AppImage entry point: run the bundled one-folder app.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/Shatter/Shatter" "$@"
+"""
+
+
+def make_appdir(app_dir: Path) -> Path:
+    """An AppDir around the one-folder app, with the icon and .desktop entry."""
+    appdir = DIST_DIR / "Shatter.AppDir"
+    shutil.rmtree(appdir, ignore_errors=True)
+    shutil.copytree(app_dir, appdir / APP_NAME, symlinks=True)
+    apprun = appdir / "AppRun"
+    apprun.write_text(APPRUN)
+    apprun.chmod(apprun.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    shutil.copy2(ROOT / "assets" / "linux" / "shatter.desktop", appdir / "shatter.desktop")
+    shutil.copy2(ROOT / "assets" / "Shatter.png", appdir / "shatter.png")
+    # Desktop integration tools read these standard paths too.
+    apps = appdir / "usr" / "share" / "applications"
+    icons = appdir / "usr" / "share" / "icons" / "hicolor" / "256x256" / "apps"
+    apps.mkdir(parents=True)
+    icons.mkdir(parents=True)
+    shutil.copy2(ROOT / "assets" / "linux" / "shatter.desktop", apps / "shatter.desktop")
+    shutil.copy2(ROOT / "assets" / "Shatter.png", icons / "shatter.png")
+    (appdir / ".DirIcon").symlink_to("shatter.png")
+    return appdir
+
+
+def pack_appimage(app_dir: Path) -> Path:
+    # $APPIMAGETOOL may carry arguments, e.g. "appimagetool --appimage-extract-and-run"
+    # where FUSE is not available (CI).
+    tool = shlex.split(os.environ.get("APPIMAGETOOL", "")) or (
+        [shutil.which("appimagetool")] if shutil.which("appimagetool") else [])
+    if not tool:
+        sys.exit("[!] appimagetool not found: put it on PATH or set APPIMAGETOOL.")
+    appdir = make_appdir(app_dir)
+    out = DIST_DIR / f"{APP_NAME}-{version()}-x86_64.AppImage"
+    env = {**os.environ, "ARCH": "x86_64"}
+    cmd = [*tool, "--no-appstream", str(appdir), str(out)]
+    if subprocess.run(cmd, env=env).returncode != 0:
+        sys.exit("[!] appimagetool failed.")
+    return out
+
+
+def write_checksums(files: list[Path]) -> Path:
+    """dist/SHA256SUMS in the format `sha256sum -c` reads."""
+    sums = DIST_DIR / "SHA256SUMS"
+    lines = []
+    for f in files:
+        h = hashlib.sha256()
+        with open(f, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        lines.append(f"{h.hexdigest()}  {f.name}\n")
+    sums.write_text("".join(lines))
+    return sums
+
+
+def main() -> None:
+    app_dir = build()
+    packages: list[Path] = []
+    if "--package" in sys.argv or "--appimage" in sys.argv:
+        packages.append(pack_zip(app_dir) if IS_WIN else pack_tar(app_dir))
+    if "--appimage" in sys.argv:
+        if IS_WIN:
+            sys.exit("[!] --appimage is for Linux builds.")
+        packages.append(pack_appimage(app_dir))
+    for p in packages:
+        print(f"[+] {p.name}")
+    if packages:
+        print(f"[+] {write_checksums(packages).name}")
 
 
 if __name__ == "__main__":

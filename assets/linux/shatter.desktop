@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Shatter
+GenericName=Hash Cracker
+Comment=Crack hashes with hashcat and John the Ripper from one window
+Exec=shatter
+Icon=shatter
+Terminal=false
+Categories=System;Security;
+Keywords=hashcat;john;password;hash;crack;
+StartupWMClass=shatter

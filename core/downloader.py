@@ -82,8 +82,40 @@ def _download_file(
     log.info("Downloaded %s (%d bytes, sha256 %s)", dest.name, downloaded, _sha256(dest))
 
 
+def published_sha256(asset: dict) -> str | None:
+    """The SHA-256 GitHub publishes for a release asset ("digest":
+    "sha256:<hex>"), or None when the release has none (older assets)."""
+    digest = asset.get("digest") or ""
+    algo, _, value = digest.partition(":")
+    value = value.strip().lower()
+    if algo.lower() == "sha256" and len(value) == 64 and all(c in "0123456789abcdef" for c in value):
+        return value
+    return None
+
+
+def verify_download(path: Path, asset: dict) -> None:
+    """Check a downloaded asset against its published SHA-256.
+
+    A mismatch deletes the file and raises ValueError. Without a published
+    checksum the download is kept and its SHA-256 is logged (as before).
+    """
+    expected = published_sha256(asset)
+    if expected is None:
+        log.warning("%s: the release publishes no checksum; not verified.", path.name)
+        return
+    actual = _sha256(path)
+    if actual != expected:
+        path.unlink(missing_ok=True)
+        raise ValueError(
+            f"{path.name} does not match the checksum GitHub publishes for it "
+            f"(expected {expected[:12]}..., got {actual[:12]}...). The download "
+            "was deleted; try again."
+        )
+    log.info("%s: SHA-256 matches the published checksum.", path.name)
+
+
 def _sha256(path: Path) -> str:
-    """SHA-256 of a file, logged so a download can be checked by hand."""
+    """SHA-256 of a file."""
     import hashlib
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -252,6 +284,7 @@ def download_hashcat(
     archive_path = dest_dir / filename
 
     _download_file(url, archive_path, on_progress, is_cancelled)
+    verify_download(archive_path, asset)
 
     # Extract
     log.info("Extracting %s...", filename)
@@ -335,6 +368,7 @@ def download_jtr(
     archive_path = dest_dir / filename
 
     _download_file(url, archive_path, on_progress, is_cancelled)
+    verify_download(archive_path, asset)
 
     log.info("Extracting %s...", filename)
     _safe_extract_zip(archive_path, dest_dir)
