@@ -13,6 +13,7 @@ from core.command_preview import preview
 from core.crack_manager import CrackManager
 
 MD5 = "5f4dcc3b5aa765d61d8327deb882cf99"
+JOHN = "john.exe" if sys.platform == "win32" else "john"
 
 
 @pytest.fixture
@@ -23,7 +24,7 @@ def mgr(tmp_path, monkeypatch):
     (tmp_path / "s").mkdir()
     exe = tmp_path / "hashcat"
     exe.write_text("")
-    john = tmp_path / "john"
+    john = tmp_path / JOHN
     john.write_text("")
     m = CrackManager()
     m.hc_engine.hashcat_exe, m.hc_engine.hashcat_dir = exe, tmp_path
@@ -84,7 +85,7 @@ def test_john_command(mgr, tmp_path):
     r = preview(mgr, MD5, "", S(engine="jtr", jtr_format="raw-md5", disable_potfile=True))
     (c,) = r["commands"]
     assert r["engine"] == "jtr"
-    assert c["argv"][0] == str(tmp_path / "john")
+    assert c["argv"][0] == str(tmp_path / JOHN)
     assert "--format=raw-md5" in c["argv"] and "--wordlist=/w/rock you.txt" in c["argv"]
     assert any(a.startswith("--pot=") for a in c["argv"])
     assert all(p["help"] for p in c["parts"])
@@ -150,7 +151,7 @@ def test_john_uses_the_live_exe(mgr, tmp_path):
     run.mkdir()
     exe = run / "john"
     exe.write_text("")
-    (tmp_path / "john").unlink()
+    (tmp_path / JOHN).unlink()
     mgr.jtr_engine.jtr_exe = exe
     (c,) = preview(mgr, MD5, "", S(engine="jtr"))["commands"]
     assert c["argv"][0] == str(exe)
