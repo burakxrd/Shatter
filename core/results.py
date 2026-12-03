@@ -125,6 +125,8 @@ class ResultCollector:
 
     def summary(self) -> tuple[int, int]:
         cracked = max(len(self._done_entries) + len(self._unmatched), self._recovered)
+        if self.total == 0:
+            return cracked, 0  # list unknown (restore whose list file is gone)
         return min(cracked, self.total), self.total
 
     @property

@@ -87,3 +87,10 @@ def test_export_text_without_accounts():
     c = ResultCollector(load_hashlist("5f4dcc3b5aa765d61d8327deb882cf99\n", "0"))
     c.add_outfile_lines(["5f4dcc3b5aa765d61d8327deb882cf99:password"])
     assert export_text(c.rows) == "5f4dcc3b5aa765d61d8327deb882cf99:password\n"
+
+
+def test_unknown_list_counts_rows():
+    # Restore whose list file is gone: no entries, rows still counted.
+    c = ResultCollector(load_hashlist("", "0"))
+    c.add_outfile_lines([f"{NT}:password"])
+    assert c.summary() == (1, 0) and not c.all_cracked

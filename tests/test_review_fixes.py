@@ -37,17 +37,20 @@ def test_restore_outfile_is_read_from_restore_file(tmp_path):
 
 def test_restore_reports_password(tmp_path, monkeypatch):
     out = tmp_path / "cracked_s.txt"
-    out.write_text("password\n")
+    out.write_text("")
     mgr = CrackManager()
     monkeypatch.setattr(HashcatEngine, "restore_outfile", staticmethod(lambda p: out))
 
     def fake_restore(session, path):
+        # The restored run cracks while it runs; rows arrive at the end.
+        out.write_text("5f4dcc3b5aa765d61d8327deb882cf99:password\n")
         mgr.hc_engine._on_done()
     monkeypatch.setattr(mgr.hc_engine, "run_restore", fake_restore)
 
-    lines = []
-    mgr.run_restore("s", str(tmp_path / "s.restore"), lines.append, lambda: None)
-    assert any("PASSWORD FOUND" in line and "password" in line for line in lines)
+    rows = []
+    mgr.run_restore("s", str(tmp_path / "s.restore"), lambda s: None, lambda: None,
+                    lambda new, summary: rows.extend(new))
+    assert [r.password for r in rows] == ["password"]
 
 
 # ── Masks and workload are validated, not dropped ──
@@ -133,11 +136,10 @@ def test_negative_rc_without_stop_is_not_reported_as_stopped():
 
 # ── Displayed passwords keep their spaces ──
 
-@pytest.mark.parametrize("module", ["core.hc_event_parser", "core.jtr_event_parser"])
-def test_password_with_spaces_survives_display(module):
-    import importlib
-    from core.crack_manager import password_found_line
-    parse = getattr(importlib.import_module(module),
-                    "parse_hc_line" if "hc_" in module else "parse_jtr_line")
-    ev = parse(password_found_line(" pw "))
-    assert ev["type"] == "hash_cracked" and ev["data"]["password"] == " pw "
+def test_password_with_spaces_survives_display():
+    # Results now come from the outfile, not from parsed display lines.
+    from core.hashlist import load_hashlist
+    from core.results import ResultCollector
+    c = ResultCollector(load_hashlist("5f4dcc3b5aa765d61d8327deb882cf99\n", "0"))
+    (row,) = c.add_outfile_lines(["5f4dcc3b5aa765d61d8327deb882cf99: pw \n"])
+    assert row.password == " pw "

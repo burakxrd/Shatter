@@ -32,8 +32,6 @@ class CrackMixin:
         def _out(line):
             ev = parser_func(line)
             if ev:
-                if ev.get("type") == "hash_cracked":
-                    self._crack_manager.mark_cracked()
                 self._emit_event(ev)
                 
         return _out
