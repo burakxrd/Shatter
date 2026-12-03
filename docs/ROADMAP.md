@@ -128,18 +128,16 @@ and Restore across steps (`<session>.queue.json`), a queue potfile when the
 user's potfile is off, and increment for masks. Design:
 `docs/superpowers/specs/2026-12-03-attack-queue-design.md`.
 
-## 5. Attack profiles for learners (~1 day)
+## 5. Attack profiles for learners — done (2026-12-03)
 
-One-click presets with a plain sentence on what each does and how long it may
-take on the selected device:
-
-- Quick check: top 10k passwords.
-- Common passwords with variations: rockyou + best64.
-- Short brute force: masks up to 6 characters.
-- Thorough: the full ladder from 4.
-
-Time estimates come from the speed test result for the hash mode and the
-keyspace (`hashcat --keyspace`).
+Implemented on `feat/attack-profiles`: an Attack profiles panel with the four
+built-in ladders, a plain sentence each and an estimated time for the
+selected hash mode and device; Use loads the ladder into the queue. The queue
+shows per-step and total estimates. Candidates are counted in Python
+(`core/estimate.py`) rather than with `hashcat --keyspace`, which leaves out
+the rules and the mask's inner loop. Speeds come from a one-mode benchmark
+(Measure speed) or the Speed test, cached in `temp/speeds.json`. Design:
+`docs/superpowers/specs/2026-12-03-attack-profiles-design.md`.
 
 ## 6. Command preview (~0.5 day)
 

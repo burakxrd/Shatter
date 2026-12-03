@@ -174,3 +174,33 @@ def test_failed_fresh_queue_still_cleans_up(env):
     mgr.run_queue(f"{A}\n{B}", "0", {"session_name": "fresh", "device": "1"}, STEPS,
                   lambda t: None, lambda: None)
     assert not queue_file_path("fresh").exists()
+
+
+def test_speed_probe_falls_back_to_optimized(env):
+    """hashcat 7 has no -B: the pure probe finds nothing, then -b is used."""
+    mgr, calls, saved, restore, tmp = env
+    eng = mgr.hc_engine
+    asked = []
+
+    def fake_measure(mode, device, pure=False):
+        asked.append(pure)
+        return None if pure else 42.0
+    eng.measure_speed = fake_measure
+    got = []
+    mgr.mark_starting()
+    mgr.run_speed_probe("0", "1", True, lambda l: None, lambda h, k: got.append((h, k)))
+    assert asked == [True, False] and got == [(42.0, "optimized")]
+    assert not mgr.is_running
+
+
+def test_speed_probe_error_ends_cleanly(env):
+    mgr, calls, saved, restore, tmp = env
+
+    def boom(mode, device, pure=False):
+        raise FileNotFoundError("Hashcat not configured.")
+    mgr.hc_engine.measure_speed = boom
+    got, out = [], []
+    mgr.mark_starting()
+    mgr.run_speed_probe("0", "1", False, out.append, lambda h, k: got.append((h, k)))
+    assert got == [(None, "optimized")] and any("not configured" in o for o in out)
+    assert not mgr.is_running

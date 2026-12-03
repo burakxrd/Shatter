@@ -116,6 +116,10 @@ class TerminalManager {
                 setQueueState(d.index, d.state, d.cracked);
                 break;
 
+            case 'speed_measured':
+                onSpeedMeasured(d);
+                break;
+
             case 'queue_loaded':
                 queueRunning = true;
                 queue.steps = d.steps;
@@ -398,6 +402,8 @@ class HashcatBridge {
     getLadders(wordlist) { return this._call('get_ladders', wordlist); }
     saveLadder(name, steps, replace) { return this._call('save_ladder', name, steps, replace); }
     deleteLadder(name) { return this._call('delete_ladder', name); }
+    estimateSteps(steps, mode, device, opts) { return this._call('estimate_steps', steps, mode, device, opts); }
+    measureSpeed(mode, device, optimized) { return this._call('measure_speed', mode, device, optimized); }
     stopCrack() { return this._call('stop_crack'); }
     pauseCrack() { return this._call('pause_crack'); }
     resumeCrack() { return this._call('resume_crack'); }
@@ -478,6 +484,8 @@ class SettingsStore {
         cfg.hc_path = this.hcPath;
         cfg.jtr_path = this.jtrPath;
         cfg.queue = queue.steps;
+        cfg.profiles_hidden = !!this.profilesHidden;
+        scheduleEstimates();
         safeStorageSet('shatter_settings_backup', JSON.stringify(cfg));
 
         if (this._saveTimeout) clearTimeout(this._saveTimeout);
@@ -508,6 +516,8 @@ class SettingsStore {
             showHashFile(this.hashFilePath);
         }
         if (['auto', 'yes', 'no'].includes(cfg.usernames)) this.usernames = cfg.usernames;
+        this.profilesHidden = !!cfg.profiles_hidden;
+        applyProfilesHidden();
         if (Array.isArray(cfg.queue)) {
             queue.steps = cfg.queue;
             queue.states = cfg.queue.map(() => 'waiting');
@@ -809,12 +819,14 @@ const _LOCKABLE_IDS = [
     'btn-extract', 'btn-load-hashfile', 'btn-clear-hash', 'btn-speedtest',
 ];
 
-const _QUEUE_LOCKABLE_IDS = ['btn-add-queue', 'btn-load-ladder', 'btn-clear-queue', 'btn-save-ladder'];
+const _QUEUE_LOCKABLE_IDS = ['btn-add-queue', 'btn-load-ladder', 'btn-clear-queue', 'btn-save-ladder',
+    'btn-measure-speed'];
 
 function setFormLocked(locked) {
     _QUEUE_LOCKABLE_IDS.forEach((id) => { document.getElementById(id).disabled = locked; });
     queue.running = locked;
     renderQueue();
+    document.querySelectorAll('#profiles-grid button').forEach((b) => { b.disabled = locked; });
     // Disable/enable individual inputs
     _LOCKABLE_IDS.forEach((id) => {
         const el = document.getElementById(id);
@@ -1107,6 +1119,7 @@ function updateEngineUI() {
     }
     note.textContent = text;
     note.classList.toggle('hidden', !text);
+    scheduleEstimates();
 }
 
 document.getElementById('engine-seg').addEventListener('click', (e) => {
@@ -1296,6 +1309,8 @@ async function exportResults(fmt) {
 
 const queue = { steps: [], states: [], cracked: [], running: false };
 let queueRunning = false;   // a queue run (or queue restore) is in progress
+// Time estimates for the queue (estimate_steps result for queue.steps), or null.
+const estimates = { queue: null };
 const STEP_KEYS = ['attack_mode', 'wordlist', 'wordlist2', 'rules', 'mask',
     'custom_charset_1', 'custom_charset_2', 'custom_charset_3', 'custom_charset_4',
     'increment', 'increment_min', 'increment_max'];
@@ -1401,7 +1416,10 @@ function queueIconButton(label, title, onClick, disabled) {
 function renderQueue() {
     const n = queue.steps.length;
     document.getElementById('queue-panel').classList.toggle('hidden', n === 0);
-    document.getElementById('queue-count').textContent = n ? `${n} step${n === 1 ? '' : 's'}` : '';
+    let count = n ? `${n} step${n === 1 ? '' : 's'}` : '';
+    if (n && !queue.running && estimates.queue && estimates.queue.steps.length === n
+        && estimates.queue.total_phrase) count += ` · ≈ ${estimates.queue.total_phrase}`;
+    document.getElementById('queue-count').textContent = count;
     document.getElementById('btn-crack-label').textContent = n ? 'Start queue' : 'Start cracking';
     const list = document.getElementById('queue-list');
     list.replaceChildren();
@@ -1418,6 +1436,8 @@ function renderQueue() {
         const st = document.createElement('span');
         st.className = 'queue-state';
         st.textContent = queueStateText(i);
+        const est = estimates.queue && estimates.queue.steps.length === n ? estimates.queue.steps[i] : null;
+        if (state === 'waiting' && !stepProblem(step) && est && est.phrase) st.textContent += ` · ≈ ${est.phrase}`;
         const tools = document.createElement('span');
         tools.className = 'queue-tools';
         tools.classList.toggle('hidden', queue.running);
@@ -1489,6 +1509,191 @@ async function loadLadder(name) {
     showToast(replaced
         ? `Loaded ${name} (replaced ${replaced} step${replaced === 1 ? '' : 's'}).`
         : `Loaded ${name}.`, 'success');
+}
+
+// ── Attack profiles and time estimates ──
+
+let _estimateTimer = null;
+// Each refresh takes a number; a slower, older refresh that finishes after a
+// newer one sees its number is stale and drops its results.
+let _estimateSeq = 0;
+let measuringSpeed = false;
+let measureStopped = false;   // the user pressed Stop measuring
+
+/** Refresh the estimates shortly after the form, queue or speed changes. */
+function scheduleEstimates() {
+    if (_estimateTimer) clearTimeout(_estimateTimer);
+    _estimateTimer = setTimeout(() => { _estimateTimer = null; refreshEstimates(); }, 300);
+}
+
+/** The hash mode, device and run options the estimates are for; mode null
+ *  when hashcat would not run. */
+function estimateTarget() {
+    const s = store.getSettingsObject();
+    const mode = s.m_value;
+    const device = s.device || '1';
+    const ok = effectiveEngine() === 'hashcat' && /^\d+$/.test(mode);
+    return { mode: ok ? mode : null, device,
+             opts: { optimized: !!s.optimized_kernel, skip: s.skip || '', limit: s.limit || '' } };
+}
+
+async function refreshEstimates() {
+    const seq = ++_estimateSeq;
+    const { mode, device, opts } = estimateTarget();
+    const est = mode && queue.steps.length
+        ? await bridge.estimateSteps(queue.steps, mode, device, opts) : null;
+    if (seq !== _estimateSeq) return;
+    estimates.queue = est;
+    renderQueue();
+    await refreshProfiles(seq);
+}
+
+function formatSpeed(hps) {
+    const units = ['H/s', 'kH/s', 'MH/s', 'GH/s', 'TH/s'];
+    let v = hps, i = 0;
+    while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
+    return `${v.toFixed(1)} ${units[i]}`;
+}
+
+function profileEstimateText(ladder, est, mode) {
+    if (!mode) return '';
+    if (ladder.problems.some(Boolean)) return 'Needs a wordlist: choose one under Attack.';
+    if (!est || est.limited) return '';
+    if (est.total_phrase) return `≈ ${est.total_phrase}`;
+    if (est.hps === null || est.hps === undefined) return 'Time: measure the speed first.';
+    return 'Time unknown: a wordlist or rule file is unreadable.';
+}
+
+async function refreshProfiles(token) {
+    const seq = token ?? ++_estimateSeq;
+    const ladders = (await refreshLadders()).filter((l) => l.builtin);
+    if (seq !== _estimateSeq) return;
+    const { mode, device, opts } = estimateTarget();
+    let info = null;   // the last estimate: its hps, approx and limited flags
+    const cards = [];
+    for (const l of ladders) {
+        let est = null;
+        if (mode && !l.problems.some(Boolean)) {
+            est = await bridge.estimateSteps(l.steps, mode, device, opts);
+            if (seq !== _estimateSeq) return;
+            if (est) info = est;
+        }
+        const card = document.createElement('div');
+        card.className = 'profile-card';
+        const name = document.createElement('h3');
+        name.className = 'profile-name';
+        name.textContent = l.name;
+        const desc = document.createElement('p');
+        desc.className = 'profile-desc';
+        desc.textContent = l.description || '';
+        const time = document.createElement('p');
+        time.className = 'profile-time';
+        time.textContent = profileEstimateText(l, est, mode);
+        const use = document.createElement('button');
+        use.className = 'btn btn-sm';
+        use.textContent = 'Use';
+        use.title = `Load ${l.name} into the queue`;
+        use.disabled = queue.running;
+        use.onclick = () => useProfile(l.name);
+        card.append(name, desc, time, use);
+        cards.push(card);
+    }
+    document.getElementById('profiles-grid').replaceChildren(...cards);
+    renderProfilesNote(mode, info);
+}
+
+function renderProfilesNote(mode, info) {
+    const note = document.getElementById('profiles-note');
+    const btn = document.getElementById('btn-measure-speed');
+    const hps = info && info.hps;
+    let text;
+    if (!mode) {
+        text = effectiveEngine() === 'hashcat'
+            ? 'Set the hash mode to see how long each profile takes.'
+            : 'Profiles run with hashcat: set the engine to Auto or Hashcat to use them.';
+    } else if (info && info.limited) {
+        text = 'Times are not shown while Skip or Limit is set: each step stops early.';
+    } else if (hps) {
+        text = `Speed for mode ${mode} on this device: ${formatSpeed(hps)}.`;
+        if (info.approx) text += ' Measured with optimized kernels (-O); runs without -O are slower.';
+    } else {
+        text = `Times need this device's speed for mode ${mode}.`;
+    }
+    const s = store.getSettingsObject();
+    if (mode && (s.hash_file_path || /\n\s*\S/.test(s.hash))) {
+        text += ' Hash lists with salts take longer with every hash.';
+    }
+    note.textContent = text;
+    btn.classList.toggle('hidden', !mode);
+    if (!measuringSpeed) {
+        btn.textContent = !hps ? 'Measure speed' : info.approx ? 'Measure without -O' : 'Measure again';
+    }
+}
+
+async function useProfile(name) {
+    if (queue.running) return;
+    await loadLadder(name);
+}
+
+/** Measure the speed of the form's hash mode, or stop a measurement running. */
+async function measureSpeed() {
+    const btn = document.getElementById('btn-measure-speed');
+    if (measuringSpeed) {
+        measureStopped = true;
+        btn.disabled = true;
+        if (pendingStart) await pendingStart;
+        await bridge.stopCrack();
+        return;
+    }
+    if (isCracking || isBenchmarking) return;
+    const { mode, device, opts } = estimateTarget();
+    if (!mode) return;
+    measuringSpeed = true;
+    measureStopped = false;
+    isBenchmarking = true;
+    btn.textContent = 'Stop measuring';
+    btn.title = 'Stop the speed measurement';
+    btn.classList.add('btn-danger');
+    pendingStart = bridge.measureSpeed(mode, device, opts.optimized);
+    const res = await pendingStart;
+    pendingStart = null;
+    if (res === null) {
+        isBenchmarking = false;
+        resetMeasureButton();
+    }
+}
+
+function resetMeasureButton() {
+    if (!measuringSpeed) return;
+    measuringSpeed = false;
+    const btn = document.getElementById('btn-measure-speed');
+    btn.disabled = false;
+    btn.textContent = 'Measure speed';
+    btn.title = 'Benchmark this hash mode on the selected device (a few seconds)';
+    btn.classList.remove('btn-danger');
+}
+
+function onSpeedMeasured(d) {
+    isBenchmarking = false;
+    resetMeasureButton();
+    if (d.hps) showToast(`Speed for mode ${d.mode}: ${formatSpeed(d.hps)}.`, 'success');
+    else if (measureStopped) showToast('Speed measurement stopped.', 'info');
+    else showToast('No speed measured. The event log shows what hashcat said.', 'error');
+    scheduleEstimates();
+}
+
+function applyProfilesHidden() {
+    const hidden = !!store.profilesHidden;
+    document.getElementById('profiles-body').classList.toggle('hidden', hidden);
+    const btn = document.getElementById('btn-profiles-toggle');
+    btn.textContent = hidden ? 'Show' : 'Hide';
+    btn.setAttribute('aria-expanded', String(!hidden));
+}
+
+function toggleProfiles() {
+    store.profilesHidden = !store.profilesHidden;
+    applyProfilesHidden();
+    store.save();
 }
 
 // Close the ladder menu on a click elsewhere or Escape.
@@ -1769,6 +1974,8 @@ async function stopBenchmark() {
 
 function resetBenchmarkButton() {
     isBenchmarking = false;
+    resetMeasureButton();
+    scheduleEstimates();
     const btn = document.getElementById('btn-speedtest');
     if (btn) {
         if (btn.dataset.originalHtml) {
@@ -1925,6 +2132,7 @@ async function loadDevices() {
             opt.textContent = d.name;
             return opt;
         }));
+        scheduleEstimates();
     } catch (e) {
         console.error('Failed to load devices:', e);
         sel.innerHTML = '<option value="" disabled selected>Failed to load devices</option>';

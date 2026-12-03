@@ -157,6 +157,7 @@ class CrackMixin:
             return self._engine_running_error()
 
         from core.hc_event_parser import parse_hc_line
+        from core.estimate import parse_speed_text, store_speed
 
         # Track the current hash mode so we can pair it with its speed line.
         _current_mode: dict = {}  # {"mode": "0", "name": "MD5"}
@@ -179,6 +180,9 @@ class CrackMixin:
                 mode_name = _current_mode.get("name", "Unknown")
                 mode_code = _current_mode.get("mode", "?")
                 speed_val = ev["data"].get("speed", "?")
+                hps = parse_speed_text(speed_val)
+                if hps and mode_code != "?":
+                    store_speed(mode_code, device_id, hps, "optimized")   # -b runs with -O
                 self._emit_event({
                     "type": "benchmark_result",
                     "data": {
@@ -208,6 +212,72 @@ class CrackMixin:
         self._crack_manager.mark_starting()
 
         self._spawn_worker(self._crack_manager.run_benchmark, (device_id, _out, _done), _done)
+        return _ok({"status": "running"})
+
+    def estimate_steps(self, steps: list, mode: str, device_id: str,
+                       opts: dict | None = None) -> dict:
+        """Candidates and estimated time per step for the given hash mode and
+        device, from the cached speed (hps None when it was never measured).
+
+        opts: optimized (the run uses -O), skip and limit. With skip or limit
+        set no times are given (limited): each step stops early.
+        approx: only the optimized speed is known for a run without -O.
+        """
+        from core import estimate as est
+        if not isinstance(steps, list) or not all(isinstance(s, dict) for s in steps):
+            return _err("Steps must be a list of attack steps.")
+        opts = opts if isinstance(opts, dict) else {}
+        hps, approx = est.speed_for(str(mode), str(device_id), bool(opts.get("optimized")))
+        limited = bool(str(opts.get("skip") or "").strip() or str(opts.get("limit") or "").strip())
+        r = est.estimate(steps, None if limited else hps)
+        r["approx"] = approx
+        r["limited"] = limited
+        for s in r["steps"]:
+            s["phrase"] = est.phrase(s["seconds"]) if s["seconds"] is not None else None
+        r["hps"] = hps
+        r["total_phrase"] = est.phrase(r["total"]) if r["total"] is not None else None
+        return _ok(r)
+
+    def measure_speed(self, mode: str, device_id: str, optimized: bool = False) -> dict:
+        """Benchmark one hash mode on one device for time estimates, with the
+        kernels the run would use (optimized: -O). Stop cancels it.
+
+        The result comes as a speed_measured event (hps None on failure)."""
+        if self._crack_manager.is_running:
+            return self._engine_running_error()
+        from core.estimate import store_speed
+        from core.sanitizer import validate_cli_arg
+        for name, value in (("m_value", mode), ("device", device_id)):
+            ok, msg = validate_cli_arg(name, str(value))
+            if not ok:
+                return _err(msg)
+        mode, device_id = str(mode), str(device_id)
+
+        # hashcat's startup chatter is only worth showing when no speed came.
+        tail: list[str] = []
+
+        def _out(line):
+            line = line.strip()
+            if line:
+                tail.append(line)
+                del tail[:-12]
+
+        def _done(hps=None, kernel="optimized"):
+            if hps:
+                store_speed(mode, device_id, hps, kernel)
+            else:
+                for line in tail:
+                    self._emit_event({"type": "info", "data": {"message": line}})
+            self._emit_event({"type": "speed_measured",
+                              "data": {"mode": mode, "device": device_id, "hps": hps,
+                                       "kernel": kernel}})
+            self._emit_event({"type": "status", "data": {"status": "Stopped"}})
+
+        self._emit_event({"type": "info", "data": {
+            "message": f"Measuring the speed of mode {mode} on device #{device_id}…"}})
+        self._crack_manager.mark_starting()
+        self._spawn_worker(self._crack_manager.run_speed_probe,
+                           (mode, device_id, not optimized, _out, _done), _done)
         return _ok({"status": "running"})
 
     def run_restore(self, restore_file_path: str) -> dict:

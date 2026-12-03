@@ -39,6 +39,15 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
     "queue_locked_while_running",
     "result_row_shows_step",
     "queue_exhausted_step_keeps_running",
+    "profiles_show_estimates",
+    "profiles_speed_unknown_offers_measure",
+    "profiles_need_hashcat",
+    "profile_use_loads_queue",
+    "measure_speed_flow",
+    "measure_speed_can_stop",
+    "stale_estimates_dropped",
+    "limited_and_approx_notes",
+    "queue_steps_show_estimates",
     "stop_shows_toast",
 ])
 def test_app_js(scenario):
