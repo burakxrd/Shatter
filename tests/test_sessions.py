@@ -1,0 +1,153 @@
+"""tests/test_sessions.py — the list of saved checkpoints behind the Sessions view."""
+
+import os
+import struct
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import pytest
+import core.hc_engine as hc
+import core.sessions as ss
+from core.attack_queue import QueueFile, queue_file_path
+
+MD5 = "5f4dcc3b5aa765d61d8327deb882cf99"
+
+
+def make_restore(path: Path, argv: list[str], words_cur: int = 0) -> Path:
+    head = struct.pack("<I256sIIIQIIQ", 810, b"/hc", 0, 0, 0, words_cur, len(argv), 0, 0)
+    path.write_bytes(head + b"".join(a.encode() + b"\n" for a in argv))
+    return path
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    sd = tmp_path / "s"
+    sd.mkdir()
+    monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
+    monkeypatch.setattr(hc, "SESSIONS_DIR", sd)
+    wl = tmp_path / "rock.txt"
+    wl.write_text("".join(f"w{i}\n" for i in range(200)))
+    target = tmp_path / "target_job.txt"
+    target.write_text(f"{MD5}\n{MD5}\n{MD5}\n")
+    return tmp_path, sd, wl, target
+
+
+def argv_for(tmp, sd, wl, target, session="job", extra=()):
+    return ["/usr/bin/hashcat", "-a", "0", "-m", "1000", "-d", "1", "-w", "2", "--status",
+            "--status-timer=2", "-O", "--session", session, "--restore-file-path",
+            str(sd / f"{session}.restore"), "--outfile", str(tmp / f"cracked_{session}.txt"),
+            "--outfile-format", "1,2", "--username", str(target), str(wl),
+            "-r", "/r/best64.rule", *extra]
+
+
+def test_parse_argv(env):
+    tmp, sd, wl, target = env
+    p = ss.parse_argv(argv_for(tmp, sd, wl, target))
+    assert p["m_value"] == "1000" and p["session"] == "job" and p["target"] == str(target)
+    assert p["step"] == {"attack_mode": "0", "wordlist": str(wl), "rules": ["/r/best64.rule"]}
+
+
+def test_parse_argv_mask_and_hybrid():
+    p = ss.parse_argv(["hc", "-a", "3", "-m", "0", "-1", "?l?d", "--increment",
+                       "--increment-min", "2", "/t.txt", "?1?1?1"])
+    assert p["target"] == "/t.txt"
+    assert p["step"] == {"attack_mode": "3", "mask": "?1?1?1", "custom_charset_1": "?l?d",
+                         "increment": True, "increment_min": "2"}
+    p = ss.parse_argv(["hc", "-a", "7", "-m", "0", "/t.txt", "?d?d", "/w.txt"])
+    assert p["step"] == {"attack_mode": "7", "mask": "?d?d", "wordlist": "/w.txt"}
+    p = ss.parse_argv(["hc", "-a", "1", "-m", "0", "/t.txt", "/l.txt", "/r.txt"])
+    assert p["step"] == {"attack_mode": "1", "wordlist": "/l.txt", "wordlist2": "/r.txt"}
+
+
+def test_single_run_row(env):
+    tmp, sd, wl, target = env
+    make_restore(sd / "job.restore", argv_for(tmp, sd, wl, target), words_cur=50)
+    (row,) = ss.list_sessions()
+    assert row["name"] == "job" and row["kind"] == "run" and not row["damaged"]
+    assert row["mode"] == "1000"
+    assert row["attack"] == "Wordlist rock.txt + best64.rule"
+    assert row["target"] == "target_job.txt" and row["hashes"] == 3
+    assert row["progress"] == 25.0
+    assert row["path"] == str(sd / "job.restore")
+    assert row["saved"] > 0
+
+
+def test_mask_has_no_progress(env):
+    tmp, sd, wl, target = env
+    argv = ["/hc", "-a", "3", "-m", "0", "--session", "m", str(target), "?a?a?a"]
+    make_restore(sd / "m.restore", argv, words_cur=10)
+    (row,) = ss.list_sessions()
+    assert row["progress"] is None and row["attack"] == "Mask ?a?a?a"
+
+
+def test_queue_row(env):
+    tmp, sd, wl, target = env
+    steps = [{"attack_mode": "0", "wordlist": str(wl)}, {"attack_mode": "3", "mask": "?d?d"},
+             {"attack_mode": "3", "mask": "?a?a"}]
+    QueueFile(session="q1", steps=steps, states=["done", "running", "waiting"],
+              cracked=[1, 0, 0], current=1, hash_value=f"{MD5}\n{MD5}", m_value="0",
+              settings={"session_name": "q1"}).save(queue_file_path("q1"))
+    make_restore(sd / "q1.restore", ["/hc", "-a", "3", "-m", "0", "--session", "q1",
+                                     str(tmp / "target_q1.txt"), "?d?d"])
+    rows = ss.list_sessions()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["kind"] == "queue" and row["step"] == 2 and row["steps"] == 3
+    assert row["attack"] == "Mask ?d?d" and row["mode"] == "0" and row["hashes"] == 2
+    assert row["path"] == str(queue_file_path("q1"))
+
+
+def test_damaged_files_listed(env):
+    tmp, sd, wl, target = env
+    (sd / "bad.restore").write_bytes(b"junk")
+    (sd / "bq.queue.json").write_text("{not json")
+    rows = {r["name"]: r for r in ss.list_sessions()}
+    assert rows["bad"]["damaged"] and rows["bq"]["damaged"]
+
+
+def test_newest_first(env):
+    tmp, sd, wl, target = env
+    a = make_restore(sd / "old.restore", argv_for(tmp, sd, wl, target, "old"))
+    b = make_restore(sd / "new.restore", argv_for(tmp, sd, wl, target, "new"))
+    os.utime(a, (time.time() - 100, time.time() - 100))
+    assert [r["name"] for r in ss.list_sessions()] == ["new", "old"]
+
+
+def test_other_files_ignored(env):
+    tmp, sd, wl, target = env
+    (sd / "q.pot").write_text("x")
+    (sd / "notes.txt").write_text("x")
+    assert ss.list_sessions() == []
+
+
+def test_delete_session(env):
+    tmp, sd, wl, target = env
+    make_restore(sd / "job.restore", argv_for(tmp, sd, wl, target))
+    QueueFile(session="job", steps=[{"attack_mode": "3", "mask": "?d"}], states=["running"],
+              cracked=[0], current=0, hash_value=MD5, m_value="0", settings={},
+              potfile=str(sd / "job.pot")).save(queue_file_path("job"))
+    (sd / "job.pot").write_text("x")
+    out = tmp / "cracked_job.txt"
+    out.write_text("x")
+    removed = ss.delete_session("job")
+    assert not (sd / "job.restore").exists() and not queue_file_path("job").exists()
+    assert not (sd / "job.pot").exists() and not target.exists()
+    assert out.exists() and wl.exists()
+    assert len(removed) == 4
+
+
+def test_delete_refuses_bad_names(env):
+    with pytest.raises(ValueError):
+        ss.delete_session("../x")
+    with pytest.raises(ValueError):
+        ss.delete_session("nope")
+
+
+def test_hash_given_on_the_command_line(env):
+    tmp, sd, wl, target = env
+    make_restore(sd / "cli.restore", ["/hc", "-a", "3", "-m", "0", MD5, "?d?d"])
+    (row,) = ss.list_sessions()
+    assert row["target"] == "hash on the command line" and row["hashes"] == 1

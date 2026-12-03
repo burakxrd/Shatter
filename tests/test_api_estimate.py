@@ -148,3 +148,38 @@ def test_preview_command_passes_through(mgr, monkeypatch):
     assert r["success"] and r["data"]["error"] == "x"
     assert seen == {"h": "abc", "mv": "0", "steps": None}
     assert not FakeApi(mgr).preview_command("nope")["success"]
+
+
+def test_list_sessions_api(mgr, monkeypatch):
+    import core.sessions as ss
+    monkeypatch.setattr(ss, "list_sessions", lambda: [{"name": "a"}])
+    assert FakeApi(mgr).list_sessions()["data"] == {"sessions": [{"name": "a"}]}
+
+
+def test_delete_session_api(mgr, monkeypatch):
+    import core.sessions as ss
+    gone = []
+    monkeypatch.setattr(ss, "delete_session", lambda n: gone.append(n) or ["/x"])
+    mgr.last_session_info = ("other", None)
+    r = FakeApi(mgr).delete_session("a")
+    assert r["success"] and gone == ["a"]
+
+
+def test_delete_session_refuses_running_one(mgr, monkeypatch):
+    import core.sessions as ss
+    monkeypatch.setattr(ss, "delete_session", lambda n: (_ for _ in ()).throw(AssertionError))
+    mgr.is_running = True
+    mgr.last_session_info = ("a", "/s/a.restore")
+    r = FakeApi(mgr).delete_session("a")
+    assert not r["success"] and "running" in r["error"]
+
+
+def test_delete_session_error(mgr, monkeypatch):
+    import core.sessions as ss
+
+    def boom(n):
+        raise ValueError('No saved session "a".')
+    monkeypatch.setattr(ss, "delete_session", boom)
+    mgr.last_session_info = (None, None)
+    r = FakeApi(mgr).delete_session("a")
+    assert not r["success"] and "No saved session" in r["error"]

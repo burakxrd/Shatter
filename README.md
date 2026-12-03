@@ -51,6 +51,9 @@ Not sure which attack to run? The Attack profiles panel offers the four built-in
 **Command Preview**
 The Command panel above Start shows the exact hashcat or john command Start will run (one per step for a queue), updated as you change the form. Explain lists each option with a plain line on what it does; Copy puts the command on the clipboard, quoted for your shell. Problems Start would hit, such as a session name that already has a checkpoint, show there before you press Start.
 
+**Saved Sessions**
+The Sessions view lists every run and queue saved with Save & exit: name, hash mode, attack, target and number of hashes, progress at save time (for wordlist-based attacks) and when it was saved. Resume continues it where it stopped; Delete removes the checkpoint (found passwords are kept). "Open file…" still resumes a checkpoint kept elsewhere.
+
 **Process Control**
 Pause, Resume, Checkpoint (Save & Exit), Restore, Kill — all wired to the actual hashcat/john process via `psutil` and `CTRL_BREAK` / `SIGINT`
 

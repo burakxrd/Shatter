@@ -112,6 +112,7 @@
         <nav class="rail" aria-label="Main">
             <button id="nav-dashboard" class="rail-btn nav-btn" onclick="nav('dashboard')" aria-current="page" title="Crack" aria-label="Crack"><svg><use href="#i-crack"/></svg></button>
             <button id="nav-potfile" class="rail-btn nav-btn" onclick="nav('potfile')" title="Potfile" aria-label="Potfile"><svg><use href="#i-list"/></svg></button>
+            <button id="nav-sessions" class="rail-btn nav-btn" onclick="nav('sessions')" title="Saved sessions" aria-label="Saved sessions"><svg><use href="#i-restore"/></svg></button>
             <div class="rail-spacer"></div>
             <button id="btn-logs" class="rail-btn" onclick="toggleLogs()" aria-pressed="false" title="Event log" aria-label="Event log">
                 <svg><use href="#i-log"/></svg>
@@ -305,7 +306,7 @@
                     <!-- Start -->
                     <div class="actions">
                         <button id="btn-crack" class="btn btn-primary" onclick="startCrack()"><svg><use href="#i-crack"/></svg><span id="btn-crack-label">Start cracking</span></button>
-                        <button id="btn-restore" class="btn" style="height:40px" onclick="restoreCrack()" title="Resume a run saved with Save &amp; exit"><svg><use href="#i-restore"/></svg>Restore session…</button>
+                        <button id="btn-restore" class="btn" style="height:40px" onclick="nav('sessions')" title="Resume a run saved with Save &amp; exit"><svg><use href="#i-restore"/></svg>Saved sessions…</button>
                     </div>
 
                     <!-- Running -->
@@ -384,6 +385,25 @@
                         <div class="empty-title">Nothing cracked yet</div>
                         <p>Passwords appear here after a run finds them. Runs with the potfile disabled are not recorded.</p>
                     </div>
+                </div>
+            </section>
+
+            <!-- VIEW: SESSIONS -->
+            <section id="view-sessions" class="view hidden">
+                <div class="view-head">
+                    <div>
+                        <h1 class="view-title">Saved sessions</h1>
+                        <p class="view-sub">Runs and queues saved with Save &amp; exit. Resume one where it stopped, or delete it.</p>
+                    </div>
+                    <div class="row">
+                        <button class="btn" onclick="refreshSessions()"><svg><use href="#i-refresh"/></svg>Refresh</button>
+                        <button class="btn" onclick="restoreCrack()" title="Resume a .restore or .queue.json kept somewhere else"><svg><use href="#i-file"/></svg>Open file…</button>
+                    </div>
+                </div>
+                <div id="sessions-list" class="sessions-list"></div>
+                <div id="sessions-empty" class="empty hidden">
+                    <div class="empty-title">No saved sessions</div>
+                    <p>Press Save &amp; exit during a run to keep its place; it shows up here.</p>
                 </div>
             </section>
 

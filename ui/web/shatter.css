@@ -817,3 +817,15 @@ body.logs-open .main { margin-right: 420px; }
 .command-notes { margin-top: 8px; color: var(--text-dim); font-size: 12px; }
 .command-notes:empty { display: none; }
 .command-error { color: var(--danger, #e5484d); font-size: 12px; }
+
+/* ── Saved sessions ── */
+.sessions-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.sessions-list:empty { display: none; }
+.session-row { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.session-row:last-child { border-bottom: 0; }
+.session-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.session-name { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-summary { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-details { font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.session-row.is-damaged .session-summary { color: var(--danger, #e5484d); }
+.session-actions { display: flex; gap: 6px; flex-shrink: 0; }

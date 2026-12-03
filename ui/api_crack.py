@@ -214,6 +214,24 @@ class CrackMixin:
         self._spawn_worker(self._crack_manager.run_benchmark, (device_id, _out, _done), _done)
         return _ok({"status": "running"})
 
+    def list_sessions(self) -> dict:
+        """Saved checkpoints in the sessions folder, newest first."""
+        from core import sessions
+        return _ok({"sessions": sessions.list_sessions()})
+
+    def delete_session(self, name: str) -> dict:
+        """Delete a saved checkpoint's files (never its results)."""
+        from core import sessions
+        name = str(name or "")
+        running, _ = self._crack_manager.last_session_info
+        if self._crack_manager.is_running and running == name:
+            return _err(f'"{name}" is running: stop it first.')
+        try:
+            removed = sessions.delete_session(name)
+        except (OSError, ValueError) as e:
+            return _err(str(e))
+        return _ok({"removed": removed})
+
     def preview_command(self, settings: dict, steps: list | None = None) -> dict:
         """The command(s) Start would run for these settings (and queue steps).
 

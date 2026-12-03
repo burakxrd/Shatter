@@ -147,12 +147,13 @@ would give. `core/command_preview.py` runs the engines' own argv builders on
 throwaway engine objects, so nothing is written, deleted or changed. Design:
 `docs/superpowers/specs/2026-12-03-command-preview-design.md`.
 
-## 7. Session manager (~1 day)
+## 7. Session manager — done (2026-12-03)
 
-Replace "Restore session…" (a file dialog) with a list of saved checkpoints:
-name, hash mode, attack, progress at save time, date. Actions: resume,
-delete. The restore file already records the argv, so the list can be built
-from the files alone.
+Implemented on `feat/session-manager`: a Sessions view built from the files
+in the sessions folder (`core/sessions.py`): runs and queues with hash mode,
+attack, target, progress for wordlist-based attacks, date; Resume and Delete
+(two clicks; results are kept). Design:
+`docs/superpowers/specs/2026-12-03-session-manager-design.md`.
 
 ## 8. Better hash detection (~1–2 days)
 
