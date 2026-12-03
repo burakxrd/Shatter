@@ -19,6 +19,33 @@ _VALUE_OPTS = {
     "-s", "--limit", "--outfile", "--outfile-format", "-r",
 }
 _QUEUE_SUFFIX = ".queue.json"
+# Files bigger than this are not read through to count lines: the count is
+# estimated from the average line length of the first megabyte.
+_EXACT_COUNT_LIMIT = 256 * 1024 * 1024
+
+
+def _lines(path: str) -> tuple[int | None, bool]:
+    """(line count, estimated) of a file; (None, False) if it cannot be read."""
+    import os
+    try:
+        size = os.stat(path).st_size
+    except OSError:
+        return None, False
+    if size <= _EXACT_COUNT_LIMIT:
+        return count_lines(path), False
+    try:
+        with open(path, "rb") as f:
+            head = f.read(1 << 20)
+    except OSError:
+        return None, False
+    n = head.count(b"\n")
+    if not n:
+        return None, False
+    return max(1, round(size * n / len(head))), True
+
+
+def _path_shaped(value: str) -> bool:
+    return "/" in value or "\\" in value or value.lower().endswith((".txt", ".hash", ".lst"))
 
 
 def parse_argv(argv: list[str]) -> dict:
@@ -82,14 +109,15 @@ def parse_argv(argv: list[str]) -> dict:
             "target": positional[0] if positional else None, "step": step}
 
 
-def _progress(step: dict, words_cur: int) -> float | None:
-    """Share of the work done, for attacks whose position counts wordlist words."""
+def _progress(step: dict, words_cur: int) -> tuple[float | None, bool]:
+    """(share of the work done, estimated) for attacks whose position counts
+    wordlist words; (None, False) for the others."""
     if (step.get("attack_mode") or "0") not in ("0", "1", "6", "9") or not step.get("wordlist"):
-        return None
-    total = count_lines(step["wordlist"])
+        return None, False
+    total, approx = _lines(step["wordlist"])
     if not total:
-        return None
-    return round(min(100.0, 100.0 * words_cur / total), 1)
+        return None, False
+    return round(min(100.0, 100.0 * words_cur / total), 1), approx
 
 
 def _restore_info(path: Path) -> tuple[dict, int] | None:
@@ -102,20 +130,28 @@ def _restore_info(path: Path) -> tuple[dict, int] | None:
 def _run_row(path: Path) -> dict:
     name = path.stem
     row = _base_row(name, "run", path)
-    parsed = _restore_info(path)
+    try:
+        parsed = _restore_info(path)
+    except Exception:
+        parsed = None
     if parsed is None:
         return {**row, "damaged": True, "problem": "Not a hashcat restore file."}
     p, words_cur = parsed
     target = Path(p["target"]) if p["target"] else None
+    problem = None
     if target is not None and target.is_file():
-        target_name, hashes = target.name, count_lines(str(target))
+        target_name, hashes = target.name, _lines(str(target))[0]
+    elif target is not None and _path_shaped(p["target"]):
+        # Shatter always gives hashcat a file: the list was moved or deleted.
+        target_name, hashes = target.name, None
+        problem = f"The hash file {target.name} is missing: Resume will fail."
     elif target is not None:
-        # hashcat also takes a single hash on the command line.
         target_name, hashes = "hash on the command line", 1
     else:
         target_name, hashes = None, None
+    progress, approx = _progress(p["step"], words_cur)
     row.update(mode=p["m_value"], attack=step_label(p["step"]), target=target_name,
-               hashes=hashes, progress=_progress(p["step"], words_cur))
+               hashes=hashes, progress=progress, progress_approx=approx, problem=problem)
     return row
 
 
@@ -125,20 +161,25 @@ def _queue_row(path: Path) -> dict:
     try:
         q = QueueFile.load(path)
         step = q.steps[q.current]
-    except (ValueError, IndexError, TypeError):
+        if not isinstance(step, dict) or not isinstance(q.settings, dict) \
+                or not isinstance(q.hash_value, str):
+            raise ValueError("bad shape")
+        attack = step_label(step)
+    except Exception:   # a hand-edited or damaged file: one damaged row, not a broken list
         return {**row, "damaged": True, "problem": "Not a Shatter queue file."}
-    progress = None
+    progress, approx = None, False
     restore = path.with_name(f"{name}.restore")
     if restore.is_file() and (parsed := _restore_info(restore)) is not None:
-        progress = _progress(step, parsed[1])
-    list_file = (q.settings or {}).get("hash_file_path")
+        progress, approx = _progress(step, parsed[1])
+    list_file = q.settings.get("hash_file_path")
     if list_file:
-        target, hashes = Path(list_file).name, count_lines(list_file)
+        target, hashes = Path(list_file).name, _lines(list_file)[0]
     else:
         target = "pasted"
-        hashes = sum(1 for line in (q.hash_value or "").splitlines() if line.strip())
-    row.update(mode=q.m_value, attack=step_label(step), target=target, hashes=hashes,
-               progress=progress, step=q.current + 1, steps=len(q.steps))
+        hashes = sum(1 for line in q.hash_value.splitlines() if line.strip())
+    row.update(mode=q.m_value, attack=attack, target=target, hashes=hashes,
+               progress=progress, progress_approx=approx, step=q.current + 1,
+               steps=len(q.steps))
     return row
 
 
@@ -147,9 +188,12 @@ def _base_row(name: str, kind: str, path: Path) -> dict:
         saved = path.stat().st_mtime
     except OSError:
         saved = 0.0
+    from core.sanitizer import validate_cli_arg
+    deletable, _ = validate_cli_arg("session_name", name)
     return {"name": name, "kind": kind, "path": str(path), "saved": saved,
             "damaged": False, "problem": None, "mode": None, "attack": None,
-            "target": None, "hashes": None, "progress": None, "step": None, "steps": None}
+            "target": None, "hashes": None, "progress": None, "progress_approx": False,
+            "step": None, "steps": None, "deletable": deletable}
 
 
 def list_sessions() -> list[dict]:
@@ -160,12 +204,15 @@ def list_sessions() -> list[dict]:
     rows = []
     queues = {p.name[:-len(_QUEUE_SUFFIX)] for p in folder.glob(f"*{_QUEUE_SUFFIX}")}
     for p in folder.iterdir():
-        if not p.is_file():
+        try:
+            if not p.is_file():
+                continue
+            if p.name.endswith(_QUEUE_SUFFIX):
+                rows.append(_queue_row(p))
+            elif p.suffix == ".restore" and p.stem not in queues:
+                rows.append(_run_row(p))
+        except OSError:
             continue
-        if p.name.endswith(_QUEUE_SUFFIX):
-            rows.append(_queue_row(p))
-        elif p.suffix == ".restore" and p.stem not in queues:
-            rows.append(_run_row(p))
     rows.sort(key=lambda r: r["saved"], reverse=True)
     return rows
 
@@ -178,9 +225,11 @@ def session_files(name: str) -> list[Path]:
     queue = folder / f"{name}{_QUEUE_SUFFIX}"
     try:
         pot = QueueFile.load(queue).potfile if queue.is_file() else None
-    except ValueError:
+    except Exception:
         pot = None
-    if pot and Path(pot).parent == folder:
+    # Only this name's own potfile: a copied queue file still names the
+    # original queue's potfile, which that queue needs.
+    if isinstance(pot, str) and Path(pot) == folder / f"{name}.pot":
         files.append(Path(pot))
     return files
 

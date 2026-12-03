@@ -171,7 +171,7 @@ def test_delete_session_refuses_running_one(mgr, monkeypatch):
     mgr.is_running = True
     mgr.last_session_info = ("a", "/s/a.restore")
     r = FakeApi(mgr).delete_session("a")
-    assert not r["success"] and "running" in r["error"]
+    assert not r["success"] and "Stop the run" in r["error"]
 
 
 def test_delete_session_error(mgr, monkeypatch):
@@ -183,3 +183,19 @@ def test_delete_session_error(mgr, monkeypatch):
     mgr.last_session_info = (None, None)
     r = FakeApi(mgr).delete_session("a")
     assert not r["success"] and "No saved session" in r["error"]
+
+
+def test_delete_session_refused_during_any_run(mgr, monkeypatch):
+    import core.sessions as ss
+    monkeypatch.setattr(ss, "delete_session", lambda n: (_ for _ in ()).throw(AssertionError))
+    mgr.is_running = True
+    mgr.last_session_info = ("other", None)
+    r = FakeApi(mgr).delete_session("a")
+    assert not r["success"] and "Stop the run" in r["error"]
+
+
+def test_list_sessions_survives_a_crash(mgr, monkeypatch):
+    import core.sessions as ss
+    monkeypatch.setattr(ss, "list_sessions", lambda: 1 / 0)
+    r = FakeApi(mgr).list_sessions()
+    assert not r["success"] and r["error"]

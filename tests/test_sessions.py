@@ -151,3 +151,57 @@ def test_hash_given_on_the_command_line(env):
     make_restore(sd / "cli.restore", ["/hc", "-a", "3", "-m", "0", MD5, "?d?d"])
     (row,) = ss.list_sessions()
     assert row["target"] == "hash on the command line" and row["hashes"] == 1
+
+
+@pytest.mark.parametrize("body", [
+    '{"shatter_queue": 1, "session": "x", "steps": ["oops"], "states": ["waiting"], '
+    '"cracked": [0], "current": 0, "hash_value": "a", "m_value": "0", "settings": {}}',
+    '{"shatter_queue": 1, "session": "x", "steps": [{"attack_mode": "3", "mask": "?d"}], '
+    '"states": ["waiting"], "cracked": [0], "current": 0, "hash_value": 5, "m_value": "0", '
+    '"settings": []}',
+    '{"shatter_queue": 1, "session": "x", "steps": [], "states": null, "cracked": null, '
+    '"current": "a", "hash_value": "", "m_value": "0", "settings": {}}',
+])
+def test_malformed_queue_is_one_damaged_row(env, body):
+    tmp, sd, wl, target = env
+    (sd / "x.queue.json").write_text(body)
+    make_restore(sd / "good.restore", argv_for(tmp, sd, wl, target, "good"))
+    rows = {r["name"]: r for r in ss.list_sessions()}
+    assert rows["x"]["damaged"] and not rows["good"]["damaged"]
+    ss.delete_session("x")
+    assert not (sd / "x.queue.json").exists()
+
+
+def test_delete_keeps_another_sessions_potfile(env):
+    tmp, sd, wl, target = env
+    QueueFile(session="orig", steps=[{"attack_mode": "3", "mask": "?d"}], states=["running"],
+              cracked=[0], current=0, hash_value=MD5, m_value="0", settings={},
+              potfile=str(sd / "orig.pot")).save(sd / "backup.queue.json")
+    (sd / "orig.pot").write_text("x")
+    ss.delete_session("backup")
+    assert (sd / "orig.pot").exists() and not (sd / "backup.queue.json").exists()
+
+
+def test_missing_target_file_is_a_problem(env):
+    tmp, sd, wl, target = env
+    make_restore(sd / "gone.restore", ["/hc", "-a", "3", "-m", "0", str(tmp / "moved.txt"), "?d"])
+    (row,) = ss.list_sessions()
+    assert row["target"] == "moved.txt" and row["hashes"] is None
+    assert "missing" in row["problem"] and not row["damaged"]
+
+
+def test_unusual_file_names_are_listed_but_not_deletable(env):
+    tmp, sd, wl, target = env
+    make_restore(sd / "my run.restore", argv_for(tmp, sd, wl, target, "x"))
+    (row,) = ss.list_sessions()
+    assert row["deletable"] is False
+
+
+def test_big_files_are_estimated_not_read(env, monkeypatch):
+    tmp, sd, wl, target = env
+    monkeypatch.setattr(ss, "_EXACT_COUNT_LIMIT", 100)
+    big = tmp / "big.txt"
+    big.write_text("abcdefg\n" * 1000)
+    make_restore(sd / "b.restore", ["/hc", "-a", "0", "-m", "0", str(target), str(big)], 500)
+    (row,) = ss.list_sessions()
+    assert row["progress_approx"] is True and 45 <= row["progress"] <= 55

@@ -217,15 +217,20 @@ class CrackMixin:
     def list_sessions(self) -> dict:
         """Saved checkpoints in the sessions folder, newest first."""
         from core import sessions
-        return _ok({"sessions": sessions.list_sessions()})
+        try:
+            return _ok({"sessions": sessions.list_sessions()})
+        except Exception as e:
+            log.exception("list_sessions failed")
+            return _err(f"Could not read the saved sessions: {e}")
 
     def delete_session(self, name: str) -> dict:
         """Delete a saved checkpoint's files (never its results)."""
         from core import sessions
         name = str(name or "")
-        running, _ = self._crack_manager.last_session_info
-        if self._crack_manager.is_running and running == name:
-            return _err(f'"{name}" is running: stop it first.')
+        # A run (hashcat or John, or one still starting) may use this name's
+        # files, and John's session is not tracked here: no deletes meanwhile.
+        if self._crack_manager.is_running:
+            return _err("Stop the run first: it may be using this session's files.")
         try:
             removed = sessions.delete_session(name)
         except (OSError, ValueError) as e:

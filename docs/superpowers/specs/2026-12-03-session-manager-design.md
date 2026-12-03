@@ -77,3 +77,18 @@ Sessions                                             [Open file…] [Refresh]
 - Delete asks for a second click ("Delete?" for 4 seconds) instead of a
   browser dialog (dialogs block pywebview).
 - The list refreshes when the view opens and after a run ends.
+
+## Changes after the code review
+
+- A damaged or hand-edited file gives one damaged row; it never empties the
+  list. Damaged queues can still be deleted.
+- Delete removes a queue's potfile only when it is `<name>.pot` (a copied
+  queue file names the original queue's potfile).
+- No deletes while any run is going (hashcat, John, or starting): John's
+  session files share names and are not tracked by the hashcat engine.
+- A missing hash file is shown as a problem ("Resume will fail"), not as a
+  hash given on the command line.
+- Files over 256 MB are not read through: line counts (and the progress
+  from them) are estimated and marked "≈".
+- Rows whose file name Shatter would not write cannot be deleted from the
+  view; a failed delete resets its button.

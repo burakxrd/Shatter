@@ -1999,13 +1999,16 @@ function sessionSummary(r) {
 }
 
 function sessionDetails(r) {
-    if (r.damaged) return `${r.problem} Delete it, or open it from Restore if you know it is good.`;
+    if (r.damaged) return `${r.problem} Delete it, or try it with Open file… if you know it is good.`;
     const parts = [];
     if (r.target) parts.push(r.target === 'pasted' ? 'pasted hashes' : r.target);
     if (r.hashes !== null && r.hashes !== undefined) parts.push(`${r.hashes} hash${r.hashes === 1 ? '' : 'es'}`);
-    if (r.progress !== null && r.progress !== undefined) parts.push(`${r.progress}% done`);
+    if (r.progress !== null && r.progress !== undefined) {
+        parts.push(`${r.progress_approx ? '≈' : ''}${r.progress}% done`);
+    }
     parts.push(`saved ${sessionDate(r.saved)}`);
-    return parts.join(' · ');
+    const text = parts.join(' · ');
+    return r.problem ? `${text}. ${r.problem}` : text;
 }
 
 async function refreshSessions() {
@@ -2038,6 +2041,10 @@ async function refreshSessions() {
         del.className = 'btn btn-sm btn-ghost';
         del.textContent = 'Delete';
         del.title = `Delete the checkpoint ${r.name} (found passwords are kept)`;
+        if (r.deletable === false) {
+            del.disabled = true;
+            del.title = 'This file name is not one Shatter writes: delete it in the sessions folder.';
+        }
         del.onclick = () => deleteSession(r.name, del);
         actions.append(resume, del);
         row.append(info, actions);
@@ -2070,6 +2077,8 @@ async function deleteSession(name, btn) {
         return;
     }
     delete btn.dataset.confirm;
+    btn.textContent = 'Delete';
+    btn.classList.remove('btn-danger');
     if (await bridge.deleteSession(name) !== null) {
         showToast(`Deleted ${name}.`, 'info');
         await refreshSessions();

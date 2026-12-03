@@ -57,6 +57,8 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
     "sessions_empty",
     "session_resume",
     "session_delete_two_clicks",
+    "session_delete_failure_resets",
+    "session_rows_flags",
     "stop_shows_toast",
 ])
 def test_app_js(scenario):

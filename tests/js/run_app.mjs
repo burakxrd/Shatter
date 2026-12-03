@@ -585,6 +585,32 @@ const scenarios = {
         assert(deleted === 'job', 'not deleted on the second click');
         assert(toasts.some(([m]) => /Deleted job/.test(m)), JSON.stringify(toasts));
     },
+    async session_delete_failure_resets() {
+        setupSessions();
+        api.delete_session = async () => ({ success: false, data: null, error: 'Stop the run first.' });
+        await sandbox.refreshSessions();
+        const btn = byId('sessions-list').children[0].children[1].children[1];
+        await sandbox.deleteSession('job', btn);
+        await sandbox.deleteSession('job', btn);
+        assert(btn.textContent === 'Delete', btn.textContent);
+        assert(!btn.classList.contains('btn-danger'), 'still red after a failed delete');
+    },
+    async session_rows_flags() {
+        api.list_sessions = async () => ({ success: true, error: null, data: { sessions: [
+            { name: 'my run', kind: 'run', path: '/s/my run.restore', saved: 1764770000, damaged: false,
+              problem: 'The hash file l.txt is missing: Resume will fail.', mode: '0', attack: 'Mask ?d',
+              target: 'l.txt', hashes: null, progress: 40, progress_approx: true, step: null, steps: null,
+              deletable: false },
+            { name: 'bad', kind: 'run', path: '/s/bad.restore', saved: 1764750000, damaged: true,
+              problem: 'Not a hashcat restore file.', mode: null, attack: null, target: null,
+              hashes: null, progress: null, step: null, steps: null, deletable: true }] } });
+        await sandbox.refreshSessions();
+        const [a, b] = byId('sessions-list').children;
+        const details = a.children[0].children[2].textContent;
+        assert(/≈40% done/.test(details) && /missing/.test(details), details);
+        assert(a.children[1].children[1].disabled, 'delete enabled for an unusual name');
+        assert(/Open file/.test(b.children[0].children[2].textContent), b.children[0].children[2].textContent);
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
         api.stop_crack = async () => ({ success: true, data: {}, error: null });
