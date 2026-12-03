@@ -229,7 +229,8 @@ Open (not fixed in this PR, noted for the roadmap):
     survives is the position hashcat writes about once a minute. Shatter
     now reports that position ("Session saved at position N"), warns when
     none was written yet, and shows "Hashcat was interrupted." instead of
-    the raw exit code. Unnamed runs pass `--restore-disable`, so a Stop no
+    the raw exit code. The same one-minute limit holds on Linux, where SIGINT
+    also ends hashcat without saving (checked 2026-12-03 on the RTX 5060). Unnamed runs pass `--restore-disable`, so a Stop no
     longer leaves `hashcat.restore.<date>` files in the hashcat folder.
     Tests: `tests/test_restore_hc8.py`.
 55. **Save & exit from the GUI read as "EXHAUSTED".** `os.kill(pid,
