@@ -249,3 +249,7 @@ Open (noted during the [build] run):
 - Rebuilding with `build.py` resets `dist/Shatter/temp/` (PyInstaller
   cleans the output folder), so tool paths are lost on every rebuild.
   Users who run the exe once are not affected.
+
+The full list of open items from the Windows test, including the one-minute
+limit of Save & exit on Windows, is in `docs/ROADMAP.md`, section 1, "Open
+after the Windows test".

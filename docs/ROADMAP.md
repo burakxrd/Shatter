@@ -68,6 +68,38 @@ checks below passed on the same machine.
 Stage 2 adds: device list shows the RTX GPU, speed test numbers look sane,
 temperature abort at a low value (for example 50 °C) stops the run.
 
+### Open after the Windows test
+
+Not fixed in PR #1. Details are in the review notes, findings 49–55.
+
+1. **Save & exit keeps at most the last minute's position (Windows).**
+   hashcat 8 cannot save when signalled on Windows (CTRL_BREAK ends it, and a
+   GUI process without a console cannot send it at all). What survives is the
+   position hashcat writes about once a minute, so a run stopped with
+   Save & exit before its first write restarts from the beginning, and any
+   run loses up to a minute. Shatter reports this honestly now. Possible
+   fixes: show "saved N s ago" next to Save & exit, or warn before the first
+   save; check whether a later hashcat adds a restore-timer option or
+   handles CTRL_BREAK.
+2. **Window: resize only from the right and bottom edges.** The window is
+   frameless and only those resize handles exist.
+3. **Window: no Windows 11 Snap Layouts.** Windows shows them only for a
+   native maximize button. A native frame (`frameless=False`) would fix this
+   and item 2 at once.
+4. **Window: content stays 880 px wide when maximized**
+   (`.view { max-width: 880px }`).
+5. **Missing tools are easy to miss.** Settings only shows "Not found" in
+   the path fields; a banner, and a reason when Start is pressed, would make
+   it obvious.
+6. **Potfile entries can only be cleared all at once.** Add deleting a
+   single entry in the Potfile view.
+7. **No elapsed time while cracking.** Only hashcat's ETA is shown.
+8. **The "Cracking stopped." toast is late.** It appears only after
+   hashcat has exited, which can take a moment.
+9. **`build.py` resets `dist/Shatter/temp/`.** PyInstaller cleans the
+   output folder, so tool paths and sessions of a test build are lost on
+   every rebuild. Users who run the exe once are not affected.
+
 ---
 
 ## 2. Results for hash lists (high value, ~1 day)
