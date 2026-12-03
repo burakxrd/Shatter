@@ -104,6 +104,19 @@ function setupProfiles(estimate) {
         steps: estimate.steps || steps.map(() => ({ candidates: 1, seconds: null, phrase: null })) } });
 }
 
+function setupSessions() {
+    api.list_sessions = async () => ({ success: true, error: null, data: { sessions: [
+        { name: 'job', kind: 'run', path: '/s/job.restore', saved: 1764770000, damaged: false,
+          problem: null, mode: '1000', attack: 'Wordlist rock.txt', target: 'target_job.txt',
+          hashes: 3, progress: 25, step: null, steps: null },
+        { name: 'q1', kind: 'queue', path: '/s/q1.queue.json', saved: 1764760000, damaged: false,
+          problem: null, mode: '0', attack: 'Mask ?d?d', target: 'pasted', hashes: 2,
+          progress: null, step: 2, steps: 3 },
+        { name: 'bad', kind: 'run', path: '/s/bad.restore', saved: 1764750000, damaged: true,
+          problem: 'Not a hashcat restore file.', mode: null, attack: null, target: null,
+          hashes: null, progress: null, step: null, steps: null }] } });
+}
+
 const scenarios = {
     // The backend refuses a second download while one is running. The button
     // must come back instead of spinning forever (Windows test, step 2).
@@ -526,6 +539,77 @@ const scenarios = {
         await sandbox.onCrackDone();
         await new Promise((r) => setTimeout(r, 400));
         assert(calls >= 1, 'preview not refreshed after the run');
+    },
+    // Sessions view: a row per checkpoint, Resume and two-click Delete.
+    async sessions_render() {
+        setupSessions();
+        await sandbox.refreshSessions();
+        const list = byId('sessions-list');
+        assert(list.children.length === 3, `rows: ${list.children.length}`);
+        const [run, q, bad] = list.children;
+        const info = run.children[0];
+        assert(info.children[0].textContent === 'job', info.children[0].textContent);
+        assert(info.children[1].textContent === 'Run · -m 1000 · Wordlist rock.txt', info.children[1].textContent);
+        assert(/^target_job\.txt · 3 hashes · 25% done · saved /.test(info.children[2].textContent), info.children[2].textContent);
+        assert(q.children[0].children[1].textContent === 'Queue · step 2 of 3 · -m 0 · Mask ?d?d',
+            q.children[0].children[1].textContent);
+        assert(bad.children[1].children[0].disabled, 'resume enabled on a damaged row');
+        assert(/restore file/.test(bad.children[0].children[2].textContent), 'damaged reason missing');
+        assert(byId('sessions-empty').classList.contains('hidden'), 'empty state shown');
+    },
+    async sessions_empty() {
+        api.list_sessions = async () => ({ success: true, error: null, data: { sessions: [] } });
+        await sandbox.refreshSessions();
+        assert(!byId('sessions-empty').classList.contains('hidden'), 'empty state hidden');
+    },
+    async session_resume() {
+        setupSessions();
+        let restored;
+        api.restore_crack = async (p) => { restored = p; return { success: true, data: {}, error: null }; };
+        await sandbox.refreshSessions();
+        await sandbox.resumeSession('/s/job.restore');
+        assert(restored === '/s/job.restore', String(restored));
+        assert(!byId('view-dashboard').classList.contains('hidden'), 'not back on the Crack view');
+        assert(vm.runInContext('isCracking', sandbox) === true, 'run UI not started');
+    },
+    async session_delete_two_clicks() {
+        setupSessions();
+        let deleted = null;
+        api.delete_session = async (n) => { deleted = n; return { success: true, data: { removed: [] }, error: null }; };
+        await sandbox.refreshSessions();
+        const btn = byId('sessions-list').children[0].children[1].children[1];
+        await sandbox.deleteSession('job', btn);
+        assert(deleted === null, 'deleted on the first click');
+        assert(btn.textContent === 'Delete?', btn.textContent);
+        await sandbox.deleteSession('job', btn);
+        assert(deleted === 'job', 'not deleted on the second click');
+        assert(toasts.some(([m]) => /Deleted job/.test(m)), JSON.stringify(toasts));
+    },
+    async session_delete_failure_resets() {
+        setupSessions();
+        api.delete_session = async () => ({ success: false, data: null, error: 'Stop the run first.' });
+        await sandbox.refreshSessions();
+        const btn = byId('sessions-list').children[0].children[1].children[1];
+        await sandbox.deleteSession('job', btn);
+        await sandbox.deleteSession('job', btn);
+        assert(btn.textContent === 'Delete', btn.textContent);
+        assert(!btn.classList.contains('btn-danger'), 'still red after a failed delete');
+    },
+    async session_rows_flags() {
+        api.list_sessions = async () => ({ success: true, error: null, data: { sessions: [
+            { name: 'my run', kind: 'run', path: '/s/my run.restore', saved: 1764770000, damaged: false,
+              problem: 'The hash file l.txt is missing: Resume will fail.', mode: '0', attack: 'Mask ?d',
+              target: 'l.txt', hashes: null, progress: 40, progress_approx: true, step: null, steps: null,
+              deletable: false },
+            { name: 'bad', kind: 'run', path: '/s/bad.restore', saved: 1764750000, damaged: true,
+              problem: 'Not a hashcat restore file.', mode: null, attack: null, target: null,
+              hashes: null, progress: null, step: null, steps: null, deletable: true }] } });
+        await sandbox.refreshSessions();
+        const [a, b] = byId('sessions-list').children;
+        const details = a.children[0].children[2].textContent;
+        assert(/≈40% done/.test(details) && /missing/.test(details), details);
+        assert(a.children[1].children[1].disabled, 'delete enabled for an unusual name');
+        assert(/Open file/.test(b.children[0].children[2].textContent), b.children[0].children[2].textContent);
     },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {

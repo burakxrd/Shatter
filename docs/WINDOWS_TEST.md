@@ -121,7 +121,7 @@ Test hashes:
 | 8 | Mask run, Stop within the first second **[build]** | Message says stopped (not EXHAUSTED); no `hashcat.exe` of this run left (check by PID); Start works again at once | `core/process.py` stop, `_hashcat_exit_message`, `ui/web/app.js` stopCrack |
 | 9 | Mask run, Pause, wait, Resume | Speed drops to 0 and comes back; status stays right | `core/process.py` pause/resume (psutil suspend) |
 | 10 | Mask run with session name `job`, Save & exit | `temp/sessions/job.restore` kept; log says session saved | `ManagedProcess.checkpoint` (CTRL_BREAK_EVENT), `ui/api_crack.py` |
-| 11 | Restore session… → pick `job.restore` | Run resumes from the saved progress | `CrackManager.run_restore` |
+| 11 | Saved sessions → Resume on `job` (Open file… → `job.restore` also works) | Run resumes from the saved progress | `CrackManager.run_restore` |
 | 12 | Start a new run with session name `job` while `job.restore` exists | Refused with "already has a checkpoint"; `temp/target_job.txt` and `temp/cracked_job.txt` unchanged (finding 41) | `HashcatEngine.run_crack` |
 | 13 | Named session, Stop | Its new `.restore` is removed; same name starts again | `run_crack` stop branch |
 | 14 | Speed test, and Stop during the speed test | Results for MD5, SHA1, NTLM, SHA2-256; Stop ends it | `run_benchmark` |
