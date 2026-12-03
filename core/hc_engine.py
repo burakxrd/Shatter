@@ -415,7 +415,8 @@ class HashcatEngine(BaseEngine):
         path = settings.get("hash_file_path")
         if path:
             self._list_original = Path(require("path", path))
-            text = self._list_original.read_text(encoding="utf-8", errors="replace")
+            # utf-8-sig: lists saved by Notepad start with a BOM
+            text = self._list_original.read_text(encoding="utf-8-sig", errors="replace")
         else:
             self._list_original = None
             text = hash_value

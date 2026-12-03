@@ -139,6 +139,7 @@ class ManagedProcess:
             cwd=str(cwd),
             capture_output=True,
             text=True,
+            encoding="utf-8",   # not the Windows ANSI code page
             timeout=timeout,
             errors="replace",
             **kwargs,

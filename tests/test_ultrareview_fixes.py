@@ -148,7 +148,7 @@ def test_running_until_report_finishes(monkeypatch):
     mgr = CrackManager()
     seen = {}
 
-    def slow_check(*a):
+    def slow_check(*a, **kw):
         seen["running_during_report"] = mgr.is_running
     monkeypatch.setattr(mgr, "_potfile_check", slow_check)
     mgr.mark_starting()

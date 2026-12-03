@@ -19,9 +19,6 @@ _HEX_HASH_LENGTHS = {16, 32, 40, 56, 64, 96, 128}
 # Modes whose hashes contain ':' themselves; Auto never treats them as user:hash.
 _COLON_MODES = {"22000", "22001", "2500", "5500", "5600", "13100", "18200"}
 
-# How many lines detection looks at.
-_SAMPLE = 200
-
 JOHN_LABEL = re.compile(r"^#(\d+)$")
 
 
@@ -30,6 +27,10 @@ class Entry:
     line_no: int          # 1-based among non-empty lines
     account: str | None
     hash: str
+    raw: str = ""         # the line as the user gave it
+    # Fields `john --show` prints after the password for this line
+    # (pwdump keeps rid:lm:nt:::, shadow keeps its aging fields).
+    trailing: int = 0
 
 
 def _norm(hash_text: str) -> str:
@@ -44,16 +45,23 @@ class HashList:
     entries: list[Entry]
     needs_username: bool
     _index: dict[str, list[Entry]] = field(default_factory=dict, repr=False)
+    _accounts: dict[str, list[Entry]] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
         for e in self.entries:
             self._index.setdefault(_norm(e.hash), []).append(e)
+            if e.account is not None:
+                self._accounts.setdefault(e.account, []).append(e)
 
     def find(self, hash_text: str) -> list[Entry]:
         return self._index.get(_norm(hash_text), [])
 
     def by_account(self, account: str) -> list[Entry]:
-        return [e for e in self.entries if e.account == account]
+        return self._accounts.get(account, [])
+
+    @property
+    def has_colon_hashes(self) -> bool:
+        return any(":" in e.hash for e in self.entries)
 
     def by_line(self, line_no: int) -> Entry | None:
         if 1 <= line_no <= len(self.entries):
@@ -77,7 +85,8 @@ def _looks_like_user_line(line: str) -> bool:
 
 
 def _detect(lines: list[str], mode: str | None) -> str:
-    sample = lines[:_SAMPLE]
+    # Every line must agree: a list whose later lines differ is read as plain.
+    sample = lines
     if not sample:
         return "plain"
     if all(_PWDUMP.match(ln) for ln in sample):
@@ -106,14 +115,17 @@ def load_hashlist(text: str, mode: str | None, usernames: str = "auto") -> HashL
     for n, line in enumerate(lines, 1):
         account: str | None = None
         hash_text = line
+        trailing = 0
         if kind == "pwdump" and (m := _PWDUMP.match(line)):
             account = m.group(1)
             hash_text = m.group(2) if mode == "3000" else m.group(3)
+            trailing = line.count(":")          # john keeps every field after the login
         elif kind == "shadow" and (m := _SHADOW.match(line)):
             account, hash_text = m.group(1), m.group(2)
+            trailing = line.count(":") - 1      # john replaces the hash field
         elif kind == "user" and ":" in line:
             account, hash_text = line.split(":", 1)
-        entries.append(Entry(n, account, hash_text))
+        entries.append(Entry(n, account, hash_text, line, trailing))
 
     return HashList(kind=kind, entries=entries, needs_username=kind in ("user", "shadow"))
 
@@ -131,6 +143,9 @@ def write_hashcat_input(hl: HashList, original: Path | None, dest: Path) -> Path
     """
     if original is not None and hl.kind in ("plain", "pwdump"):
         return original
+    if hl.kind == "pwdump":
+        # Pasted pwdump stays pwdump, so --show --username can name the accounts.
+        return _write_lines(dest, [e.raw for e in hl.entries])
     if hl.kind in ("user", "shadow"):
         return _write_lines(dest, [f"{e.account}:{e.hash}" for e in hl.entries])
     return _write_lines(dest, [e.hash for e in hl.entries])
@@ -142,8 +157,10 @@ def write_john_input(hl: HashList, original: Path | None, dest: Path) -> Path:
     John labels lines without a username '?', so a plain list gets one
     '#<line>' label per line; lists with usernames go as they are.
     """
-    if hl.kind == "plain":
+    if hl.kind == "plain" and not hl.has_colon_hashes:
         return _write_lines(dest, [f"#{e.line_no}:{e.hash}" for e in hl.entries])
+    # Formats with ':' inside the hash (NetNTLM, AS-REP, hash:salt) would read
+    # '#n' as the login and shift every field: give them to John as they are.
     if original is not None:
         return original
-    return _write_lines(dest, [f"{e.account}:{e.hash}" for e in hl.entries])
+    return _write_lines(dest, [e.raw for e in hl.entries])

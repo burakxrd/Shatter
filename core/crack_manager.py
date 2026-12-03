@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from core.hc_engine import HashcatEngine
-from core.hashlist import JOHN_LABEL, load_hashlist
+from core.hashlist import JOHN_LABEL, HashList, load_hashlist
 from core.jtr_engine import JtrEngine
 from core.jtr_event_parser import parse_jtr_line
 from core.results import ResultCollector, ResultRow
@@ -15,17 +15,29 @@ log = logging.getLogger(__name__)
 _RECOVERED = re.compile(r"^Recovered\.*:\s*(\d+)/")
 
 
-def _john_show_pairs(lines: list[str]) -> list[tuple[str, str]]:
+# A live John crack line: the plain, padding spaces, then "(label)".
+_JOHN_CRACK = re.compile(r"^(.*?) +\(([^)]{1,64})\)$")
+
+
+def _john_show_pairs(lines: list[str], hl: HashList | None = None) -> list[tuple[str, str]]:
     """(label, plain) from `john --show` lines.
 
-    A '#<n>' or '?' label is followed by the plain alone (it may contain ':');
-    an account label is followed by the plain and then the hash's own fields.
+    John prints ``label:plain`` followed by the fields that came after the
+    hash on the input line. '#<n>' and '?' labels and two-field user:hash
+    lines have none, so the whole rest is the plain (it may contain ':').
+    For pwdump and shadow the known number of trailing fields is cut from
+    the end. A login the list does not know falls back to the first field.
     """
     pairs = []
     for line in lines:
         label, rest = line.split(":", 1)
         if label != "?" and not JOHN_LABEL.match(label):
-            rest = rest.split(":", 1)[0]
+            entries = hl.by_account(label) if hl is not None else []
+            if entries:
+                if entries[0].trailing:
+                    rest = rest.rsplit(":", entries[0].trailing)[0]
+            else:
+                rest = rest.split(":", 1)[0]
         pairs.append((label, rest))
     return pairs
 
@@ -93,9 +105,18 @@ class CrackManager:
         lines = data[:end].decode("utf-8", errors="replace").split("\n")
         self._emit_rows(self._collector.add_outfile_lines(lines))
 
-    def _potfile_check(self, engine, mode: str | None, settings: dict) -> None:
-        """Rows for list entries the potfile already has (skipped when disabled)."""
-        if settings.get("disable_potfile") or self._collector is None:
+    def _potfile_check(self, engine, mode: str | None, settings: dict,
+                       post_run: bool = False) -> None:
+        """Rows for list entries the potfile already has (skipped when disabled).
+
+        After a John run it also runs with the potfile disabled (John then
+        reads this run's scratch pot): `john --show` is the exact source of
+        each password, the live lines lose ':' prefixes and edge spaces.
+        """
+        if self._collector is None:
+            return
+        john_post = post_run and engine is self.jtr_engine
+        if settings.get("disable_potfile") and not john_post:
             return
         try:
             if engine is self.hc_engine:
@@ -108,9 +129,10 @@ class CrackManager:
             else:
                 lines = self.jtr_engine.show_lines(
                     self.jtr_engine.write_input(settings), mode, settings)
+                source = "run" if settings.get("disable_potfile") else "potfile"
                 rows = []
-                for label, plain in _john_show_pairs(lines):
-                    rows += self._collector.add_john(label, plain, "potfile")
+                for label, plain in _john_show_pairs(lines, self.jtr_engine.last_hashlist):
+                    rows += self._collector.add_john(label, plain, source, authoritative=john_post)
         except Exception as e:
             log.warning("Potfile check failed: %s", e)
             return
@@ -121,10 +143,13 @@ class CrackManager:
         def _out(line: str) -> None:
             try:
                 if engine_choice == "jtr":
+                    # The event parser decides what is a crack line (it knows
+                    # John's status lines); the plain is read here without
+                    # its strip, so ':' and leading spaces survive.
                     ev = parse_jtr_line(line)
-                    if ev and ev.get("type") == "hash_cracked" and self._collector:
-                        d = ev["data"]
-                        self._emit_rows(self._collector.add_john(d["hash"], d["password"], "run"))
+                    m = _JOHN_CRACK.match(line.rstrip("\r\n"))
+                    if ev and ev.get("type") == "hash_cracked" and m and self._collector:
+                        self._emit_rows(self._collector.add_john(m.group(2), m.group(1), "run"))
                 elif m := _RECOVERED.match(line.strip()):
                     if self._collector:
                         self._collector.set_recovered(int(m.group(1)))
@@ -367,7 +392,7 @@ class CrackManager:
             if engine is not None and settings is not None:
                 if engine is self.hc_engine:
                     self.tail_outfile()
-                self._potfile_check(engine, mode, settings)
+                self._potfile_check(engine, mode, settings, post_run=True)
         finally:
             self._starting = False
         user_callback()

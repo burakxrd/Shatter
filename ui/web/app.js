@@ -113,9 +113,8 @@ class TerminalManager {
                 break;
 
             case 'result_rows':
-                addResultRows(d);
-                // A log card per row, capped so a big list does not flood the log.
-                d.rows.slice(0, 20).forEach((r) => this._addCrackedCard(
+                // A log card per new row, capped so a big list does not flood the log.
+                addResultRows(d).slice(0, 20).forEach((r) => this._addCrackedCard(
                     r.account || shortHash(r.hash), r.empty ? '(empty)' : r.password));
                 break;
 
@@ -1137,10 +1136,14 @@ async function copyPassword() {
 
 // ── Results ──
 
-const results = { rows: [], cracked: 0, total: 0, accounts: false };
+const results = { rows: [], byKey: new Map(), cracked: 0, total: 0, accounts: false };
+// Rows put into the table; the rest are reached with the filter or an export.
+const RESULTS_RENDER_LIMIT = 500;
+let resultsFrame = 0;
 
 function resetResults() {
     results.rows = [];
+    results.byKey = new Map();
     results.cracked = 0;
     results.total = 0;
     results.accounts = false;
@@ -1148,12 +1151,26 @@ function resetResults() {
     renderResultRows();
 }
 
+/** Rows from a result_rows event. A row whose key is known replaces the
+ *  old one (John's exact --show password after its live line). Returns the
+ *  rows that are new. */
 function addResultRows(d) {
-    results.rows.push(...d.rows);
+    const fresh = [];
+    for (const r of d.rows) {   // a loop, not push(...rows): 100k args overflow the stack
+        const at = r.key ? results.byKey.get(r.key) : undefined;
+        if (at !== undefined) {
+            results.rows[at] = r;
+        } else {
+            if (r.key) results.byKey.set(r.key, results.rows.length);
+            results.rows.push(r);
+            fresh.push(r);
+        }
+    }
     results.cracked = d.cracked;
     results.total = d.total;
     results.accounts = !!d.accounts;
     renderResultRows();
+    return fresh;
 }
 
 /** One account gets the big reveal at the end; a list gets the table. */
@@ -1172,7 +1189,16 @@ function resultCell(text, cls) {
     return td;
 }
 
+/** Render on the next frame: a burst of events costs one render. */
 function renderResultRows() {
+    if (resultsFrame) return;
+    resultsFrame = requestAnimationFrame(() => {
+        resultsFrame = 0;
+        drawResultRows();
+    });
+}
+
+function drawResultRows() {
     document.getElementById('results-panel').classList.toggle(
         'hidden', results.rows.length === 0 || isSingleResult());
     document.getElementById('results-table').classList.toggle('no-accounts', !results.accounts);
@@ -1181,11 +1207,15 @@ function renderResultRows() {
         : `${results.cracked} cracked`;
 
     const q = document.getElementById('results-filter').value.trim().toLowerCase();
+    const body = document.getElementById('results-body');
     const trs = [];
+    let matched = 0;
     // Newest first
     for (let i = results.rows.length - 1; i >= 0; i--) {
         const r = results.rows[i];
         if (q && ![r.account || '', r.hash, r.password].some((v) => v.toLowerCase().includes(q))) continue;
+        matched++;
+        if (trs.length >= RESULTS_RENDER_LIMIT) continue;
         const tr = document.createElement('tr');
         const hashTd = resultCell(shortHash(r.hash), 'mono');
         hashTd.title = r.hash;
@@ -1202,7 +1232,12 @@ function renderResultRows() {
             resultCell(r.source === 'potfile' ? 'potfile' : 'this run', 'col-source'), actTd);
         trs.push(tr);
     }
-    document.getElementById('results-body').replaceChildren(...trs);
+    body.replaceChildren();
+    for (const tr of trs) body.append(tr);
+    const more = document.getElementById('results-more');
+    more.classList.toggle('hidden', matched <= trs.length);
+    more.textContent = `Showing the newest ${trs.length} of ${matched.toLocaleString('en-US')}. `
+        + 'Filter to find others, or export the full list.';
 }
 
 async function copyAllResults() {

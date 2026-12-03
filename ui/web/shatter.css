@@ -713,6 +713,7 @@ body.logs-open .main { margin-right: 420px; }
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
 }
+.results-more { margin: 0; font-size: 12px; color: var(--text-dim); }
 .results-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .results-table th {
     position: sticky;

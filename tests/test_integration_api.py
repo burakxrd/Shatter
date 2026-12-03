@@ -579,3 +579,25 @@ def test_john_plain_list_rows_have_hashes(tmp_path, monkeypatch):
     got = sorted((r["hash"], r["password"]) for r in _rows(events))
     assert got == [("098f6bcd4621d373cade4e832627b4f6", "test"),
                    ("5f4dcc3b5aa765d61d8327deb882cf99", "password")], _event_types(events)
+
+
+@pytest.mark.skipif(__import__("shutil").which("john") is None, reason="john not installed")
+def test_john_password_with_colon_and_space(tmp_path, monkeypatch):
+    import hashlib
+    monkeypatch.setenv("HOME", str(tmp_path))
+    api, _, events = _make_api_with_capture()
+    api._crack_manager.jtr_engine.jtr_dir = None
+    api._crack_manager.jtr_engine.jtr_exe = Path(__import__("shutil").which("john"))
+    wl = tmp_path / "wl.txt"
+    wl.write_text("pa:ss\n lead\n")
+    md5 = lambda p: hashlib.md5(p.encode()).hexdigest()
+    api.start_crack({
+        "hash": f"bob:{md5('pa:ss')}\neve:{md5(' lead')}",
+        "m_value": "", "engine": "jtr", "jtr_format": "raw-md5", "attack_mode": "0",
+        "wordlist": str(wl), "disable_potfile": True,
+    })
+    _wait_until_stopped(api, timeout=60)
+    final = {}
+    for r in _rows(events):
+        final[r["key"]] = (r["account"], r["password"])
+    assert sorted(final.values()) == [("bob", "pa:ss"), ("eve", " lead")], _rows(events)
