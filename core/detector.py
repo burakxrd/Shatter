@@ -198,3 +198,156 @@ def detect_hash_type(hash_value: str) -> str:
         return "Unknown / Custom"
 
     return "  |  ".join(unique)
+
+
+# ──────────────────────────────────────────────
+#  Candidates, hash lists and remembered choices
+# ──────────────────────────────────────────────
+
+_LIST_SAMPLE = 20
+_PWDUMP_CANDIDATES = [{"mode": "1000", "name": "NTLM"}, {"mode": "3000", "name": "LM"}]
+
+
+def candidates(hash_value: str) -> list[dict]:
+    """Every hashcat mode that matches one hash, most likely first: [{mode, name}]."""
+    found = detect_hash_type(hash_value.strip()) if hash_value.strip() else "None"
+    out = []
+    for part in found.split("  |  "):
+        m = re.match(r"^(.*) \(m=(\d+)\)$", part.strip())
+        if m and all(c["mode"] != m.group(2) for c in out):   # one entry per mode
+            out.append({"mode": m.group(2), "name": m.group(1)})
+    return out
+
+
+def signature(hash_part: str) -> str | None:
+    """The format a remembered choice applies to: hex of a given length, or a
+    $id$ prefix. None when the format is not specific enough to remember."""
+    h = hash_part.strip()
+    if re.fullmatch(r"[0-9A-Fa-f]+", h):
+        return f"hex{len(h)}"
+    m = re.match(r"^\$([A-Za-z0-9_-]+)\$", h)
+    return f"${m.group(1)}$" if m else None
+
+
+def _hash_part(line: str, kind: str) -> str:
+    from core.hashlist import _PWDUMP, _SHADOW
+    if kind == "pwdump" and (m := _PWDUMP.match(line)):
+        return m.group(3)
+    if kind == "shadow" and (m := _SHADOW.match(line)):
+        return m.group(2)
+    if kind == "user" and ":" in line:
+        return line.split(":", 1)[1]
+    return line
+
+
+def _same(a: list[dict], b: list[dict]) -> bool:
+    return [x["mode"] for x in a] == [x["mode"] for x in b]
+
+
+def detect_target(text: str, usernames: str = "auto", remembered: dict | None = None) -> dict:
+    """Detection for a pasted hash or the first lines of a list.
+
+    Returns {source: hash|list|None, kind, candidates, m_value, mixed, sampled,
+    signature, remembered}. A list is detected from the hash part of its first
+    lines (usernames, pwdump and shadow fields removed); when those lines do
+    not agree, nothing is picked (mixed). A remembered choice is used only if
+    it is one of the candidates.
+    """
+    from core.hashlist import scan_kind
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()][:_LIST_SAMPLE]
+    result = {"source": None, "kind": "plain", "candidates": [], "m_value": None,
+              "mixed": False, "sampled": len(lines), "signature": None, "remembered": False}
+    if not lines:
+        return result
+    result["source"] = "hash" if len(lines) == 1 else "list"
+
+    # One pasted line keeps today's detection; its hash part is a fallback.
+    kind = scan_kind(lines, None, usernames)[0]
+    result["kind"] = kind
+    if kind == "pwdump":
+        found = [list(_PWDUMP_CANDIDATES) for _ in lines]
+        parts = [_hash_part(ln, kind) for ln in lines]
+    else:
+        found, parts = [], []
+        for ln in lines:
+            part = _hash_part(ln, kind)
+            c = candidates(part)
+            if not c and len(lines) == 1 and part != ln:
+                c = candidates(ln)
+            found.append(c)
+            parts.append(part)
+    if any(not _same(found[0], c) for c in found[1:]):
+        result["mixed"] = True
+        return result
+    cands = found[0]
+    if not cands:
+        return result
+    sig = signature(parts[0])
+    result["signature"] = sig
+    choice = (remembered or {}).get(sig) if sig else None
+    if choice and any(c["mode"] == choice for c in cands):
+        cands = sorted(cands, key=lambda c: c["mode"] != choice)
+        result["remembered"] = True
+    result["candidates"] = cands
+    result["m_value"] = cands[0]["mode"]
+    return result
+
+
+# Remembered choices: {signature: mode}, written when the user picks one of
+# several candidates. Only ever used to reorder candidates of the same format.
+def _choices_file():
+    from core import TEMP_DIR
+    return TEMP_DIR / "mode_choices.json"
+
+
+CHOICES_FILE = None   # tests point this at a temp file
+
+
+def load_choices() -> dict:
+    import json
+    path = CHOICES_FILE or _choices_file()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+def remember_choice(sig: str, mode: str) -> None:
+    import json
+    import os
+    if not sig or not re.fullmatch(r"\d{1,6}", str(mode or "")):
+        raise ValueError("Nothing to remember.")
+    path = CHOICES_FILE or _choices_file()
+    choices = load_choices()
+    choices[str(sig)[:40]] = str(mode)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(choices, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def read_list_head(path: str, lines: int = _LIST_SAMPLE) -> str:
+    """The first non-empty lines of a hash list file (never the whole file)."""
+    out: list[str] = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for i, line in enumerate(f):
+            if line.strip():
+                out.append(line.rstrip("\r\n"))
+            if len(out) >= lines or i > 10_000:
+                break
+    return "\n".join(out)
+
+
+def describe(result: dict) -> dict:
+    """detect_target's result plus the fields the page has always used."""
+    cands = result["candidates"]
+    if cands:
+        algo = "  |  ".join(f"{c['name']} (m={c['mode']})" for c in cands)
+    elif result["mixed"]:
+        algo = "Mixed hash types"
+    elif result["source"] is None:
+        algo = "None"
+    else:
+        algo = "Unknown / Custom"
+    return {**result, "algo": algo, "needs_manual_selection": result["m_value"] is None}

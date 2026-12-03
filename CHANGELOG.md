@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Attack queue** — hashcat steps run one after another on the same target, ending early when everything is cracked; built-in ladders, saved queues, result rows tagged with their step; Save & exit and Restore continue from the running step
 - **Attack profiles** — the built-in ladders as one-click cards with a plain description and an estimated time on the selected device; Measure speed benchmarks the hash mode; the queue shows per-step and total time estimates
 - **Command preview** — the exact hashcat/john command before Start (one per queue step), with Explain (each option in plain words) and Copy
+- **Hash type candidates** — every hashcat mode that matches a hash is shown as a chip; a picked mode is remembered for that format; hash lists are detected from their first lines, and mixed lists ask for the mode instead of guessing
 - **Saved sessions** — a Sessions view lists saved runs and queues (mode, attack, target, progress, date) with Resume and Delete; replaces the Restore file dialog (still available as Open file…)
 - **Increment for masks** — mask and hybrid attacks can try the mask's shorter beginnings (lengths min–max)
 - CI runs the tests on Windows as well

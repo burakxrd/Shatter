@@ -611,6 +611,53 @@ const scenarios = {
         assert(a.children[1].children[1].disabled, 'delete enabled for an unusual name');
         assert(/Open file/.test(b.children[0].children[2].textContent), b.children[0].children[2].textContent);
     },
+    async candidates_render_and_pick() {
+        let remembered = null;
+        api.remember_mode = async (sig, mode) => { remembered = [sig, mode]; return { success: true, data: {}, error: null }; };
+        sandbox.applyDetection({ needs_manual_selection: false, m_value: '0', signature: 'hex32',
+            candidates: [{ mode: '0', name: 'MD5' }, { mode: '1000', name: 'NTLM' }, { mode: '900', name: 'MD4' }] });
+        const box = byId('mode-candidates');
+        assert(!box.classList.contains('hidden'), 'chips hidden');
+        assert(box.children.length === 4, `children ${box.children.length}`);
+        assert(box.children[1].classList.contains('is-active'), 'picked chip not active');
+        assert(byId('algo-name').textContent === 'MD5 (m=0)', byId('algo-name').textContent);
+        await sandbox.pickCandidate('1000');
+        assert(byId('hash-mode').value === '1000', 'mode not set');
+        assert(byId('algo-name').textContent === 'NTLM (m=1000)', byId('algo-name').textContent);
+        assert(remembered && remembered[0] === 'hex32' && remembered[1] === '1000', `remembered ${remembered}`);
+        assert(box.children[2].classList.contains('is-active'), 'NTLM chip not active');
+    },
+    async candidates_single_hides_chips() {
+        sandbox.applyDetection({ needs_manual_selection: false, m_value: '1800', signature: '$6$',
+            candidates: [{ mode: '1800', name: 'SHA-512 Crypt' }] });
+        assert(byId('mode-candidates').classList.contains('hidden'), 'chips shown for one candidate');
+        assert(byId('hash-mode').value === '1800', 'mode not set');
+    },
+    async candidates_mixed_list_asks() {
+        byId('hash-mode').value = '0';
+        sandbox.applyDetection({ needs_manual_selection: true, mixed: true, m_value: null, candidates: [] });
+        assert(byId('hash-mode').value === '', 'mixed list kept a guessed mode');
+        assert(/Mixed/.test(byId('algo-name').textContent), byId('algo-name').textContent);
+        assert(byId('mode-candidates').classList.contains('hidden'), 'chips shown for a mixed list');
+    },
+    async candidates_keep_saved_mode() {
+        byId('hash-mode').value = '900';
+        sandbox.applyDetection({ needs_manual_selection: false, m_value: '0', signature: 'hex32',
+            candidates: [{ mode: '0', name: 'MD5' }, { mode: '900', name: 'MD4' }] }, { keepMode: true });
+        assert(byId('hash-mode').value === '900', 'saved mode overwritten');
+        assert(byId('algo-name').textContent === 'MD4 (m=900)', byId('algo-name').textContent);
+    },
+    async hash_file_detected_from_first_lines() {
+        api.load_hash_file = async () => ({ success: true, error: null, data: { path: '/l/ntlm.txt' } });
+        let asked = null;
+        api.detect_hash_file = async (path, u) => { asked = [path, u]; return { success: true, error: null, data: {
+            needs_manual_selection: false, m_value: '1000', signature: 'hex32', source: 'list',
+            candidates: [{ mode: '1000', name: 'NTLM' }, { mode: '3000', name: 'LM' }] } }; };
+        await sandbox.loadHashFile();
+        assert(asked && asked[0] === '/l/ntlm.txt', `asked ${asked}`);
+        assert(byId('hash-mode').value === '1000', `mode ${byId('hash-mode').value}`);
+        assert(/NTLM \(m=1000\) · from the first lines/.test(byId('algo-name').textContent), byId('algo-name').textContent);
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
         api.stop_crack = async () => ({ success: true, data: {}, error: null });
