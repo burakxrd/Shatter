@@ -151,7 +151,7 @@
                             <div class="detect-algo grow" id="algo-label">
                                 <span>Type</span>
                                 <strong id="algo-name" class="truncate">Paste a hash to detect it</strong>
-                                <span class="info-tip" tabindex="0" data-tip="Detection can be ambiguous: several hash types share a format. If cracking fails at once, check the mode.">i</span>
+                                <span class="info-tip" tabindex="0" data-tip="Several hash types can share a format (MD5, NTLM and MD4 all look the same). The most likely one is picked; choose another below and Shatter remembers it for that format.">i</span>
                             </div>
                             <div class="meta-field">
                                 <span>Engine</span>
@@ -178,6 +178,7 @@
                                 <input type="text" id="jtr-format" class="input mono format-input" placeholder="auto" spellcheck="false" autocomplete="off">
                             </div>
                         </div>
+                        <div id="mode-candidates" class="mode-candidates hidden" role="group" aria-label="Hash types with this format"></div>
                         <p id="engine-note" class="engine-note hidden"></p>
                     </div>
 

@@ -391,7 +391,9 @@ class HashcatBridge {
         }
     }
 
-    detectHash(val) { return this._call('detect_hash', val); }
+    detectHash(val, usernames) { return this._call('detect_hash', val, usernames); }
+    detectHashFile(path, usernames) { return this._call('detect_hash_file', path, usernames); }
+    rememberMode(signature, mode) { return this._call('remember_mode', signature, mode); }
     extractHash() { return this._call('extract_hash'); }
     loadHashFile() { return this._call('load_hash_file'); }
     selectWordlist() { return this._call('select_wordlist'); }
@@ -834,6 +836,7 @@ function setFormLocked(locked) {
     _QUEUE_LOCKABLE_IDS.forEach((id) => { document.getElementById(id).disabled = locked; });
     queue.running = locked;
     renderQueue();
+    renderCandidates();   // chips are off during a run
     document.querySelectorAll('#profiles-grid button').forEach((b) => { b.disabled = locked; });
     // Disable/enable individual inputs
     _LOCKABLE_IDS.forEach((id) => {
@@ -881,6 +884,96 @@ function setButtonLoading(btn, isLoading) {
 
 let _hashDetectTimer = null;
 let _lastManualWarningShown = false;
+// The last detection: its format signature and candidate modes (for the chips).
+let _detection = { signature: null, candidates: [] };
+let _detectSeq = 0;
+
+/** Show a detection result: the picked mode, and the other candidates as chips. */
+function applyDetection(res, { keepMode = false } = {}) {
+    const modeEl = document.getElementById('hash-mode');
+    _detection = { signature: res.signature || null, candidates: res.candidates || [],
+        source: res.source || null };
+    if (res.needs_manual_selection) {
+        if (!keepMode) modeEl.value = '';
+        if (res.mixed) {
+            setAlgo('Mixed hash types in this list: enter the mode', true);
+        } else if (effectiveEngine() === 'jtr') {
+            setAlgo('Unknown to hashcat · John detects it');
+        } else {
+            setAlgo('Not recognised: enter the hashcat mode', true);
+        }
+        if (!res.mixed && !_lastManualWarningShown && store.engine === 'hashcat') {
+            showToast('Hash type not recognised. Enter the hashcat mode, or switch the engine to Auto or John.', 'warning');
+            _lastManualWarningShown = true;
+        }
+    } else {
+        if (!keepMode || !modeEl.value.trim()) modeEl.value = res.m_value;
+        _lastManualWarningShown = false;
+    }
+    renderCandidates();
+}
+
+function candidateLabel(c) {
+    return `${c.name} (m=${c.mode})`;
+}
+
+/** The type label follows the mode field: a known candidate shows its name. */
+function renderCandidates() {
+    const box = document.getElementById('mode-candidates');
+    const cands = _detection.candidates;
+    const mode = document.getElementById('hash-mode').value.trim();
+    const current = cands.find((c) => c.mode === mode);
+    if (current) {
+        const list = _detection.source === 'list';
+        setAlgo(`${candidateLabel(current)}${list ? ' · from the first lines' : ''}`);
+    } else if (cands.length && mode) {
+        setAlgo(`Mode ${mode} (set by hand)`);
+    } else if (cands.length) {
+        setAlgo('Enter the mode, or pick a type below', true);
+    }
+    if (cands.length < 2 || effectiveEngine() === 'jtr') {
+        box.replaceChildren();
+        box.classList.add('hidden');
+        return;
+    }
+    const label = document.createElement('span');
+    label.className = 'cand-label';
+    label.textContent = 'Same format:';
+    box.replaceChildren(label, ...cands.map((c) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cand-chip';
+        b.classList.toggle('is-active', c.mode === mode);
+        b.setAttribute('aria-pressed', String(c.mode === mode));
+        b.textContent = candidateLabel(c);
+        b.title = `Use mode ${c.mode} (${c.name}); Shatter remembers it for this format`;
+        b.disabled = isCracking;
+        b.onclick = () => pickCandidate(c.mode);
+        return b;
+    }));
+    box.classList.remove('hidden');
+}
+
+/** A candidate picked by hand: use it, and remember it for this format. */
+async function pickCandidate(mode) {
+    if (isCracking) return;
+    document.getElementById('hash-mode').value = mode;
+    renderCandidates();
+    updateEngineUI();
+    store.save();
+    if (_detection.signature) await bridge.rememberMode(_detection.signature, mode);
+}
+
+/** Detect a loaded hash list from its first lines. */
+async function detectHashFile({ keepMode = false } = {}) {
+    if (!store.hashFilePath) return;
+    const seq = ++_detectSeq;
+    const res = await bridge.detectHashFile(store.hashFilePath, store.usernames);
+    if (seq !== _detectSeq || !res) return;
+    applyDetection(res, { keepMode });
+    updateEngineUI();
+    store.save();
+}
 
 const ALGO_EMPTY = 'Paste a hash to detect it';
 
@@ -913,6 +1006,13 @@ document.getElementById('usernames-seg').addEventListener('click', (e) => {
     store.usernames = b.dataset.usernames;
     updateUsernamesUI();
     store.save();
+    // How lines are read changes which part is the hash: detect again.
+    const pasted = document.getElementById('hash-input').value.trim();
+    if (store.hashFilePath) {
+        detectHashFile({ keepMode: true });
+    } else if (pasted) {
+        detectPasted(pasted, { keepMode: true });
+    }
 });
 
 // Enter does not add lines; lists arrive by paste.
@@ -931,41 +1031,37 @@ document.getElementById('hash-input').addEventListener('input', (e) => {
     const val = e.target.value.trim();
     if (!val) {
         setAlgo(ALGO_EMPTY);
-        if (_hashDetectTimer) clearTimeout(_hashDetectTimer);
+        _detection = { signature: null, candidates: [] };
+        renderCandidates();
+        cancelDetection();
         _lastManualWarningShown = false;
         store.save();   // also refreshes the command panel and estimates
         return;
     }
 
     if (_hashDetectTimer) clearTimeout(_hashDetectTimer);
-    _hashDetectTimer = setTimeout(async () => {
-        const res = await bridge.detectHash(val);
-        if (!res) return;
-
-        if (res.needs_manual_selection) {
-            document.getElementById('hash-mode').value = '';
-            if (effectiveEngine() === 'jtr') {
-                setAlgo('Unknown to hashcat · John detects it');
-            } else {
-                setAlgo('Not recognised: enter the hashcat mode', true);
-            }
-            if (!_lastManualWarningShown && store.engine === 'hashcat') {
-                showToast('Hash type not recognised. Enter the hashcat mode, or switch the engine to Auto or John.', 'warning');
-                _lastManualWarningShown = true;
-            }
-        } else {
-            const unknown = res.algo.includes('Unknown') || res.algo.includes('Failed');
-            setAlgo(res.algo, unknown);
-            document.getElementById('hash-mode').value = res.m_value || '0';
-            _lastManualWarningShown = false;
-        }
-
-        store.hashFilePath = null;
-        document.getElementById('hashfile-label').classList.add('hidden');
-        updateEngineUI();
-        store.save();
-    }, 300);
+    _hashDetectTimer = setTimeout(() => detectPasted(val), 300);
 });
+
+/** Detect pasted text. Any newer detection (paste, file, clear) wins. */
+async function detectPasted(val, { keepMode = false } = {}) {
+    _hashDetectTimer = null;
+    const seq = ++_detectSeq;
+    const res = await bridge.detectHash(val, store.usernames);
+    if (seq !== _detectSeq || !res) return;
+    store.hashFilePath = null;
+    document.getElementById('hashfile-label').classList.add('hidden');
+    applyDetection(res, { keepMode });
+    updateEngineUI();
+    store.save();
+}
+
+/** Drop a pending or running detection (a file was loaded, or the hash cleared). */
+function cancelDetection() {
+    if (_hashDetectTimer) clearTimeout(_hashDetectTimer);
+    _hashDetectTimer = null;
+    _detectSeq++;
+}
 
 function showHashFile(path) {
     const lbl = document.getElementById('hashfile-label');
@@ -985,8 +1081,11 @@ function setPayloadValue(id, path) {
 }
 
 function clearHash() {
+    cancelDetection();
     document.getElementById('hash-input').value = '';
     setAlgo(ALGO_EMPTY);
+    _detection = { signature: null, candidates: [] };
+    renderCandidates();
     document.getElementById('hash-mode').value = '0';
     store.hashFilePath = null;
     store.engineHint = null;
@@ -1012,13 +1111,17 @@ async function loadHashFile() {
     const res = await bridge.loadHashFile();
     setButtonLoading(btn, false);
     if (res && res.path) {
+        cancelDetection();
         store.hashFilePath = res.path;
         store.engineHint = null;
         document.getElementById('hash-input').value = '';
         showHashFile(res.path);
         setAlgo('Hash list: set the mode to match its hashes', true);
+        _detection = { signature: null, candidates: [] };
+        renderCandidates();
         updateEngineUI();
         store.save();
+        await detectHashFile();
     }
 }
 
@@ -1113,6 +1216,8 @@ function updateEngineUI() {
     });
     const eff = effectiveEngine();
     document.getElementById('mode-field').classList.toggle('hidden', eff === 'jtr');
+    document.getElementById('mode-candidates').classList.toggle(
+        'hidden', eff === 'jtr' || _detection.candidates.length < 2);
     document.getElementById('format-field').classList.toggle('hidden', eff !== 'jtr');
 
     const note = document.getElementById('engine-note');
@@ -1149,7 +1254,10 @@ document.getElementById('engine-seg').addEventListener('keydown', (e) => {
     e.preventDefault();
 });
 
-document.getElementById('hash-mode').addEventListener('input', updateEngineUI);
+document.getElementById('hash-mode').addEventListener('input', () => {
+    updateEngineUI();
+    renderCandidates();
+});
 
 // ── Cracked Reveal ──
 
@@ -2371,16 +2479,12 @@ window.addEventListener('pywebviewready', async function () {
         // Trigger mode UI update
         document.getElementById('set-attack-mode').dispatchEvent(new Event('change'));
         // Trigger hash detect UI update (for the algorithm label only)
+        // Detect the saved target for its label and chips; the saved mode stays.
         if (cfg.hash && !cfg.hash_file_path) {
-            const savedMode = cfg.m_value || document.getElementById('hash-mode').value;
-            document.getElementById('hash-input').dispatchEvent(new Event('input'));
-            // Restore the saved mode after detection overwrites it
-            // (detection runs on a 300ms timer, so we restore after it)
-            setTimeout(() => {
-                if (savedMode) {
-                    document.getElementById('hash-mode').value = savedMode;
-                }
-            }, 400);
+            autoGrowHash();
+            detectPasted(cfg.hash.trim(), { keepMode: true });
+        } else if (cfg.hash_file_path) {
+            detectHashFile({ keepMode: true });
         }
 
         if (store.hcPath) loadDevices();

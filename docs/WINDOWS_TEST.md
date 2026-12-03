@@ -131,6 +131,7 @@ Test hashes:
 | 18 | Potfile view, then Clear | Lists hashcat and John entries; Clear removes only the configured tools' potfiles (restore from the backup afterwards) | `tool_paths.active_*_potfile`, `ui/api.py` |
 | 19 | Window: drag, resize from edges, maximize, close while a run is going | No orphan process (check the PID) | `shatter.pyw`, window controls in `ui/api.py` |
 | 20 | Repeat 5 with the wordlist and hash file in `C:\Users\<user>\Çalışma Klasörü\` | Works with spaces and non-ASCII letters | `core/sanitizer.py` `require("path")` |
+| 21 | Paste `5f4dcc3b5aa765d61d8327deb882cf99`, click the NTLM chip, clear, paste it again; then load a list of `user:hash` lines | Chips show MD5/NTLM/MD4…; NTLM comes first the second time; the list is detected from its first lines | `core/detector.py` `detect_target`, `temp/mode_choices.json` |
 
 For each step write down: pass / fail, what was seen, and the relevant
 lines from `temp/shatter.log`.

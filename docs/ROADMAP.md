@@ -155,13 +155,13 @@ attack, target, progress for wordlist-based attacks, date; Resume and Delete
 (two clicks; results are kept). Design:
 `docs/superpowers/specs/2026-12-03-session-manager-design.md`.
 
-## 8. Better hash detection (~1–2 days)
+## 8. Better hash detection — done (2026-12-03)
 
-- When several modes match (for example MD5 vs. NTLM vs. MD4), show the
-  candidates instead of picking one, and remember the user's choice for that
-  format.
-- Optional `hashcat --identify` (hashcat 7+) as a second opinion.
-- Hash lists: detect from the first lines instead of asking for the mode.
+Implemented on `feat/hash-detection`: every matching mode is shown as a
+chip, a picked mode is remembered for its format, and hash lists (pasted or
+loaded) are detected from their first lines; mixed lists are never guessed.
+`hashcat --identify` was left out (see the design). Design:
+`docs/superpowers/specs/2026-12-03-hash-detection-design.md`.
 
 ## 9. Frontend cleanup (~1 day)
 

@@ -15,7 +15,6 @@ import webview
 
 from core.crack_manager import CrackManager
 from core.extractor import extract_hash_from_file
-from core.detector import detect_hash_type
 from core import APP_ROOT, TEMP_DIR
 import core.tool_paths as tool_paths
 
@@ -80,17 +79,44 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
 
     # ── Hash Detection & Extraction ──
 
-    def detect_hash(self, hash_value: str) -> dict:
+    def detect_hash(self, hash_value: str, usernames: str = "auto") -> dict:
+        """Candidates for a pasted hash, or for the first lines of a pasted list."""
         if not hash_value or not hash_value.strip():
-            return _ok({"algo": None, "m_value": None, "needs_manual_selection": True})
-        from core.detector import extract_m_value
-        algo = detect_hash_type(hash_value)
-        m_value = extract_m_value(algo)
-        return _ok({
-            "algo": algo, 
-            "m_value": m_value,
-            "needs_manual_selection": m_value is None
-        })
+            return _ok({"algo": None, "m_value": None, "needs_manual_selection": True,
+                        "candidates": [], "mixed": False, "source": None})
+        from core import detector
+        try:
+            r = detector.detect_target(str(hash_value), str(usernames or "auto"),
+                                       detector.load_choices())
+        except Exception as e:
+            log.exception("detect_hash failed")
+            return _err(f"Detection failed: {e}")
+        return _ok(detector.describe(r))
+
+    def detect_hash_file(self, path: str, usernames: str = "auto") -> dict:
+        """Detection for a hash list file, from its first lines."""
+        from core import detector
+        try:
+            head = detector.read_list_head(str(path))
+            r = detector.detect_target(head, str(usernames or "auto"), detector.load_choices())
+        except OSError as e:
+            return _err(f"Could not read the hash list: {e}")
+        except Exception as e:
+            log.exception("detect_hash_file failed")
+            return _err(f"Detection failed: {e}")
+        r = detector.describe(r)
+        if r["source"] == "hash":
+            r["source"] = "list"   # a one-line file is still a list
+        return _ok(r)
+
+    def remember_mode(self, signature: str, mode: str) -> dict:
+        """Remember the mode picked among several candidates for this format."""
+        from core import detector
+        try:
+            detector.remember_choice(str(signature or ""), str(mode or ""))
+        except (ValueError, OSError) as e:
+            return _err(str(e))
+        return _ok({})
 
     def extract_hash(self) -> dict:
         if not self._window:
