@@ -48,9 +48,21 @@ class CrackMixin:
         def _done():
             session_name, restore_path = self._crack_manager.last_session_info
             if restore_path and os.path.isfile(restore_path):
-                self._emit_event({"type": "success", "data": {
-                    "message": f"Session saved: \"{session_name}\"  \u2192  {restore_path}"
-                }})
+                from core.hc_engine import HashcatEngine
+                info = HashcatEngine.read_restore_file(restore_path)
+                if info is not None and info["words_cur"] == 0:
+                    # hashcat writes its position about once a minute; on
+                    # Windows Save & exit ends it before it can write again.
+                    self._emit_event({"type": "warning", "data": {
+                        "message": f"Session \"{session_name}\" kept, but hashcat had not "
+                                   f"saved any progress yet: Restore will start from the "
+                                   f"beginning. ({restore_path})"
+                    }})
+                else:
+                    pos = f" at position {info['words_cur']}" if info else ""
+                    self._emit_event({"type": "success", "data": {
+                        "message": f"Session saved{pos}: \"{session_name}\"  \u2192  {restore_path}"
+                    }})
             self._emit_event({"type": "status", "data": {"status": "Stopped"}})
         return _done
 

@@ -207,6 +207,12 @@ class TestRunHashcat:
 
 class TestRunRestoreCommand:
 
+    @pytest.fixture(autouse=True)
+    def _restore_file(self, monkeypatch):
+        # These tests use made-up paths; pretend each is a valid restore file.
+        monkeypatch.setattr(HashcatEngine, "read_restore_file", staticmethod(
+            lambda p: {"words_cur": 0, "argv": ["hashcat.exe", "-a", "0", "-m", "0"]}))
+
     def _captured_cmd(self, engine, session_name="shatter1",
                        restore_file_path="C:/sessions/shatter1.restore"):
         """Run run_restore with mocked stream_process; return built command."""
@@ -229,9 +235,11 @@ class TestRunRestoreCommand:
         )
         return captured.get("cmd", []), output_lines
 
-    def test_restore_flag_present(self, engine):
+    def test_restore_position_flag_present(self, engine):
+        # hashcat 8: --restore only prints the resume command (Windows test 11)
         cmd, _ = self._captured_cmd(engine)
-        assert "--restore" in cmd
+        assert "--restore-position" in cmd
+        assert "--restore" not in cmd
 
     def test_restore_file_path_flag(self, engine):
         cmd, _ = self._captured_cmd(engine,

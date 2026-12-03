@@ -99,6 +99,29 @@ class HashcatEngine(BaseEngine):
         """Return the decoded cracked plains from the session outfile, de-duplicated."""
         return HashcatEngine.read_plains(HashcatEngine.outfile_path(session_id))
 
+    # hashcat's restore_data_t: int version; char cwd[256]; u32 dicts_pos;
+    # u32 masks_pos; u64 words_cur; u32 argc; char **argv; then argc lines.
+    _RESTORE_HEADER = 296
+
+    @staticmethod
+    def read_restore_file(restore_file: Path) -> dict | None:
+        """Return {"words_cur", "argv"} from a hashcat .restore file, or None
+        if it cannot be read or is not one."""
+        import struct
+        try:
+            data = Path(restore_file).read_bytes()
+        except OSError:
+            return None
+        if len(data) <= HashcatEngine._RESTORE_HEADER:
+            return None
+        words_cur, = struct.unpack_from("<Q", data, 272)
+        argc, = struct.unpack_from("<I", data, 280)
+        lines = data[HashcatEngine._RESTORE_HEADER:].split(b"\n")
+        if not 0 < argc < len(lines):
+            return None
+        argv = [a.decode("utf-8", "replace") for a in lines[:argc]]
+        return {"words_cur": words_cur, "argv": argv}
+
     @staticmethod
     def restore_outfile(restore_file: Path) -> Path | None:
         """Return the --outfile recorded in a hashcat .restore file, if any.
@@ -217,6 +240,10 @@ class HashcatEngine(BaseEngine):
             # Track for checkpoint/UI feedback
             self._last_session = session
             self._last_restore_file = restore_file
+        else:
+            # Nothing can resume an unnamed run, and a stopped one would leave
+            # hashcat.restore(.<date>) files in the hashcat folder.
+            cmd.append("--restore-disable")
 
         if settings.get("hwmon_temp_abort"):
             cmd += ["--hwmon-temp-abort", require("hwmon_temp_abort", settings["hwmon_temp_abort"])]
@@ -352,6 +379,9 @@ class HashcatEngine(BaseEngine):
             return "[*] Hashcat reached its runtime limit.\n"
         if rc == 0:
             return None  # handled by the caller (cracked / finished)
+        if rc in (0xC000013A, -1073741510):
+            # Windows STATUS_CONTROL_C_EXIT: Save & exit's CTRL_BREAK ends hashcat.
+            return "[*] Hashcat was interrupted.\n"
         if rc < 0:
             return "[!] Hashcat could not run (see the message above).\n"
         return f"[*] Hashcat exited with code {rc}.\n"
@@ -488,10 +518,29 @@ class HashcatEngine(BaseEngine):
             self._on_done()
             return
 
-        cmd = [
-            str(self._get_hashcat_exe()),
+        info = self.read_restore_file(Path(restore_file_path))
+        if info is None:
+            self._on_output(f"[!] Not a hashcat restore file: {restore_file_path}\n")
+            self._on_done()
+            return
+
+        # hashcat 8's --restore only prints how to resume, then exits. Re-run
+        # the saved argv instead and take just the position from the file.
+        drop_with_value = ("--session", "--restore-file-path")
+        drop = ("--restore", "--restore-position", "--status")
+        cmd = [str(self._get_hashcat_exe())]
+        args = iter(info["argv"][1:])
+        for arg in args:
+            if arg in drop_with_value:
+                next(args, None)
+            elif arg in drop or arg.startswith(
+                    ("--session=", "--restore-file-path=", "--status-timer")):
+                continue
+            else:
+                cmd.append(arg)
+        cmd += [
             "--session", session_name,
-            "--restore",
+            "--restore-position",
             "--restore-file-path", require("path", restore_file_path),
             "--status", "--status-timer=2",
         ]

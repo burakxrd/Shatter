@@ -217,3 +217,18 @@ Open (not fixed in this PR, noted for the roadmap):
   two; the width is a CSS choice (`.view { max-width: 880px }`).
 - **Potfile entries can only be cleared all at once.** Deleting a single
   entry from the Potfile view would be useful.
+53. **Restore did nothing under hashcat 8, yet reported success.** hashcat
+    8's `--restore` only prints the command to resume and exits 0. Restore
+    now reads the original argv from the `.restore` file (`restore_data_t`
+    header, then argc lines) and re-runs it with `--restore-position`.
+    Checked on the RTX 5060: the resumed run started at candidate
+    741,797,462,016 instead of 0.
+54. **Save & exit on Windows: honest report.** hashcat's console handler
+    does not catch CTRL_BREAK, so Save & exit ends it with 0xC000013A
+    (stdin `c`, CTRL_C and console input were tried; none worked). What
+    survives is the position hashcat writes about once a minute. Shatter
+    now reports that position ("Session saved at position N"), warns when
+    none was written yet, and shows "Hashcat was interrupted." instead of
+    the raw exit code. Unnamed runs pass `--restore-disable`, so a Stop no
+    longer leaves `hashcat.restore.<date>` files in the hashcat folder.
+    Tests: `tests/test_restore_hc8.py`.
