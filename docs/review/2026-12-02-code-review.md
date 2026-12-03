@@ -198,3 +198,22 @@ downloaded `johntheripper/` folder (`testpaths = ["tests"]` in pyproject).
     with Cancel shows on click. Tests: `tests/test_api_download.py`,
     `tests/test_frontend.py` (runs `app.js` in Node against a fake DOM;
     skipped without Node).
+52. **"Password found" after Stop with the potfile disabled.** When a run
+    ended without a live crack, `onCrackDone()` looked the hash up in the
+    potfile and revealed any old entry as this run's result, ignoring
+    "Don't use the potfile". It now skips that lookup when the setting is on.
+    Stop (and stopping the speed test) also shows a toast, so it is visible
+    with the event log closed. Tests: `tests/test_frontend.py`.
+
+Open (not fixed in this PR, noted for the roadmap):
+
+- **Missing tools are easy to miss.** With no hashcat/John, Settings only
+  shows "Not found" in the path fields. A banner (and a reason on Start)
+  would make it obvious.
+- **Window behaviour (frameless window).** Resizing works only from the
+  right and bottom edges; Windows 11 Snap Layouts never appear (Windows
+  shows them only for a native maximize button); and the content stays
+  880 px wide when maximized. Using the native frame would fix the first
+  two; the width is a CSS choice (`.view { max-width: 880px }`).
+- **Potfile entries can only be cleared all at once.** Deleting a single
+  entry from the Potfile view would be useful.

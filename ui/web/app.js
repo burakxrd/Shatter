@@ -1096,9 +1096,11 @@ window.onCrackDone = async function () {
         return;
     }
 
-    // Check potfile for the big reveal!
+    // Check potfile for the big reveal, unless the run was told not to use it:
+    // an older entry would look like this run's result.
     const targetHash = document.getElementById('hash-input').value.trim();
-    if (targetHash) {
+    const potfileOff = document.getElementById('set-disable-potfile').checked;
+    if (targetHash && !potfileOff) {
         const entries = await bridge.getPotfile();
         if (entries) {
             const found = entries.find(
@@ -1217,7 +1219,8 @@ async function restoreCrack() {
 async function stopCrack() {
     try {
         if (pendingStart) await pendingStart;
-        await bridge.stopCrack();
+        // Visible even with the event log closed.
+        if (await bridge.stopCrack() !== null) showToast('Cracking stopped.', 'info');
     } catch (e) {
         console.error('stopCrack failed:', e);
     }
@@ -1290,7 +1293,8 @@ async function runBenchmark() {
 async function stopBenchmark() {
     try {
         if (pendingStart) await pendingStart;
-        await bridge.stopCrack();
+        // Visible even with the event log closed.
+        if (await bridge.stopCrack() !== null) showToast('Speed test stopped.', 'info');
     } catch (e) {
         console.error('stopBenchmark failed:', e);
     }

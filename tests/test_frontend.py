@@ -19,8 +19,11 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
     "refused_download_resets_button",
     "cancel_visible_right_after_click",
     "cancel_names_the_tool",
+    "potfile_ignored_when_disabled",
+    "potfile_used_when_enabled",
+    "stop_shows_toast",
 ])
-def test_download_ui(scenario):
+def test_app_js(scenario):
     r = subprocess.run([NODE, str(RUNNER), scenario],
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and "OK" in r.stdout, r.stderr or r.stdout

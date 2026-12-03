@@ -94,6 +94,35 @@ const scenarios = {
         await sandbox.cancelDownload('jtr');
         assert(got === 'jtr', `cancel_download called with ${got}`);
     },
+    // With "Don't use the potfile" on, a run that found nothing must not
+    // reveal an older potfile entry (Windows test, [build] step 8).
+    async potfile_ignored_when_disabled() {
+        byId('set-disable-potfile').checked = true;
+        byId('hash-input').value = '5f4dcc3b5aa765d61d8327deb882cf99';
+        api.get_potfile = async () => ({ success: true, error: null,
+            data: [{ hash: '5f4dcc3b5aa765d61d8327deb882cf99', password: 'password' }] });
+        await sandbox.onCrackDone();
+        assert(byId('cracked-password-display').textContent !== 'password',
+            'revealed a potfile entry although the potfile is disabled');
+    },
+    // The potfile reveal still works when the potfile is in use.
+    async potfile_used_when_enabled() {
+        byId('set-disable-potfile').checked = false;
+        byId('hash-input').value = '5f4dcc3b5aa765d61d8327deb882cf99';
+        api.get_potfile = async () => ({ success: true, error: null,
+            data: [{ hash: '5f4dcc3b5aa765d61d8327deb882cf99', password: 'password' }] });
+        await sandbox.onCrackDone();
+        assert(byId('cracked-password-display').textContent === 'password', 'potfile reveal missing');
+    },
+    // Stop gives visible feedback even with the event log closed.
+    async stop_shows_toast() {
+        api.stop_crack = async () => ({ success: true, data: {}, error: null });
+        api.is_running = async () => ({ success: true, data: null, error: null });
+        await sandbox.stopCrack();
+        assert(toasts.some(([m]) => /stopped/i.test(m)), `no stop toast: ${JSON.stringify(toasts)}`);
+        console.log('OK');
+        process.exit(0);  // stopCrack leaves a watchdog interval running
+    },
 };
 
 const name = process.argv[2];
