@@ -124,3 +124,10 @@ def test_mixed_stops_early(monkeypatch):
     lines = [MD5, SHA1] + [f"{i:032x}" for i in range(18)]
     assert detect_target("\n".join(lines), "auto")["mixed"]
     assert len(calls) == 2
+
+
+def test_list_head_drops_a_bom(tmp_path):
+    f = tmp_path / "bom.txt"
+    f.write_bytes(("\ufeff" + MD5 + "\n" + MD5 + "\n").encode("utf-8"))
+    r = detect_target(det.read_list_head(str(f)), "auto")
+    assert r["m_value"] == "0" and not r["mixed"]

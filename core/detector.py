@@ -334,7 +334,8 @@ def remember_choice(sig: str, mode: str) -> None:
 def read_list_head(path: str, lines: int = _LIST_SAMPLE) -> str:
     """The first non-empty lines of a hash list file (never the whole file)."""
     out: list[str] = []
-    with open(path, encoding="utf-8", errors="replace") as f:
+    # utf-8-sig drops a BOM, as the list reader for hashcat does.
+    with open(path, encoding="utf-8-sig", errors="replace") as f:
         for i, line in enumerate(f):
             if line.strip():
                 out.append(line.rstrip("\r\n"))
