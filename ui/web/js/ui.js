@@ -2,6 +2,8 @@
 // Classic script: shares the page's global scope with the other js/ files
 // (index.html loads them in order).
 
+// ── Expose callbacks for backend → JS ──
+
 window.onHashcatEvent = function (event) {
     terminal.renderEvent(event);
 };
@@ -56,17 +58,34 @@ function showConfirm(message, onConfirm, { title = 'Are you sure?', confirmLabel
 
     const h = document.createElement('h2');
     h.className = 'dialog-title';
+    h.id = 'confirm-title';
     h.textContent = title;
 
     const msg = document.createElement('p');
     msg.className = 'dialog-msg';
+    msg.id = 'confirm-msg';
     msg.textContent = message;
+    dialog.setAttribute('aria-labelledby', h.id);
+    dialog.setAttribute('aria-describedby', msg.id);
 
     const actions = document.createElement('div');
     actions.className = 'dialog-actions';
 
-    const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    // Focus goes back where it was; Tab stays inside the dialog.
+    const opener = document.activeElement;
+    const close = () => {
+        overlay.remove();
+        document.removeEventListener('keydown', onKey);
+        if (opener && opener.focus) opener.focus();
+    };
+    const onKey = (e) => {
+        if (e.key === 'Escape') close();
+        if (e.key === 'Tab') {
+            const next = document.activeElement === cancelBtn ? confirmBtn : cancelBtn;
+            next.focus();
+            e.preventDefault();
+        }
+    };
 
     const cancelBtn = document.createElement('button');
     cancelBtn.className = 'btn';

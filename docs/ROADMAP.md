@@ -163,18 +163,21 @@ loaded) are detected from their first lines; mixed lists are never guessed.
 `hashcat --identify` was left out (see the design). Design:
 `docs/superpowers/specs/2026-12-03-hash-detection-design.md`.
 
-## 9. Frontend cleanup (~1 day)
+## 9. Frontend cleanup — done (2026-12-03)
 
-- Two style systems live side by side: the precompiled Tailwind `style.css`
-  (no build step in the repo) and `shatter.css`. Move the remaining utility
-  classes in `index.html` to `shatter.css` and drop Tailwind, or restore a
-  pinned Tailwind build with a script and CI check. Dropping it is simpler;
-  the remaining utilities are a handful of layout classes.
-- `app.js` (~1,500 lines) splits naturally into modules: bridge, store,
-  terminal, views. Plain ES modules work in WebKitGTK and WebView2 without a
-  bundler.
-- `app.js` uses CRLF line endings while the rest of the repo uses LF; add a
-  `.gitattributes` and normalize once.
+Implemented on `feat/frontend-cleanup`:
+
+- Tailwind is gone: the few utilities still used and the base reset moved to
+  `shatter.css`; screenshots of every view are pixel-identical.
+- `app.js` is split into 13 classic scripts under `ui/web/js/` (not ES
+  modules: the inline handlers and the backend's `evaluate_js` callbacks
+  need the global scope).
+- Line endings were already LF with a `.gitattributes`.
+- An impeccable audit (17/20) found and fixed a reduced-motion flicker, the
+  confirm dialog's focus handling and the radio groups' keyboard support.
+  Report: `.impeccable/audit/`. Left for later (visual changes): control
+  border contrast, WOFF2 fonts.
+- `DESIGN.md` records the design system ("The Night Shift Console").
 
 ## 10. Packaging and distribution (~1–2 days)
 

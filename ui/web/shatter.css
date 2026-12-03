@@ -39,7 +39,7 @@ button, input:where([type=button], [type=reset], [type=submit]) {
 button, [role=button] { cursor: pointer; }
 :disabled { cursor: default; }
 textarea { resize: vertical; }
-input::placeholder, textarea::placeholder { opacity: 1; color: #9ca3af; }
+input::placeholder, textarea::placeholder { opacity: 1; color: var(--text-faint); }
 ::-webkit-inner-spin-button, ::-webkit-outer-spin-button { height: auto; }
 img, svg, video, canvas { display: block; vertical-align: middle; }
 img, video { max-width: 100%; height: auto; }
@@ -748,12 +748,14 @@ body.logs-open .main { margin-right: 420px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+    /* Changes still happen, without movement. Looping animations (the run
+     * dot, spinners) run once and rest, instead of flickering at 1ms. */
+    *, *::before, *::after {
+        animation-duration: 1ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 1ms !important;
+    }
 }
-
-/* Resize handles of the frameless window (style.css lacks w-1.5 / h-1.5) */
-#resize-r { width: 6px; }
-#resize-b { height: 6px; }
 
 /* ── Results table ── */
 
@@ -835,7 +837,7 @@ body.logs-open .main { margin-right: 420px; }
 .queue-step.is-running .queue-state { color: var(--accent); }
 .queue-step.is-running .queue-num { color: var(--accent); }
 .queue-step.is-done .queue-state { color: var(--text); }
-.queue-step.is-failed .queue-state, .queue-step.is-problem .queue-state { color: var(--danger, #e5484d); }
+.queue-step.is-failed .queue-state, .queue-step.is-problem .queue-state { color: var(--danger); }
 .queue-step.is-skipped .queue-label, .queue-step.is-skipped .queue-state { opacity: .55; }
 .queue-tools { display: flex; gap: 2px; }
 .queue-tools .btn { width: 28px; padding: 0; justify-content: center; }
@@ -869,7 +871,7 @@ body.logs-open .main { margin-right: 420px; }
 .command-part dd { margin: 0; color: var(--text-dim); }
 .command-notes { margin-top: 8px; color: var(--text-dim); font-size: 12px; }
 .command-notes:empty { display: none; }
-.command-error { color: var(--danger, #e5484d); font-size: 12px; }
+.command-error { color: var(--danger); font-size: 12px; }
 
 /* ── Saved sessions ── */
 .sessions-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
@@ -880,7 +882,7 @@ body.logs-open .main { margin-right: 420px; }
 .session-name { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-summary { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-details { font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.session-row.is-damaged .session-summary { color: var(--danger, #e5484d); }
+.session-row.is-damaged .session-summary { color: var(--danger); }
 .session-actions { display: flex; gap: 6px; flex-shrink: 0; }
 
 /* ── Hash type candidates ── */
@@ -889,4 +891,4 @@ body.logs-open .main { margin-right: 420px; }
 .cand-chip { font: inherit; font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text-dim); cursor: pointer; }
 .cand-chip:hover { color: var(--text); border-color: var(--text-dim); }
 .cand-chip.is-active { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.cand-chip:disabled { opacity: .5; cursor: default; }
+.cand-chip:disabled { opacity: 0.55; cursor: not-allowed; }

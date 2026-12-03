@@ -212,5 +212,3 @@ document.querySelectorAll('.info-tip').forEach((el) => {
     el.setAttribute('role', 'note');
     el.setAttribute('aria-label', el.dataset.tip);
 });
-
-// ── Expose callbacks for backend → JS ──

@@ -116,10 +116,36 @@ function autoGrowHash() {
         'hidden', !(lines > 1 || store.hashFilePath));
 }
 
-function updateUsernamesUI() {
-    document.querySelectorAll('#usernames-seg button').forEach((b) => {
-        b.setAttribute('aria-checked', String(b.dataset.usernames === store.usernames));
+/** Mark the checked option of a segmented radio group; only it takes Tab
+ * (arrow keys move within the group). */
+function setRadioChecked(groupId, isChecked) {
+    document.querySelectorAll(`#${groupId} button`).forEach((b) => {
+        const on = isChecked(b);
+        b.setAttribute('aria-checked', String(on));
+        b.tabIndex = on ? 0 : -1;
     });
+}
+
+/** Arrow keys, Home and End pick the next option, as in a native radio group. */
+function radioGroupKeys(groupId) {
+    document.getElementById(groupId).addEventListener('keydown', (e) => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (step === undefined && e.key !== 'Home' && e.key !== 'End') return;
+        const buttons = [...document.querySelectorAll(`#${groupId} button:not(:disabled)`)];
+        if (!buttons.length) return;
+        const i = buttons.findIndex((b) => b.getAttribute('aria-checked') === 'true');
+        let next;
+        if (e.key === 'Home') next = buttons[0];
+        else if (e.key === 'End') next = buttons[buttons.length - 1];
+        else next = buttons[(Math.max(i, 0) + step + buttons.length) % buttons.length];
+        next.click();
+        next.focus();
+        e.preventDefault();
+    });
+}
+
+function updateUsernamesUI() {
+    setRadioChecked('usernames-seg', (b) => b.dataset.usernames === store.usernames);
 }
 
 document.getElementById('usernames-seg').addEventListener('click', (e) => {
@@ -333,9 +359,7 @@ function effectiveEngine() {
 }
 
 function updateEngineUI() {
-    document.querySelectorAll('#engine-seg button').forEach((b) => {
-        b.setAttribute('aria-checked', String(b.dataset.engine === store.engine));
-    });
+    setRadioChecked('engine-seg', (b) => b.dataset.engine === store.engine);
     const eff = effectiveEngine();
     document.getElementById('mode-field').classList.toggle('hidden', eff === 'jtr');
     document.getElementById('mode-candidates').classList.toggle(
@@ -366,15 +390,8 @@ document.getElementById('engine-seg').addEventListener('click', (e) => {
     store.save();
 });
 
-document.getElementById('engine-seg').addEventListener('keydown', (e) => {
-    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-    const buttons = [...document.querySelectorAll('#engine-seg button')];
-    const i = buttons.findIndex((b) => b.dataset.engine === store.engine);
-    const next = buttons[(i + (e.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length];
-    next.click();
-    next.focus();
-    e.preventDefault();
-});
+radioGroupKeys('engine-seg');
+radioGroupKeys('usernames-seg');
 
 document.getElementById('hash-mode').addEventListener('input', () => {
     updateEngineUI();
