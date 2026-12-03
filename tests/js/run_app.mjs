@@ -227,6 +227,98 @@ const scenarios = {
         assert(s.increment === true && s.increment_min === '1' && s.increment_max === '6',
             JSON.stringify([s.increment, s.increment_min, s.increment_max]));
     },
+    async add_to_queue_appends_step() {
+        vm.runInContext("store.wordlistPath = '/w/rockyou.txt'; store.rulePaths = []", sandbox);
+        byId('set-attack-mode').value = '0';
+        sandbox.addToQueue();
+        const q = vm.runInContext('queue', sandbox);
+        assert(q.steps.length === 1 && q.steps[0].wordlist === '/w/rockyou.txt', JSON.stringify(q.steps));
+        const items = byId('queue-list').children;
+        assert(items.length === 1, `items ${items.length}`);
+        assert(items[0].children[1].textContent === 'Wordlist rockyou.txt', items[0].children[1].textContent);
+        assert(!byId('queue-panel').classList.contains('hidden'), 'queue panel hidden');
+    },
+    async start_button_says_start_queue() {
+        vm.runInContext("store.wordlistPath = '/w/rockyou.txt'", sandbox);
+        byId('set-attack-mode').value = '0';
+        assert(byId('btn-crack-label').textContent !== 'Start queue', 'queue label with empty queue');
+        sandbox.addToQueue();
+        assert(byId('btn-crack-label').textContent === 'Start queue', byId('btn-crack-label').textContent);
+    },
+    async empty_queue_starts_single_run() {
+        const called = [];
+        api.start_crack = async () => { called.push('crack'); return { success: true, data: {}, error: null }; };
+        api.start_queue = async () => { called.push('queue'); return { success: true, data: {}, error: null }; };
+        vm.runInContext("store.hcAvailable = true; store.wordlistPath = '/w/r.txt'", sandbox);
+        byId('hash-input').value = '5f4dcc3b5aa765d61d8327deb882cf99';
+        byId('hash-mode').value = '0';
+        byId('set-attack-mode').value = '0';
+        await sandbox.startCrack();
+        assert(called.join() === 'crack', called.join());
+        sandbox.addToQueue();
+        let sent;
+        api.start_queue = async (settings, steps) => { called.push('queue'); sent = steps; return { success: true, data: {}, error: null }; };
+        await sandbox.startCrack();
+        assert(called.join() === 'crack,queue', called.join());
+        assert(sent.length === 1 && sent[0].attack_mode === '0', JSON.stringify(sent));
+    },
+    async queue_step_events_update_states() {
+        vm.runInContext("store.wordlistPath = '/w/r.txt'", sandbox);
+        byId('set-attack-mode').value = '0';
+        sandbox.addToQueue();
+        sandbox.addToQueue();
+        sandbox.onHashcatEvent({ type: 'queue_step', data: { index: 0, state: 'done', cracked: 3 } });
+        sandbox.onHashcatEvent({ type: 'queue_step', data: { index: 1, state: 'running', cracked: 0 } });
+        const items = byId('queue-list').children;
+        assert(items[0].children[2].textContent === 'done · 3 cracked', items[0].children[2].textContent);
+        assert(items[1].children[2].textContent === 'running', items[1].children[2].textContent);
+    },
+    async load_ladder_replaces_and_toasts() {
+        vm.runInContext("store.wordlistPath = '/w/r.txt'", sandbox);
+        byId('set-attack-mode').value = '0';
+        sandbox.addToQueue();
+        sandbox.addToQueue();
+        api.get_ladders = async () => ({ success: true, error: null, data: { ladders: [
+            { name: 'Quick check', builtin: true, steps: [{ attack_mode: '0', wordlist: '/w/r.txt' }],
+              labels: ['Wordlist r.txt'], problems: [null] }] } });
+        await sandbox.loadLadder('Quick check');
+        assert(vm.runInContext('queue.steps.length', sandbox) === 1, 'not replaced');
+        assert(toasts.some(([m]) => m === 'Loaded Quick check (replaced 2 steps).'), JSON.stringify(toasts));
+    },
+    async step_problem_shown() {
+        api.get_ladders = async () => ({ success: true, error: null, data: { ladders: [
+            { name: 'Quick check', builtin: true, steps: [{ attack_mode: '0' }],
+              labels: ['Wordlist (no wordlist)'], problems: ['needs a wordlist'] }] } });
+        await sandbox.loadLadder('Quick check');
+        const st = byId('queue-list').children[0].children[2].textContent;
+        assert(st === 'needs a wordlist', st);
+        let called = false;
+        api.start_queue = async () => { called = true; return { success: true, data: {}, error: null }; };
+        vm.runInContext('store.hcAvailable = true', sandbox);
+        byId('hash-input').value = '5f4dcc3b5aa765d61d8327deb882cf99';
+        byId('hash-mode').value = '0';
+        await sandbox.startCrack();
+        assert(!called, 'queue started with a step problem');
+        assert(toasts.some(([m]) => /Step 1 needs a wordlist/.test(m)), JSON.stringify(toasts));
+    },
+    async queue_locked_while_running() {
+        vm.runInContext("store.wordlistPath = '/w/r.txt'", sandbox);
+        byId('set-attack-mode').value = '0';
+        sandbox.addToQueue();
+        sandbox.setFormLocked(true);
+        assert(byId('btn-add-queue').disabled && byId('btn-clear-queue').disabled
+            && byId('btn-load-ladder').disabled, 'queue controls not locked');
+        const tools = byId('queue-list').children[0].children[3];
+        assert(tools.classList.contains('hidden'), 'step tools shown while running');
+    },
+    async result_row_shows_step() {
+        sandbox.resetResults();
+        sandbox.addResultRows({ rows: [{ ...row('a', 'x'), step: 2 }, row('b', 'y')], cracked: 2, total: 2, accounts: true });
+        await frame();
+        const trs = byId('results-body').children;
+        assert(trs[1].children[3].textContent === 'step 2', trs[1].children[3].textContent);
+        assert(trs[0].children[3].textContent === 'this run', trs[0].children[3].textContent);
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
         api.stop_crack = async () => ({ success: true, data: {}, error: null });
