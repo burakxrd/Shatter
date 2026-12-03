@@ -149,13 +149,14 @@ if __name__ == "__main__":
 class TestOutfile:
     """Cracked plains are read from a per-session hashcat outfile."""
 
-    def test_cmd_has_outfile_format_2(self, engine, tmp_path, monkeypatch):
+    def test_cmd_has_outfile_format_hash_plain(self, engine, tmp_path, monkeypatch):
         import core.hc_engine as hc
         monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
         cmd = engine._build_hashcat_cmd("0", {"attack_mode": "0", "wordlist": "w.txt"}, Path("h.txt"))
         # No session name: the outfile uses the reserved unnamed id
         assert cmd[cmd.index("--outfile") + 1] == str(HashcatEngine.outfile_path(HashcatEngine.UNNAMED_ID))
-        assert cmd[cmd.index("--outfile-format") + 1] == "2"
+        # 1,2 = hash:plain (format 3 is hex_plain in hashcat 8)
+        assert cmd[cmd.index("--outfile-format") + 1] == "1,2"
 
     def test_outfile_reports_all_plains(self, tmp_path, monkeypatch):
         import core.hc_engine as hc
