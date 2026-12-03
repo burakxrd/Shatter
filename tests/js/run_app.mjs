@@ -98,8 +98,9 @@ function setupProfiles(estimate) {
           steps: [{ attack_mode: '3', mask: '?a?a' }], labels: ['Mask ?a?a'], problems: [null] },
         { name: 'Mine', builtin: false, steps: [{ attack_mode: '3', mask: '?d' }],
           labels: ['Mask ?d'], problems: [null] }] } });
-    api.estimate_steps = async (steps) => ({ success: true, error: null, data: {
+    api.estimate_steps = async (steps, mode, device, opts) => ({ success: true, error: null, data: {
         hps: estimate.hps, total: estimate.total_phrase ? 1 : null, total_phrase: estimate.total_phrase,
+        approx: !!estimate.approx, limited: !!estimate.limited,
         steps: estimate.steps || steps.map(() => ({ candidates: 1, seconds: null, phrase: null })) } });
 }
 
@@ -389,15 +390,63 @@ const scenarios = {
     async measure_speed_flow() {
         setupProfiles({ hps: null, total_phrase: null });
         let args;
-        api.measure_speed = async (m, d) => { args = [m, d]; return { success: true, data: {}, error: null }; };
+        api.measure_speed = async (m, d, o) => { args = [m, d, o]; return { success: true, data: {}, error: null }; };
+        byId('set-opt-kernel').checked = true;
         await sandbox.measureSpeed();
-        assert(args && args[0] === '1000' && args[1] === '2', JSON.stringify(args));
-        assert(byId('btn-measure-speed').disabled, 'button not disabled while measuring');
+        assert(args && args[0] === '1000' && args[1] === '2' && args[2] === true, JSON.stringify(args));
+        assert(byId('btn-measure-speed').textContent === 'Stop measuring', byId('btn-measure-speed').textContent);
         sandbox.onHashcatEvent({ type: 'speed_measured', data: { mode: '1000', device: '2', hps: 2.5e6 } });
-        assert(!byId('btn-measure-speed').disabled, 'button stays disabled');
+        assert(byId('btn-measure-speed').textContent !== 'Stop measuring', 'button stays a stop button');
         assert(toasts.some(([m]) => /2\.5 MH\/s/.test(m)), JSON.stringify(toasts));
         sandbox.onHashcatEvent({ type: 'speed_measured', data: { mode: '1000', device: '2', hps: null } });
         assert(toasts.some(([m, k]) => k === 'error'), 'no error toast on failure');
+    },
+    // A started measurement can be stopped from its own button.
+    async measure_speed_can_stop() {
+        setupProfiles({ hps: null, total_phrase: null });
+        api.measure_speed = async () => ({ success: true, data: {}, error: null });
+        let stopped = false;
+        api.stop_crack = async () => { stopped = true; return { success: true, data: {}, error: null }; };
+        await sandbox.measureSpeed();
+        await sandbox.measureSpeed();     // second click: stop
+        assert(stopped, 'stop_crack not called');
+        sandbox.onHashcatEvent({ type: 'speed_measured', data: { mode: '1000', device: '2', hps: null } });
+        assert(toasts.some(([m]) => m === 'Speed measurement stopped.'), JSON.stringify(toasts));
+        assert(!toasts.some(([, k]) => k === 'error'), 'error toast after a user stop');
+    },
+    // A slow, older refresh must not overwrite a newer one.
+    async stale_estimates_dropped() {
+        setupProfiles({ hps: 1e9, total_phrase: 'x' });
+        vm.runInContext("store.wordlistPath = '/w/r.txt'", sandbox);
+        byId('set-attack-mode').value = '3';
+        byId('mask-input').value = '?d';
+        sandbox.addToQueue();
+        let release;
+        const gate = new Promise((r) => { release = r; });
+        api.estimate_steps = async (steps, mode) => {
+            if (mode === '0') await gate;
+            return { success: true, error: null, data: { hps: 1, approx: false, limited: false,
+                total: 1, total_phrase: mode === '0' ? 'OLD' : 'NEW',
+                steps: steps.map(() => ({ candidates: 1, seconds: 1, phrase: mode === '0' ? 'OLD' : 'NEW' })) } };
+        };
+        byId('hash-mode').value = '0';
+        const first = sandbox.refreshEstimates();
+        byId('hash-mode').value = '1000';
+        await sandbox.refreshEstimates();
+        release();
+        await first;
+        const c = byId('queue-count').textContent;
+        assert(c === '1 step · ≈ NEW', c);
+        assert(!/OLD/.test(byId('profiles-grid').children[1].children[2].textContent), 'old profile time shown');
+    },
+    async limited_and_approx_notes() {
+        setupProfiles({ hps: 1e9, total_phrase: null, limited: true });
+        await sandbox.refreshProfiles();
+        assert(/Skip or Limit/.test(byId('profiles-note').textContent), byId('profiles-note').textContent);
+        setupProfiles({ hps: 1e9, total_phrase: 'about 1 hour', approx: true });
+        await sandbox.refreshProfiles();
+        assert(/optimized kernels/.test(byId('profiles-note').textContent), byId('profiles-note').textContent);
+        assert(byId('btn-measure-speed').textContent === 'Measure without -O', byId('btn-measure-speed').textContent);
     },
     async queue_steps_show_estimates() {
         vm.runInContext("store.wordlistPath = '/w/r.txt'", sandbox);

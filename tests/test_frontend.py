@@ -44,6 +44,9 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
     "profiles_need_hashcat",
     "profile_use_loads_queue",
     "measure_speed_flow",
+    "measure_speed_can_stop",
+    "stale_estimates_dropped",
+    "limited_and_approx_notes",
     "queue_steps_show_estimates",
     "stop_shows_toast",
 ])

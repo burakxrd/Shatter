@@ -36,6 +36,7 @@ _SIZES = {k: len(v) for k, v in _CHARSETS.items()}
 _SIZES["b"] = 256
 
 _line_cache: dict[tuple[str, int, int], int] = {}
+_line_inflight: dict[tuple[str, int, int], threading.Event] = {}
 _line_lock = threading.Lock()
 
 
@@ -49,19 +50,31 @@ def count_lines(path: str) -> int | None:
     with _line_lock:
         if key in _line_cache:
             return _line_cache[key]
-    n = 0
+        # A big wordlist takes seconds to count: callers asking meanwhile
+        # wait for the first count instead of reading the file again.
+        waiting = _line_inflight.get(key)
+        if waiting is None:
+            _line_inflight[key] = threading.Event()
+    if waiting is not None:
+        waiting.wait()
+        with _line_lock:
+            return _line_cache.get(key)
+    n: int | None = 0
     last = b"\n"
     try:
         with open(path, "rb") as f:
             while chunk := f.read(1 << 20):
                 n += chunk.count(b"\n")
                 last = chunk[-1:]
+        if last != b"\n":
+            n += 1
     except OSError:
-        return None
-    if last != b"\n":
-        n += 1
-    with _line_lock:
-        _line_cache[key] = n
+        n = None
+    finally:
+        with _line_lock:
+            if n is not None:
+                _line_cache[key] = n
+            _line_inflight.pop(key).set()
     return n
 
 
@@ -225,9 +238,17 @@ def _read_speeds() -> dict:
         return {}
 
 
-def get_speed(mode: str, device: str) -> float | None:
+KERNELS = ("optimized", "pure")
+
+
+def _key(mode: str, device: str, kernel: str) -> str:
+    return f"{device}|{mode}|{kernel}"
+
+
+def get_speed(mode: str, device: str, kernel: str = "optimized") -> float | None:
+    """The stored H/s for this mode, device and kernel type (optimized: -O)."""
     with _SPEEDS_LOCK:
-        entry = _read_speeds().get(f"{device}|{mode}")
+        entry = _read_speeds().get(_key(mode, device, kernel))
     try:
         hps = float(entry["hps"])
     except (TypeError, KeyError, ValueError):
@@ -235,10 +256,28 @@ def get_speed(mode: str, device: str) -> float | None:
     return hps if hps > 0 else None
 
 
-def store_speed(mode: str, device: str, hps: float) -> None:
+def speed_for(mode: str, device: str, optimized: bool) -> tuple[float | None, bool]:
+    """(H/s, approximate) for a run with or without -O.
+
+    A run without -O uses pure kernels. When only the optimized speed is
+    known (hashcat 7 has no pure-kernel benchmark), it is used and marked
+    approximate: pure kernels are slower.
+    """
+    if optimized:
+        return get_speed(mode, device, "optimized"), False
+    pure = get_speed(mode, device, "pure")
+    if pure is not None:
+        return pure, False
+    opt = get_speed(mode, device, "optimized")
+    return opt, opt is not None
+
+
+def store_speed(mode: str, device: str, hps: float, kernel: str = "optimized") -> None:
+    if kernel not in KERNELS:
+        raise ValueError(f"Unknown kernel type: {kernel}")
     with _SPEEDS_LOCK:
         data = _read_speeds()
-        data[f"{device}|{mode}"] = {"hps": hps, "at": datetime.now().isoformat(timespec="seconds")}
+        data[_key(mode, device, kernel)] = {"hps": hps, "at": datetime.now().isoformat(timespec="seconds")}
         tmp = SPEEDS_FILE.with_name(f"{SPEEDS_FILE.name}.{os.getpid()}.tmp")
         try:
             with open(tmp, "w", encoding="utf-8") as f:
@@ -267,15 +306,16 @@ def _round(x: float) -> int:
 
 
 def phrase(seconds: float) -> str:
-    """A rounded, plain phrase for a duration."""
-    def n(value: int, unit: str) -> str:
-        return f"about {value} {unit}{'' if value == 1 else 's'}"
+    """A rounded, plain phrase for a duration.
+
+    The unit moves up when the rounded value reaches the next one, so 59.8
+    minutes reads "about 1 hour", not "about 60 minutes".
+    """
     if seconds < 60:
         return "under a minute"
-    if seconds < 3600:
-        return n(_round(seconds / 60), "minute")
-    if seconds < 86400:
-        return n(_round(seconds / 3600), "hour")
-    if seconds < 86400 * 365:
-        return n(_round(seconds / 86400), "day")
+    for unit, size, next_size in (("minute", 60, 3600), ("hour", 3600, 86400),
+                                  ("day", 86400, 86400 * 365)):
+        value = _round(seconds / size)
+        if value * size < next_size:
+            return f"about {value} {unit}{'' if value == 1 else 's'}"
     return "more than a year"

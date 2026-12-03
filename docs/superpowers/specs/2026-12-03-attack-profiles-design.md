@@ -116,3 +116,17 @@ professionals decide whether a ladder is worth starting.
   hashes run slower than the benchmark in practice, but they finish in
   seconds either way, so the phrase is still right.
 - The collapsed state of the panel is stored with the other UI settings.
+
+## Changes after the code review
+
+- Speeds are stored per kernel type. A run without -O uses pure kernels,
+  which can be several times slower (NTLM on the dev machine: 15.7 GH/s pure
+  vs 64.9 GH/s optimized). Measure speed uses `-B` (hashcat 8) for a run
+  without -O and falls back to `-b` when that gives nothing (hashcat 7); an
+  estimate from optimized speed for a pure run is marked approximate.
+- With Skip or Limit set, no times are shown.
+- Measure speed turns into "Stop measuring" while it runs.
+- Older estimate refreshes that finish late are dropped.
+- Concurrent line counts of the same wordlist wait for the first one.
+- Phrases move to the next unit when rounding reaches it ("about 1 hour",
+  not "about 60 minutes").

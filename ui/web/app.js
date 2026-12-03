@@ -402,8 +402,8 @@ class HashcatBridge {
     getLadders(wordlist) { return this._call('get_ladders', wordlist); }
     saveLadder(name, steps, replace) { return this._call('save_ladder', name, steps, replace); }
     deleteLadder(name) { return this._call('delete_ladder', name); }
-    estimateSteps(steps, mode, device) { return this._call('estimate_steps', steps, mode, device); }
-    measureSpeed(mode, device) { return this._call('measure_speed', mode, device); }
+    estimateSteps(steps, mode, device, opts) { return this._call('estimate_steps', steps, mode, device, opts); }
+    measureSpeed(mode, device, optimized) { return this._call('measure_speed', mode, device, optimized); }
     stopCrack() { return this._call('stop_crack'); }
     pauseCrack() { return this._call('pause_crack'); }
     resumeCrack() { return this._call('resume_crack'); }
@@ -1514,6 +1514,11 @@ async function loadLadder(name) {
 // ── Attack profiles and time estimates ──
 
 let _estimateTimer = null;
+// Each refresh takes a number; a slower, older refresh that finishes after a
+// newer one sees its number is stale and drops its results.
+let _estimateSeq = 0;
+let measuringSpeed = false;
+let measureStopped = false;   // the user pressed Stop measuring
 
 /** Refresh the estimates shortly after the form, queue or speed changes. */
 function scheduleEstimates() {
@@ -1521,20 +1526,26 @@ function scheduleEstimates() {
     _estimateTimer = setTimeout(() => { _estimateTimer = null; refreshEstimates(); }, 300);
 }
 
-/** The hash mode and device the estimates are for; mode null when hashcat would not run. */
+/** The hash mode, device and run options the estimates are for; mode null
+ *  when hashcat would not run. */
 function estimateTarget() {
-    const mode = document.getElementById('hash-mode').value.trim();
-    const device = document.getElementById('device-select').value || '1';
+    const s = store.getSettingsObject();
+    const mode = s.m_value;
+    const device = s.device || '1';
     const ok = effectiveEngine() === 'hashcat' && /^\d+$/.test(mode);
-    return { mode: ok ? mode : null, device };
+    return { mode: ok ? mode : null, device,
+             opts: { optimized: !!s.optimized_kernel, skip: s.skip || '', limit: s.limit || '' } };
 }
 
 async function refreshEstimates() {
-    const { mode, device } = estimateTarget();
-    estimates.queue = mode && queue.steps.length
-        ? await bridge.estimateSteps(queue.steps, mode, device) : null;
+    const seq = ++_estimateSeq;
+    const { mode, device, opts } = estimateTarget();
+    const est = mode && queue.steps.length
+        ? await bridge.estimateSteps(queue.steps, mode, device, opts) : null;
+    if (seq !== _estimateSeq) return;
+    estimates.queue = est;
     renderQueue();
-    await refreshProfiles();
+    await refreshProfiles(seq);
 }
 
 function formatSpeed(hps) {
@@ -1547,23 +1558,25 @@ function formatSpeed(hps) {
 function profileEstimateText(ladder, est, mode) {
     if (!mode) return '';
     if (ladder.problems.some(Boolean)) return 'Needs a wordlist: choose one under Attack.';
-    if (!est) return '';
+    if (!est || est.limited) return '';
     if (est.total_phrase) return `≈ ${est.total_phrase}`;
     if (est.hps === null || est.hps === undefined) return 'Time: measure the speed first.';
     return 'Time unknown: a wordlist or rule file is unreadable.';
 }
 
-async function refreshProfiles() {
-    const grid = document.getElementById('profiles-grid');
+async function refreshProfiles(token) {
+    const seq = token ?? ++_estimateSeq;
     const ladders = (await refreshLadders()).filter((l) => l.builtin);
-    const { mode, device } = estimateTarget();
-    let hps = null;
+    if (seq !== _estimateSeq) return;
+    const { mode, device, opts } = estimateTarget();
+    let info = null;   // the last estimate: its hps, approx and limited flags
     const cards = [];
     for (const l of ladders) {
         let est = null;
         if (mode && !l.problems.some(Boolean)) {
-            est = await bridge.estimateSteps(l.steps, mode, device);
-            if (est && est.hps) hps = est.hps;
+            est = await bridge.estimateSteps(l.steps, mode, device, opts);
+            if (seq !== _estimateSeq) return;
+            if (est) info = est;
         }
         const card = document.createElement('div');
         card.className = 'profile-card';
@@ -1585,20 +1598,24 @@ async function refreshProfiles() {
         card.append(name, desc, time, use);
         cards.push(card);
     }
-    grid.replaceChildren(...cards);
-    renderProfilesNote(mode, hps);
+    document.getElementById('profiles-grid').replaceChildren(...cards);
+    renderProfilesNote(mode, info);
 }
 
-function renderProfilesNote(mode, hps) {
+function renderProfilesNote(mode, info) {
     const note = document.getElementById('profiles-note');
     const btn = document.getElementById('btn-measure-speed');
+    const hps = info && info.hps;
     let text;
     if (!mode) {
         text = effectiveEngine() === 'hashcat'
             ? 'Set the hash mode to see how long each profile takes.'
             : 'Profiles run with hashcat: set the engine to Auto or Hashcat to use them.';
+    } else if (info && info.limited) {
+        text = 'Times are not shown while Skip or Limit is set: each step stops early.';
     } else if (hps) {
         text = `Speed for mode ${mode} on this device: ${formatSpeed(hps)}.`;
+        if (info.approx) text += ' Measured with optimized kernels (-O); runs without -O are slower.';
     } else {
         text = `Times need this device's speed for mode ${mode}.`;
     }
@@ -1608,7 +1625,9 @@ function renderProfilesNote(mode, hps) {
     }
     note.textContent = text;
     btn.classList.toggle('hidden', !mode);
-    if (!btn.disabled) btn.textContent = hps ? 'Measure again' : 'Measure speed';
+    if (!measuringSpeed) {
+        btn.textContent = !hps ? 'Measure speed' : info.approx ? 'Measure without -O' : 'Measure again';
+    }
 }
 
 async function useProfile(name) {
@@ -1616,32 +1635,50 @@ async function useProfile(name) {
     await loadLadder(name);
 }
 
+/** Measure the speed of the form's hash mode, or stop a measurement running. */
 async function measureSpeed() {
-    if (isCracking || isBenchmarking) return;
-    const { mode, device } = estimateTarget();
-    if (!mode) return;
     const btn = document.getElementById('btn-measure-speed');
+    if (measuringSpeed) {
+        measureStopped = true;
+        btn.disabled = true;
+        if (pendingStart) await pendingStart;
+        await bridge.stopCrack();
+        return;
+    }
+    if (isCracking || isBenchmarking) return;
+    const { mode, device, opts } = estimateTarget();
+    if (!mode) return;
+    measuringSpeed = true;
+    measureStopped = false;
     isBenchmarking = true;
-    btn.disabled = true;
-    btn.textContent = 'Measuring…';
-    if (await bridge.measureSpeed(mode, device) === null) {
+    btn.textContent = 'Stop measuring';
+    btn.title = 'Stop the speed measurement';
+    btn.classList.add('btn-danger');
+    pendingStart = bridge.measureSpeed(mode, device, opts.optimized);
+    const res = await pendingStart;
+    pendingStart = null;
+    if (res === null) {
         isBenchmarking = false;
         resetMeasureButton();
     }
 }
 
 function resetMeasureButton() {
+    if (!measuringSpeed) return;
+    measuringSpeed = false;
     const btn = document.getElementById('btn-measure-speed');
-    if (btn.textContent !== 'Measuring…') return;
     btn.disabled = false;
     btn.textContent = 'Measure speed';
+    btn.title = 'Benchmark this hash mode on the selected device (a few seconds)';
+    btn.classList.remove('btn-danger');
 }
 
 function onSpeedMeasured(d) {
     isBenchmarking = false;
     resetMeasureButton();
     if (d.hps) showToast(`Speed for mode ${d.mode}: ${formatSpeed(d.hps)}.`, 'success');
-    else showToast('Could not measure the speed. The event log shows what hashcat said.', 'error');
+    else if (measureStopped) showToast('Speed measurement stopped.', 'info');
+    else showToast('No speed measured. The event log shows what hashcat said.', 'error');
     scheduleEstimates();
 }
 

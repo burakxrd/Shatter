@@ -142,6 +142,10 @@ def test_speed_cache_damaged(tmp_path, monkeypatch):
     (3600, "about 1 hour"),
     (86400 * 3, "about 3 days"),
     (86400 * 400, "more than a year"),
+    (3590, "about 1 hour"),
+    (86000, "about 1 day"),
+    (86400 * 364.9, "more than a year"),
+    (3600 * 23.4, "about 23 hours"),
 ])
 def test_phrase(seconds, phrase):
     assert est.phrase(seconds) == phrase
@@ -158,3 +162,36 @@ def test_estimate(files):
     assert r["steps"][0]["seconds"] is None and r["total"] is None
     r = est.estimate(steps[:1], 3.0)
     assert r["total"] == 1.0
+
+
+def test_speed_kernels_kept_apart(tmp_path, monkeypatch):
+    monkeypatch.setattr(est, "SPEEDS_FILE", tmp_path / "speeds.json")
+    est.store_speed("0", "1", 9.0, "optimized")
+    assert est.get_speed("0", "1", "pure") is None
+    assert est.speed_for("0", "1", optimized=True) == (9.0, False)
+    assert est.speed_for("0", "1", optimized=False) == (9.0, True)   # fallback, approximate
+    est.store_speed("0", "1", 3.0, "pure")
+    assert est.speed_for("0", "1", optimized=False) == (3.0, False)
+    assert est.speed_for("5", "1", optimized=False) == (None, False)
+
+
+def test_count_lines_concurrent_reads_once(tmp_path, monkeypatch):
+    import threading
+    wl = tmp_path / "big.txt"
+    wl.write_text("x\n" * 1000)
+    opens = []
+    real_open = open
+
+    def counting_open(path, *a, **k):
+        if str(path) == str(wl):
+            opens.append(1)
+            import time
+            time.sleep(0.2)
+        return real_open(path, *a, **k)
+    monkeypatch.setattr("builtins.open", counting_open)
+    results = []
+    ts = [threading.Thread(target=lambda: results.append(est.count_lines(str(wl)))) for _ in range(4)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert results == [1000] * 4
+    assert len(opens) == 1

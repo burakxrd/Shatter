@@ -376,7 +376,7 @@ class TestQuickBenchmark:
 class TestMeasureSpeed:
     """measure_speed benchmarks one hash mode and reads the machine-readable H/s."""
 
-    def _run(self, engine, lines, rc=0):
+    def _run(self, engine, lines, rc=0, pure=False):
         from unittest.mock import MagicMock
         cmds = []
 
@@ -389,7 +389,7 @@ class TestMeasureSpeed:
         out, done = MagicMock(), MagicMock()
         engine.set_callbacks(out, done)
         engine.process.arm()
-        hps = engine.measure_speed("1000", "2")
+        hps = engine.measure_speed("1000", "2", pure=pure)
         return cmds, hps, out, done
 
     def test_command_and_result(self, engine):
@@ -397,14 +397,17 @@ class TestMeasureSpeed:
         c = cmds[0]
         assert c[1:] == ["-b", "-m", "1000", "-d", "2", "--machine-readable"]
         assert hps == 123456.0 and engine.last_speed == 123456.0
-        done.assert_called_once()
+        done.assert_not_called()   # the manager ends the probe
+
+    def test_pure_uses_benchmark_pure(self, engine):
+        cmds, hps, out, done = self._run(engine, ["1:0:1:1:9.5:7"], pure=True)
+        assert cmds[0][1] == "-B" and hps == 7.0
         assert not any("2:1000" in str(a) for a in out.call_args_list)
 
     def test_failure_gives_none_and_shows_output(self, engine):
         cmds, hps, out, done = self._run(engine, ["clGetPlatformIDs(): error"], rc=255)
         assert hps is None and engine.last_speed is None
         assert any("clGetPlatformIDs" in str(a) for a in out.call_args_list)
-        done.assert_called_once()
 
     def test_invalid_mode_refused(self, engine):
         import pytest

@@ -52,13 +52,31 @@ def test_estimate_steps_without_speed(mgr, speeds):
 
 
 def test_estimate_steps_with_speed(mgr, speeds):
-    est.store_speed("0", "1", 10.0)
+    est.store_speed("0", "1", 10.0, "pure")
     r = FakeApi(mgr).estimate_steps([{"attack_mode": "3", "mask": "?d?d?d?d"}], "0", "1")
     d = r["data"]
     assert d["hps"] == 10.0
     assert d["steps"][0] == {"candidates": 10000, "seconds": 1000.0,
                              "phrase": "about 17 minutes"}
     assert d["total"] == 1000.0 and d["total_phrase"] == "about 17 minutes"
+    assert d["approx"] is False and d["limited"] is False
+
+
+def test_estimate_steps_optimized_speed_is_approximate_without_O(mgr, speeds):
+    est.store_speed("0", "1", 10.0, "optimized")
+    steps = [{"attack_mode": "3", "mask": "?d"}]
+    d = FakeApi(mgr).estimate_steps(steps, "0", "1", {"optimized": False})["data"]
+    assert d["hps"] == 10.0 and d["approx"] is True
+    d = FakeApi(mgr).estimate_steps(steps, "0", "1", {"optimized": True})["data"]
+    assert d["approx"] is False
+
+
+def test_estimate_steps_skip_or_limit_hides_times(mgr, speeds):
+    est.store_speed("0", "1", 10.0, "pure")
+    steps = [{"attack_mode": "3", "mask": "?d"}]
+    for opts in ({"limit": "1000"}, {"skip": "5"}):
+        d = FakeApi(mgr).estimate_steps(steps, "0", "1", opts)["data"]
+        assert d["limited"] is True and d["total"] is None and d["steps"][0]["seconds"] is None
 
 
 def test_estimate_steps_bad_input(mgr, speeds):
@@ -66,27 +84,32 @@ def test_estimate_steps_bad_input(mgr, speeds):
 
 
 def test_measure_speed_stores_and_emits(mgr, speeds):
-    def probe(mode, device, out, done):
+    seen = {}
+
+    def probe(mode, device, pure, out, done):
+        seen["pure"] = pure
         out("[!] a warning\n")
-        done(5e9)
+        done(5e9, "pure")
     mgr.run_speed_probe = probe
     api = FakeApi(mgr)
-    assert api.measure_speed("1000", "1")["success"]
+    assert api.measure_speed("1000", "1", False)["success"]
     _join()
-    assert est.get_speed("1000", "1") == 5e9
+    assert seen["pure"] is True
+    assert est.get_speed("1000", "1", "pure") == 5e9
     ev = [e for e in api.emitted if e["type"] == "speed_measured"]
-    assert ev and ev[0]["data"] == {"mode": "1000", "device": "1", "hps": 5e9}
+    assert ev and ev[0]["data"] == {"mode": "1000", "device": "1", "hps": 5e9, "kernel": "pure"}
     assert not any("a warning" in str(e) for e in api.emitted)
     assert any(e["type"] == "status" and e["data"]["status"] == "Stopped" for e in api.emitted)
 
 
 def test_measure_speed_failure(mgr, speeds):
-    mgr.run_speed_probe = lambda mode, device, out, done: (out("No devices found\n"), done(None))
+    mgr.run_speed_probe = lambda mode, device, pure, out, done: (out("No devices found\n"),
+                                                                 done(None, "pure"))
     api = FakeApi(mgr)
     api.measure_speed("1000", "1")
     _join()
     assert any("No devices found" in str(e) for e in api.emitted)
-    assert est.get_speed("1000", "1") is None
+    assert est.get_speed("1000", "1", "pure") is None
     ev = [e for e in api.emitted if e["type"] == "speed_measured"]
     assert ev and ev[0]["data"]["hps"] is None
 
@@ -110,4 +133,4 @@ def test_benchmark_stores_speeds(mgr, speeds):
     api = FakeApi(mgr)
     api.run_benchmark("1")
     _join()
-    assert est.get_speed("1000", "1") == pytest.approx(31239.8e6)
+    assert est.get_speed("1000", "1", "optimized") == pytest.approx(31239.8e6)

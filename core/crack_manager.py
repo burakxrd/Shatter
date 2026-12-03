@@ -253,15 +253,32 @@ class CrackManager:
         self.hc_engine.set_callbacks(on_output, lambda: self._on_engine_done(on_done))
         self.hc_engine.run_benchmark(device_id)
 
-    def run_speed_probe(self, mode: str, device_id: str, on_output: Callable[[str], None],
-                        on_done: Callable[[float | None], None]) -> None:
-        """Benchmark one hash mode for time estimates; on_done gets the H/s or None."""
+    def run_speed_probe(self, mode: str, device_id: str, pure: bool,
+                        on_output: Callable[[str], None],
+                        on_done: Callable[[float | None, str], None]) -> None:
+        """Benchmark one hash mode for time estimates.
+
+        on_done gets (H/s or None, kernel type). A pure-kernel probe that
+        finds nothing is retried with optimized kernels: hashcat 7 has no -B.
+        """
         self._activate_engine("hashcat")
-        self.hc_engine.forget_session()
         eng = self.hc_engine
-        self.hc_engine.set_callbacks(
-            on_output, lambda: self._on_engine_done(lambda: on_done(eng.last_speed)))
-        self.hc_engine.measure_speed(mode, device_id)
+        eng.forget_session()
+        eng.set_callbacks(on_output, lambda: None)
+        kernel = "pure" if pure else "optimized"
+        hps = None
+        try:
+            hps = eng.measure_speed(mode, device_id, pure=pure)
+            if hps is None and pure and not eng.process.stop_requested:
+                on_output("[*] No pure-kernel speed from this hashcat; "
+                          "measuring with optimized kernels.\n")
+                kernel = "optimized"
+                hps = eng.measure_speed(mode, device_id)
+        except Exception as e:
+            on_output(f"[!] {e}\n")
+            hps = None
+        finally:
+            self._on_engine_done(lambda: on_done(hps, kernel))
 
     def run_restore(self, session_name: str, restore_file_path: str,
                     on_output: Callable[[str], None], on_done: Callable[[], None],

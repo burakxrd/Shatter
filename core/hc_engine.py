@@ -618,16 +618,19 @@ class HashcatEngine(BaseEngine):
             self._on_output(f"[*] Benchmark exited with code {rc}.\n")
         self._on_done()
 
-    def measure_speed(self, mode: str, device_id: str) -> float | None:
+    def measure_speed(self, mode: str, device_id: str, pure: bool = False) -> float | None:
         """Benchmark one hash mode on one device; H/s, or None if hashcat gave none.
 
-        The result is also kept in last_speed. Callbacks must be set first:
-        lines other than the machine-readable result go to the output.
+        pure measures pure kernels (-B, hashcat 8+), the ones a run without
+        -O uses; otherwise optimized kernels (-b turns -O on by itself). The
+        result is also kept in last_speed. Callbacks must be set first: lines
+        other than the machine-readable result go to the output. The caller
+        ends the run (on_done is not called here).
         """
         from core.estimate import parse_benchmark_lines
         from core.sanitizer import require
         self._ensure_callbacks()
-        cmd = [str(self._get_hashcat_exe()), "-b", "-m", require("m_value", mode),
+        cmd = [str(self._get_hashcat_exe()), "-B" if pure else "-b", "-m", require("m_value", mode),
                "-d", require("device", device_id), "--machine-readable"]
         lines: list[str] = []
         show = self._on_output
@@ -644,7 +647,6 @@ class HashcatEngine(BaseEngine):
         finally:
             self._on_output = show
         self.last_speed = parse_benchmark_lines(lines)
-        self._on_done()
         return self.last_speed
 
     def run_restore(
