@@ -181,14 +181,24 @@ Implemented on `feat/frontend-cleanup`:
   25px).
 - `DESIGN.md` records the design system ("The Night Shift Console").
 
-## 10. Packaging and distribution (~1–2 days)
+## 10. Packaging and distribution — done (2026-12-03)
 
-- Linux: AppImage or Flatpak (WebKitGTK is the hard dependency); today only
-  "run from source" exists.
-- Windows: keep the PyInstaller one-folder build; add a GitHub Actions
-  release job that builds it on a tag and attaches the zip.
-- Verify downloads against published checksums where the upstream release
-  provides them, instead of only logging the SHA-256.
+Implemented on `feat/packaging`:
+
+- One PyInstaller spec for both platforms, the owner's icon everywhere (a
+  multi-size `.ico` for Windows; `.desktop` entry, AppImage icon and the
+  GTK window icon on Linux).
+- Linux: an AppImage and a tar.gz built on Ubuntu 22.04. WebKitGTK and GTK
+  come from the host (bundling them breaks WebKit's helper processes);
+  only Python's own libraries are bundled (60 MB instead of 900 MB). User
+  data goes to `~/.local/share/shatter`, since the AppImage is read-only.
+- Windows: the portable zip, as before, without UPX.
+- `.github/workflows/release.yml`: a `v*` tag builds both, starts each one
+  as a smoke test, and publishes them with `SHA256SUMS`; PRs that touch the
+  packaging run the same build and checks.
+- Tool downloads are verified against the SHA-256 GitHub publishes for each
+  release asset (hashcat has it; John's older assets do not, so those are
+  logged as unverified).
 
 ## 11. Deferred minors from the review
 

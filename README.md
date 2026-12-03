@@ -99,9 +99,30 @@ Shatter/
 
 ## Quick Start
 
+Packages for every release are on the [Releases](https://github.com/burakxrd/Shatter/releases) page, with a `SHA256SUMS` file. Check a download with `sha256sum -c SHA256SUMS --ignore-missing` (Linux) or `Get-FileHash <file>` (PowerShell).
+
 ### Windows (Portable)
 
-Download the latest release, extract, and run `Shatter.exe`. No installation required.
+Download `Shatter-<version>-windows-x64.zip`, extract it and run `Shatter.exe`. No installation; settings, sessions and downloaded tools stay in the folder. Needs the Microsoft Edge WebView2 runtime (included in Windows 11 and in updated Windows 10).
+
+### Linux (AppImage or tar.gz)
+
+Shatter uses the system's WebKitGTK, so install it with the cracking tools first:
+
+```bash
+sudo apt install gir1.2-webkit2-4.1 hashcat john       # Ubuntu 22.04+ / Debian 12+
+sudo dnf install webkit2gtk4.1 hashcat john            # Fedora
+sudo pacman -S webkit2gtk-4.1 hashcat john             # Arch
+```
+
+Then either run the AppImage:
+
+```bash
+chmod +x Shatter-<version>-x86_64.AppImage
+./Shatter-<version>-x86_64.AppImage
+```
+
+or extract `Shatter-<version>-linux-x86_64.tar.gz` and run `Shatter/Shatter`. Settings, sessions and logs go to `~/.local/share/shatter`. If the AppImage reports that FUSE is missing, install `libfuse2` (or `fuse3`), or run it with `--appimage-extract-and-run`.
 
 ### Windows (From source)
 
@@ -134,6 +155,10 @@ python3 shatter.pyw
 > **Note:** On Linux, Hashcat and JtR are installed via your package manager. Shatter auto-discovers them in standard paths (`/usr/bin`, `/usr/share/john`, etc.). If installed elsewhere, set the paths manually in Settings → Tool Paths.
 
 Requires Python 3.11+.
+
+### Building the packages
+
+`python build.py --package` builds the one-folder app (`dist/Shatter/`) and packs it for the current platform; on Linux `--appimage` also makes the AppImage (needs `appimagetool`). Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds both platforms, checks that each package starts, and publishes them with `SHA256SUMS`.
 
 ---
 

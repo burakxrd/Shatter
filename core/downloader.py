@@ -58,7 +58,7 @@ def _download_file(
     dest: Path,
     on_progress: Callable[[int, int], None] | None = None,
     is_cancelled: Callable[[], bool] | None = None,
-) -> None:
+) -> str:
     """Download a file from url to dest, calling on_progress(downloaded, total) periodically."""
     req = Request(url, headers={"User-Agent": "Shatter/1.0"})
     with urlopen(req, timeout=600) as resp:
@@ -79,11 +79,45 @@ def _download_file(
                 if on_progress:
                     on_progress(downloaded, total)
 
-    log.info("Downloaded %s (%d bytes, sha256 %s)", dest.name, downloaded, _sha256(dest))
+    digest = _sha256(dest)
+    log.info("Downloaded %s (%d bytes, sha256 %s)", dest.name, downloaded, digest)
+    return digest
+
+
+def published_sha256(asset: dict) -> str | None:
+    """The SHA-256 GitHub publishes for a release asset ("digest":
+    "sha256:<hex>"), or None when the release has none (older assets)."""
+    digest = asset.get("digest") or ""
+    algo, _, value = digest.partition(":")
+    value = value.strip().lower()
+    if algo.lower() == "sha256" and len(value) == 64 and all(c in "0123456789abcdef" for c in value):
+        return value
+    return None
+
+
+def verify_download(path: Path, asset: dict, actual: str | None = None) -> None:
+    """Check a downloaded asset against its published SHA-256.
+
+    A mismatch deletes the file and raises ValueError. Without a published
+    checksum the download is kept and its SHA-256 is logged (as before).
+    """
+    expected = published_sha256(asset)
+    if expected is None:
+        log.warning("%s: the release publishes no checksum; not verified.", path.name)
+        return
+    actual = actual or _sha256(path)
+    if actual != expected:
+        path.unlink(missing_ok=True)
+        raise ValueError(
+            f"{path.name} does not match the checksum GitHub publishes for it "
+            f"(expected {expected[:12]}..., got {actual[:12]}...). The download "
+            "was deleted; try again."
+        )
+    log.info("%s: SHA-256 matches the published checksum.", path.name)
 
 
 def _sha256(path: Path) -> str:
-    """SHA-256 of a file, logged so a download can be checked by hand."""
+    """SHA-256 of a file."""
     import hashlib
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -251,7 +285,8 @@ def download_hashcat(
     dest_dir.mkdir(parents=True, exist_ok=True)
     archive_path = dest_dir / filename
 
-    _download_file(url, archive_path, on_progress, is_cancelled)
+    digest = _download_file(url, archive_path, on_progress, is_cancelled)
+    verify_download(archive_path, asset, digest)
 
     # Extract
     log.info("Extracting %s...", filename)
@@ -334,7 +369,8 @@ def download_jtr(
     dest_dir.mkdir(parents=True, exist_ok=True)
     archive_path = dest_dir / filename
 
-    _download_file(url, archive_path, on_progress, is_cancelled)
+    digest = _download_file(url, archive_path, on_progress, is_cancelled)
+    verify_download(archive_path, asset, digest)
 
     log.info("Extracting %s...", filename)
     _safe_extract_zip(archive_path, dest_dir)

@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Attack queue** — hashcat steps run one after another on the same target, ending early when everything is cracked; built-in ladders, saved queues, result rows tagged with their step; Save & exit and Restore continue from the running step
 - **Attack profiles** — the built-in ladders as one-click cards with a plain description and an estimated time on the selected device; Measure speed benchmarks the hash mode; the queue shows per-step and total time estimates
 - **Command preview** — the exact hashcat/john command before Start (one per queue step), with Explain (each option in plain words) and Copy
+- **Packages for Windows and Linux** — a tag builds a portable Windows zip, a Linux AppImage and tar.gz with the Shatter icon, checks that each starts, and publishes them with SHA256SUMS; the Linux build uses the system's WebKitGTK and keeps data in `~/.local/share/shatter`
+- **Verified tool downloads** — hashcat and John downloads are checked against the SHA-256 GitHub publishes for the release asset; a mismatch deletes the file
 - **Frontend cleanup** — the precompiled Tailwind build is removed (plain `shatter.css`); `app.js` is split into scripts under `ui/web/js/`; `DESIGN.md` documents the design system
 - **Accessibility** — looping animations no longer flicker with reduced motion; the confirm dialog keeps and returns focus; segmented controls take arrow keys; fields, buttons and chips have 3:1 borders
 - **Smaller fonts** — the bundled fonts ship as WOFF2 (1.5 MB to 0.5 MB)
