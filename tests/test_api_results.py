@@ -41,6 +41,7 @@ def _mgr_with_rows():
     mgr.resolve_engine = lambda s, m: "hashcat"
     mgr.last_results = c.rows
     mgr.results_have_accounts = True
+    mgr.queue_for = lambda path: None   # a plain restore, not a queue
     return mgr, c
 
 
