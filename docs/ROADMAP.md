@@ -206,6 +206,13 @@ Small, independent fixes; good first issues.
   john is found on PATH.
 - `import re` placement in `core/jtr_engine.py`.
 
+## 12. Demo GIFs for the README (after everything above)
+
+Requested by the owner. Short looping GIFs recorded from the real app with
+sample data: paste a hash and crack it, a hash list filling the results table,
+an attack queue walking its steps. Small files (a few MB each), placed in
+`docs/media/` and shown near the top of the README.
+
 ---
 
 ## Suggested order
@@ -217,3 +224,8 @@ Small, independent fixes; good first issues.
 4. Attack queue (4) and session manager (7).
 5. Frontend cleanup (9) before the UI grows further.
 6. Packaging (10) when a release is planned.
+7. Demo GIFs (12) last, once the UI is final.
+
+Bugs found on the way are fixed as they come; Windows is tested in one
+batch at the end, with CI covering unit and frontend tests on Windows for
+every PR.
