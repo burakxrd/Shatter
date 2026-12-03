@@ -15,7 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Attack profiles** — the built-in ladders as one-click cards with a plain description and an estimated time on the selected device; Measure speed benchmarks the hash mode; the queue shows per-step and total time estimates
 - **Command preview** — the exact hashcat/john command before Start (one per queue step), with Explain (each option in plain words) and Copy
 - **Frontend cleanup** — the precompiled Tailwind build is removed (plain `shatter.css`); `app.js` is split into scripts under `ui/web/js/`; `DESIGN.md` documents the design system
-- **Accessibility** — looping animations no longer flicker with reduced motion; the confirm dialog keeps and returns focus; segmented controls take arrow keys
+- **Accessibility** — looping animations no longer flicker with reduced motion; the confirm dialog keeps and returns focus; segmented controls take arrow keys; fields, buttons and chips have 3:1 borders
+- **Smaller fonts** — the bundled fonts ship as WOFF2 (1.5 MB to 0.5 MB)
 - **Hash type candidates** — every hashcat mode that matches a hash is shown as a chip; a picked mode is remembered for that format; hash lists are detected from their first lines, and mixed lists ask for the mode instead of guessing
 - **Saved sessions** — a Sessions view lists saved runs and queues (mode, attack, target, progress, date) with Resume and Delete; replaces the Restore file dialog (still available as Open file…)
 - **Increment for masks** — mask and hybrid attacks can try the mask's shorter beginnings (lengths min–max)

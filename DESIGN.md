@@ -8,6 +8,8 @@ colors:
   surface-high: "#252321"
   line: "rgba(255, 244, 230, 0.07)"
   line-strong: "rgba(255, 244, 230, 0.14)"
+  control-line: "#6b665f"
+  control-line-hover: "#8a857d"
   text: "#ece9e4"
   text-dim: "#a8a39b"
   text-faint: "#8a857d"
@@ -141,7 +143,8 @@ A warm-neutral dark palette with a single ember accent; status colors are reserv
 - **Surface** (#151413): panels.
 - **Surface Raised** (#1c1b19): buttons, toasts, dialogs, table row hover.
 - **Surface High** (#252321): hover on raised things, the checked segment, tooltips.
-- **Hairline** (rgba(255, 244, 230, 0.07)) and **Hairline Strong** (rgba(255, 244, 230, 0.14)): panel borders and control borders.
+- **Hairline** (rgba(255, 244, 230, 0.07)) and **Hairline Strong** (rgba(255, 244, 230, 0.14)): panel, tooltip, toast and dialog borders.
+- **Control Edge** (#6b665f) and **Control Edge Hover** (#8a857d): the border of anything you can operate (fields, buttons, segments, chips); 3.2:1 on Surface and 3.5:1 on Ink, so a control's edge meets WCAG 1.4.11.
 - **Bone** (#ece9e4): primary text, 15.2:1 on Surface.
 - **Ash** (#a8a39b): secondary text and labels, 7.3:1 on Surface.
 - **Smoke** (#8a857d): timestamps, hints and placeholders only, 5.0:1 on Surface (4.3:1 on Surface High, so never put it there at rest).
@@ -159,8 +162,8 @@ A warm-neutral dark palette with a single ember accent; status colors are reserv
 
 ## Typography
 
-**Interface Font:** Inter (with system-ui, sans-serif), bundled.
-**Mono Font:** JetBrains Mono (with Consolas, monospace), bundled.
+**Interface Font:** Inter (with system-ui, sans-serif), bundled as WOFF2.
+**Mono Font:** JetBrains Mono (with Consolas, monospace), bundled as WOFF2.
 
 **Character:** a neutral, legible sans for words, and a mono with tabular numerals for anything the person might copy or compare: hashes, commands, paths, modes, speeds.
 
@@ -202,15 +205,15 @@ Small, consistent corners: 6px for controls (buttons, inputs, segments), 8px for
 
 ### Buttons
 - **Shape:** gently rounded (6px), 32px tall (28px small).
-- **Default:** Surface Raised fill, Hairline Strong border, Bone text, 500 weight.
-- **Hover / Focus:** fill steps to Surface High; focus is a 2px ember outline with 2px offset.
+- **Default:** Surface Raised fill, Control Edge border, Bone text, 500 weight.
+- **Hover / Focus:** fill steps to Surface High and the border to Control Edge Hover; focus is a 2px ember outline with 2px offset.
 - **Primary:** ember fill, Char text, 40px tall, 600 weight; one per screen.
 - **Ghost:** no fill or border, Ash text; for secondary actions in panel heads (Hide, Clear).
 - **Danger:** Danger text on a 10% danger fill with a danger line.
 - **Disabled:** 55% opacity, not-allowed cursor.
 
 ### Chips
-- **Style:** pill, 12px text, Hairline border, Ash text; used for hash type candidates.
+- **Style:** pill, 12px text, at least 24px tall, Control Edge border, Ash text; used for hash type candidates.
 - **State:** the picked chip gets an ember border, Ember Soft fill and Bone text; `aria-pressed` carries the state.
 
 ### Panels
@@ -220,12 +223,12 @@ Small, consistent corners: 6px for controls (buttons, inputs, segments), 8px for
 - **Internal Padding:** 18px 20px; the head row has a 13px title and ghost actions on the right.
 
 ### Inputs / Fields
-- **Style:** Ink well, Hairline Strong border, 6px radius, 34px tall; placeholders in Smoke.
+- **Style:** Ink well, Control Edge border, 6px radius, 34px tall; placeholders in Smoke.
 - **Focus:** the border turns ember with a 3px Ember Soft ring.
 - **Disabled:** 55% opacity.
 
 ### Segmented control
-- **Style:** an Ink track with a Hairline Strong border and 2px inset; the checked option gets Surface High. It is a radio group: arrow keys, Home and End move the choice, and only the checked option is in the Tab order.
+- **Style:** an Ink track with a Control Edge border and 2px inset; the checked option gets Surface High. It is a radio group: arrow keys, Home and End move the choice, and only the checked option is in the Tab order.
 
 ### Navigation
 - **Style:** 40px icon buttons on the rail, Smoke at rest, Bone on hover. The current view is ember with a 2px ember bar on the left edge.
@@ -239,6 +242,7 @@ Small, consistent corners: 6px for controls (buttons, inputs, segments), 8px for
 - **Do** keep one filled ember button per screen (Ember Budget Rule).
 - **Do** use mono with tabular numerals for hashes, commands, paths and numbers.
 - **Do** show the exact hashcat flags one level down (command panel, info tips) under a plain-language label.
+- **Do** give every control a Control Edge border (3:1), not a hairline.
 - **Do** give every state a visible form: hover, focus (2px ember outline), disabled (55%), loading, empty.
 
 ### Don't:

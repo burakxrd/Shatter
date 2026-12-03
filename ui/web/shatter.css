@@ -5,12 +5,12 @@
 
 /* ── Fonts (bundled, offline) ── */
 
-@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/inter-400.ttf') format('truetype'); }
-@font-face { font-family: 'Inter'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/inter-500.ttf') format('truetype'); }
-@font-face { font-family: 'Inter'; font-style: normal; font-weight: 600; font-display: swap; src: url('fonts/inter-600.ttf') format('truetype'); }
-@font-face { font-family: 'Inter'; font-style: normal; font-weight: 700; font-display: swap; src: url('fonts/inter-700.ttf') format('truetype'); }
-@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/jetbrains-mono-400.ttf') format('truetype'); }
-@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/jetbrains-mono-500.ttf') format('truetype'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/inter-400.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/inter-500.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 600; font-display: swap; src: url('fonts/inter-600.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 700; font-display: swap; src: url('fonts/inter-700.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/jetbrains-mono-400.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/jetbrains-mono-500.woff2') format('woff2'); }
 
 /* ── Reset ──
  * What the components assume from the browser: border-box sizing, no
@@ -61,6 +61,10 @@ input, textarea, .selectable { user-select: text; }
     --surface-3: #252321;
     --line: rgba(255, 244, 230, 0.07);
     --line-strong: rgba(255, 244, 230, 0.14);
+    /* Borders that mark a control (fields, buttons, segments, chips):
+     * 3.2:1 on --surface, 3.5:1 on --bg (WCAG 1.4.11). */
+    --control-line: #6b665f;
+    --control-line-hover: #8a857d;
 
     --text: #ece9e4;
     --text-dim: #a8a39b;   /* 7.4:1 on --surface */
@@ -265,13 +269,13 @@ body.logs-open .main { margin-right: 420px; }
     padding: 0 10px;
     background: var(--bg);
     color: var(--text);
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--control-line);
     border-radius: var(--radius-sm);
     font: inherit;
     transition: border-color 150ms, box-shadow 150ms;
 }
 .input::placeholder { color: var(--text-faint); }
-.input:hover, .select:hover { border-color: rgba(255, 244, 230, 0.22); }
+.input:hover, .select:hover { border-color: var(--control-line-hover); }
 .input:focus, .select:focus {
     outline: none;
     border-color: var(--accent);
@@ -338,7 +342,7 @@ body.logs-open .main { margin-right: 420px; }
     height: 32px;
     padding: 0 12px;
     border-radius: var(--radius-sm);
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--control-line);
     background: var(--surface-2);
     color: var(--text);
     font: inherit;
@@ -349,7 +353,7 @@ body.logs-open .main { margin-right: 420px; }
     transition: background 150ms, border-color 150ms, color 150ms;
 }
 .btn svg { width: 15px; height: 15px; flex-shrink: 0; }
-.btn:hover { background: var(--surface-3); border-color: rgba(255, 244, 230, 0.22); }
+.btn:hover { background: var(--surface-3); border-color: var(--control-line-hover); }
 .btn:active { background: #2c2a27; }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
@@ -382,7 +386,7 @@ body.logs-open .main { margin-right: 420px; }
     padding: 2px;
     gap: 2px;
     background: var(--bg);
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--control-line);
     border-radius: var(--radius-sm);
 }
 .seg button {
@@ -891,7 +895,7 @@ body.logs-open .main { margin-right: 420px; }
 /* ── Hash type candidates ── */
 .mode-candidates { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; }
 .mode-candidates .cand-label { color: var(--text-dim); margin-right: 2px; }
-.cand-chip { font: inherit; font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text-dim); cursor: pointer; }
-.cand-chip:hover { color: var(--text); border-color: var(--text-dim); }
+.cand-chip { font: inherit; font-size: 12px; min-height: 24px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--control-line); background: transparent; color: var(--text-dim); cursor: pointer; }
+.cand-chip:hover { color: var(--text); border-color: var(--control-line-hover); }
 .cand-chip.is-active { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .cand-chip:disabled { opacity: 0.55; cursor: not-allowed; }

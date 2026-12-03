@@ -175,8 +175,10 @@ Implemented on `feat/frontend-cleanup`:
 - Line endings were already LF with a `.gitattributes`.
 - An impeccable audit (17/20) found and fixed a reduced-motion flicker, the
   confirm dialog's focus handling and the radio groups' keyboard support.
-  Left for later (visual changes): control border contrast (1.5:1, WCAG
-  wants 3:1), WOFF2 fonts, 22px candidate chips.
+  Then, on the owner's word: control borders raised to 3:1 (a
+  `--control-line` token), fonts converted to WOFF2 (1.5 MB to 0.5 MB),
+  and candidate chips given a 24px minimum (measured: they were already
+  25px).
 - `DESIGN.md` records the design system ("The Night Shift Console").
 
 ## 10. Packaging and distribution (~1–2 days)

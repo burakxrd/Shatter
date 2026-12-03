@@ -258,6 +258,18 @@
         "displayName": "Close Red",
         "canonical": "#c42b1c",
         "tonalRamp": []
+      },
+      "control-line": {
+        "role": "neutral",
+        "displayName": "Control Edge",
+        "canonical": "#6b665f",
+        "tonalRamp": []
+      },
+      "control-line-hover": {
+        "role": "neutral",
+        "displayName": "Control Edge Hover",
+        "canonical": "#8a857d",
+        "tonalRamp": []
       }
     },
     "typographyMeta": {
@@ -347,7 +359,7 @@
       "refersTo": "button",
       "description": "Default action button: raised fill, hairline border.",
       "html": "<button class=\"ds-btn\">Load hash list</button>",
-      "css": ".ds-btn{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:6px;border:1px solid rgba(255,244,230,.14);background:#1c1b19;color:#ece9e4;font:500 13px Inter,system-ui,sans-serif;cursor:pointer;transition:background 150ms,border-color 150ms}.ds-btn:hover{background:#252321;border-color:rgba(255,244,230,.22)}.ds-btn:focus-visible{outline:2px solid #f97316;outline-offset:2px}"
+      "css": ".ds-btn{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:6px;border:1px solid #6b665f;background:#1c1b19;color:#ece9e4;font:500 13px Inter,system-ui,sans-serif;cursor:pointer;transition:background 150ms,border-color 150ms}.ds-btn:hover{background:#252321;border-color:#8a857d}.ds-btn:focus-visible{outline:2px solid #f97316;outline-offset:2px}"
     },
     {
       "name": "Primary Button",
@@ -371,7 +383,7 @@
       "refersTo": "input",
       "description": "Text field: ink well, hairline border, ember focus ring.",
       "html": "<input class=\"ds-input\" placeholder=\"?u?l?l?l?l?d?d\">",
-      "css": ".ds-input{width:260px;height:34px;padding:0 10px;border-radius:6px;border:1px solid rgba(255,244,230,.14);background:#0c0b0a;color:#ece9e4;font:13px 'JetBrains Mono',Consolas,monospace;transition:border-color 150ms,box-shadow 150ms}.ds-input::placeholder{color:#8a857d}.ds-input:focus{outline:none;border-color:#f97316;box-shadow:0 0 0 3px rgba(249,115,22,.12)}"
+      "css": ".ds-input{width:260px;height:34px;padding:0 10px;border-radius:6px;border:1px solid #6b665f;background:#0c0b0a;color:#ece9e4;font:13px 'JetBrains Mono',Consolas,monospace;transition:border-color 150ms,box-shadow 150ms}.ds-input::placeholder{color:#8a857d}.ds-input:focus{outline:none;border-color:#f97316;box-shadow:0 0 0 3px rgba(249,115,22,.12)}"
     },
     {
       "name": "Candidate Chip",
@@ -379,7 +391,7 @@
       "refersTo": "chip",
       "description": "Hash type candidates; the picked one is ember-tinted.",
       "html": "<span class=\"ds-chips\"><button class=\"ds-chip\">MD5 (m=0)</button><button class=\"ds-chip is-active\">NTLM (m=1000)</button></span>",
-      "css": ".ds-chips{display:inline-flex;gap:6px}.ds-chip{padding:3px 9px;border-radius:999px;border:1px solid rgba(255,244,230,.07);background:transparent;color:#a8a39b;font:12px Inter,system-ui,sans-serif;cursor:pointer}.ds-chip:hover{color:#ece9e4;border-color:#a8a39b}.ds-chip.is-active{color:#ece9e4;border-color:#f97316;background:rgba(249,115,22,.12)}"
+      "css": ".ds-chips{display:inline-flex;gap:6px}.ds-chip{padding:3px 9px;border-radius:999px;border:1px solid #6b665f;min-height:24px;background:transparent;color:#a8a39b;font:12px Inter,system-ui,sans-serif;cursor:pointer}.ds-chip:hover{color:#ece9e4;border-color:#a8a39b}.ds-chip.is-active{color:#ece9e4;border-color:#f97316;background:rgba(249,115,22,.12)}"
     },
     {
       "name": "Segmented Control",
@@ -387,7 +399,7 @@
       "refersTo": "segmented",
       "description": "Radio group for the engine (Auto / Hashcat / John).",
       "html": "<div class=\"ds-seg\" role=\"radiogroup\"><button role=\"radio\" aria-checked=\"true\">Auto</button><button role=\"radio\" aria-checked=\"false\">Hashcat</button><button role=\"radio\" aria-checked=\"false\">John</button></div>",
-      "css": ".ds-seg{display:inline-flex;padding:2px;gap:2px;background:#0c0b0a;border:1px solid rgba(255,244,230,.14);border-radius:6px}.ds-seg button{height:26px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:#a8a39b;font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.ds-seg button:hover{color:#ece9e4}.ds-seg button[aria-checked=true]{background:#252321;color:#ece9e4}"
+      "css": ".ds-seg{display:inline-flex;padding:2px;gap:2px;background:#0c0b0a;border:1px solid #6b665f;border-radius:6px}.ds-seg button{height:26px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:#a8a39b;font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.ds-seg button:hover{color:#ece9e4}.ds-seg button[aria-checked=true]{background:#252321;color:#ece9e4}"
     },
     {
       "name": "Panel",
@@ -434,6 +446,7 @@
       "**Do** keep one filled ember button per screen (Ember Budget Rule).",
       "**Do** use mono with tabular numerals for hashes, commands, paths and numbers.",
       "**Do** show the exact hashcat flags one level down (command panel, info tips) under a plain-language label.",
+      "**Do** give every control a Control Edge border (3:1), not a hairline.",
       "**Do** give every state a visible form: hover, focus (2px ember outline), disabled (55%), loading, empty."
     ],
     "donts": [
