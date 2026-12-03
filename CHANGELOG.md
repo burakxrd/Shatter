@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Potfile hits for a whole list are shown before and after the run; a list that is already fully cracked is not run again
 - **Attack queue** — hashcat steps run one after another on the same target, ending early when everything is cracked; built-in ladders, saved queues, result rows tagged with their step; Save & exit and Restore continue from the running step
 - **Attack profiles** — the built-in ladders as one-click cards with a plain description and an estimated time on the selected device; Measure speed benchmarks the hash mode; the queue shows per-step and total time estimates
+- **Command preview** — the exact hashcat/john command before Start (one per queue step), with Explain (each option in plain words) and Copy
 - **Increment for masks** — mask and hybrid attacks can try the mask's shorter beginnings (lengths min–max)
 - CI runs the tests on Windows as well
 

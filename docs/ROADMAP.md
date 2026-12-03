@@ -139,12 +139,13 @@ the rules and the mask's inner loop. Speeds come from a one-mode benchmark
 (Measure speed) or the Speed test, cached in `temp/speeds.json`. Design:
 `docs/superpowers/specs/2026-12-03-attack-profiles-design.md`.
 
-## 6. Command preview (~0.5 day)
+## 6. Command preview — done (2026-12-03)
 
-Show the exact hashcat or john command before Start, with a copy button.
-Learners see what each option does; experts can check and reuse it in a
-terminal. The backend already builds the argv; expose a `preview_command`
-API that runs the same builder without starting anything.
+Implemented on `feat/command-preview`: a Command panel above Start with the
+exact command (one per queue step), Explain and Copy, and the error Start
+would give. `core/command_preview.py` runs the engines' own argv builders on
+throwaway engine objects, so nothing is written, deleted or changed. Design:
+`docs/superpowers/specs/2026-12-03-command-preview-design.md`.
 
 ## 7. Session manager (~1 day)
 

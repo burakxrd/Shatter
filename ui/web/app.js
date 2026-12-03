@@ -404,6 +404,7 @@ class HashcatBridge {
     deleteLadder(name) { return this._call('delete_ladder', name); }
     estimateSteps(steps, mode, device, opts) { return this._call('estimate_steps', steps, mode, device, opts); }
     measureSpeed(mode, device, optimized) { return this._call('measure_speed', mode, device, optimized); }
+    previewCommand(settings, steps) { return this._call('preview_command', settings, steps); }
     stopCrack() { return this._call('stop_crack'); }
     pauseCrack() { return this._call('pause_crack'); }
     resumeCrack() { return this._call('resume_crack'); }
@@ -485,6 +486,7 @@ class SettingsStore {
         cfg.jtr_path = this.jtrPath;
         cfg.queue = queue.steps;
         cfg.profiles_hidden = !!this.profilesHidden;
+        cfg.command_hidden = !!this.commandHidden;
         scheduleEstimates();
         safeStorageSet('shatter_settings_backup', JSON.stringify(cfg));
 
@@ -518,6 +520,8 @@ class SettingsStore {
         if (['auto', 'yes', 'no'].includes(cfg.usernames)) this.usernames = cfg.usernames;
         this.profilesHidden = !!cfg.profiles_hidden;
         applyProfilesHidden();
+        this.commandHidden = !!cfg.command_hidden;
+        applyCommandHidden();
         if (Array.isArray(cfg.queue)) {
             queue.steps = cfg.queue;
             queue.states = cfg.queue.map(() => 'waiting');
@@ -925,6 +929,7 @@ document.getElementById('hash-input').addEventListener('input', (e) => {
         setAlgo(ALGO_EMPTY);
         if (_hashDetectTimer) clearTimeout(_hashDetectTimer);
         _lastManualWarningShown = false;
+        store.save();   // also refreshes the command panel and estimates
         return;
     }
 
@@ -1523,7 +1528,7 @@ let measureStopped = false;   // the user pressed Stop measuring
 /** Refresh the estimates shortly after the form, queue or speed changes. */
 function scheduleEstimates() {
     if (_estimateTimer) clearTimeout(_estimateTimer);
-    _estimateTimer = setTimeout(() => { _estimateTimer = null; refreshEstimates(); }, 300);
+    _estimateTimer = setTimeout(() => { _estimateTimer = null; refreshEstimates(); refreshCommand(); }, 300);
 }
 
 /** The hash mode, device and run options the estimates are for; mode null
@@ -1696,6 +1701,92 @@ function toggleProfiles() {
     store.save();
 }
 
+// ── Command preview ──
+
+let _commandSeq = 0;
+let commandExplainOpen = false;
+let commandTexts = [];
+
+/** Ask the backend for the command(s) Start would run, and show them. */
+async function refreshCommand() {
+    if (store.commandHidden) return;
+    const seq = ++_commandSeq;
+    const steps = queue.steps.length ? queue.steps : null;
+    const res = await bridge.previewCommand(store.getSettingsObject(), steps);
+    if (seq !== _commandSeq || !res) return;
+    renderCommand(res);
+}
+
+function renderCommand(res) {
+    const list = document.getElementById('command-list');
+    const blocks = res.commands.map((c) => {
+        const block = document.createElement('div');
+        block.className = 'command-block';
+        const label = document.createElement('div');
+        label.className = 'command-label';
+        label.textContent = c.label || '';
+        label.classList.toggle('hidden', !c.label);
+        const code = document.createElement('code');
+        code.className = 'command-text mono';
+        code.textContent = c.text;
+        const explain = document.createElement('dl');
+        explain.className = 'command-explain';
+        explain.classList.toggle('hidden', !commandExplainOpen);
+        explain.replaceChildren(...c.parts.map((p) => {
+            const row = document.createElement('div');
+            row.className = 'command-part';
+            const dt = document.createElement('dt');
+            dt.className = 'mono';
+            dt.textContent = p.text;
+            const dd = document.createElement('dd');
+            dd.textContent = p.help;
+            row.append(dt, dd);
+            return row;
+        }));
+        block.append(label, code, explain);
+        return block;
+    });
+    list.replaceChildren(...blocks);
+    commandTexts = res.commands.map((c) => c.text);
+    const err = document.getElementById('command-error');
+    err.textContent = res.error || '';
+    err.classList.toggle('hidden', !res.error);
+    document.getElementById('command-notes').textContent = (res.notes || []).join(' ');
+    document.getElementById('btn-copy-command').disabled = commandTexts.length === 0;
+    document.getElementById('btn-explain-command').disabled = commandTexts.length === 0;
+}
+
+async function copyCommand() {
+    if (!commandTexts.length) return;
+    await copyText(commandTexts.join('\n'));
+    showToast(commandTexts.length > 1 ? 'Commands copied.' : 'Command copied.', 'success');
+}
+
+function toggleCommandExplain() {
+    commandExplainOpen = !commandExplainOpen;
+    document.getElementById('btn-explain-command').setAttribute('aria-pressed', String(commandExplainOpen));
+    for (const b of document.getElementById('command-list').children) {
+        b.children[2].classList.toggle('hidden', !commandExplainOpen);
+    }
+}
+
+function applyCommandHidden() {
+    const hidden = !!store.commandHidden;
+    document.getElementById('command-body').classList.toggle('hidden', hidden);
+    const btn = document.getElementById('btn-command-toggle');
+    btn.textContent = hidden ? 'Show' : 'Hide';
+    btn.setAttribute('aria-expanded', String(!hidden));
+    document.getElementById('btn-copy-command').classList.toggle('hidden', hidden);
+    document.getElementById('btn-explain-command').classList.toggle('hidden', hidden);
+}
+
+function toggleCommandPanel() {
+    store.commandHidden = !store.commandHidden;
+    applyCommandHidden();
+    if (!store.commandHidden) refreshCommand();
+    store.save();
+}
+
 // Close the ladder menu on a click elsewhere or Escape.
 document.addEventListener('click', (e) => {
     const wrap = document.getElementById('ladder-menu').parentElement;
@@ -1743,6 +1834,8 @@ window.onCrackDone = async function () {
     isCracking = false;
     queueRunning = false;
     setFormLocked(false);
+    // Save & exit may have left a checkpoint: the command and its session change.
+    scheduleEstimates();
 
     // The backend's result rows are the only source: one account gets the
     // big reveal, a list keeps its table.

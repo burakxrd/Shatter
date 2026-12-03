@@ -463,6 +463,70 @@ const scenarios = {
         assert(st === 'waiting · ≈ about 2 days', st);
         assert(byId('queue-count').textContent === '2 steps · ≈ about 2 days', byId('queue-count').textContent);
     },
+    // Command preview: the command text, notes and the explain list.
+    async command_preview_renders() {
+        let args;
+        api.preview_command = async (settings, steps) => { args = [settings, steps];
+            return { success: true, error: null, data: { engine: 'hashcat', error: null,
+                notes: ['Shatter writes the pasted hashes to target_shatter.txt when you press Start.'],
+                commands: [{ label: '', argv: ['hashcat', '-a', '0'], text: 'hashcat -a 0',
+                             parts: [{ text: 'hashcat', help: 'The hashcat program.' },
+                                     { text: '-a 0', help: 'Attack mode 0 (wordlist).' }] }] } }; };
+        byId('hash-input').value = '5f4dcc3b5aa765d61d8327deb882cf99';
+        await sandbox.refreshCommand();
+        assert(args[1] === null, 'steps sent for an empty queue');
+        const list = byId('command-list');
+        assert(list.children.length === 1, `blocks: ${list.children.length}`);
+        const block = list.children[0];
+        assert(block.children[1].textContent === 'hashcat -a 0', block.children[1].textContent);
+        const explain = block.children[2];
+        assert(explain.classList.contains('hidden'), 'explain open by default');
+        assert(explain.children[1].children[1].textContent === 'Attack mode 0 (wordlist).', 'help text');
+        assert(/target_shatter/.test(byId('command-notes').textContent), 'note missing');
+        sandbox.toggleCommandExplain();
+        assert(!byId('command-list').children[0].children[2].classList.contains('hidden'), 'explain not opened');
+    },
+    async command_error_shown() {
+        api.preview_command = async () => ({ success: true, error: null, data: {
+            engine: 'hashcat', commands: [], notes: [], error: 'Session "x" already has a saved checkpoint.' } });
+        await sandbox.refreshCommand();
+        assert(/checkpoint/.test(byId('command-error').textContent), byId('command-error').textContent);
+        assert(!byId('command-error').classList.contains('hidden'), 'error hidden');
+        assert(byId('btn-copy-command').disabled, 'copy enabled without a command');
+    },
+    async command_copy() {
+        let copied;
+        sandbox.navigator.clipboard.writeText = async (t) => { copied = t; };
+        api.preview_command = async () => ({ success: true, error: null, data: { engine: 'hashcat',
+            error: null, notes: [], commands: [
+                { label: 'Step 1', argv: [], text: 'hashcat a', parts: [] },
+                { label: 'Step 2', argv: [], text: 'hashcat b', parts: [] }] } });
+        await sandbox.refreshCommand();
+        await sandbox.copyCommand();
+        assert(copied === 'hashcat a\nhashcat b', JSON.stringify(copied));
+        assert(toasts.some(([m]) => /copied/i.test(m)), JSON.stringify(toasts));
+    },
+    async command_hidden_skips_preview() {
+        let calls = 0;
+        api.preview_command = async () => { calls++; return { success: true, error: null,
+            data: { engine: 'hashcat', error: null, notes: [], commands: [] } }; };
+        sandbox.toggleCommandPanel();
+        await sandbox.refreshCommand();
+        assert(calls === 0, 'preview asked while hidden');
+        sandbox.toggleCommandPanel();
+        await frame();
+        assert(calls === 1, `preview not asked when shown again: ${calls}`);
+    },
+    // After a run (Save & exit may have made a checkpoint) the command is asked again.
+    async command_refreshes_after_run() {
+        let calls = 0;
+        api.preview_command = async () => { calls++; return { success: true, error: null,
+            data: { engine: 'hashcat', error: null, notes: [], commands: [] } }; };
+        api.get_potfile = async () => ({ success: true, error: null, data: [] });
+        await sandbox.onCrackDone();
+        await new Promise((r) => setTimeout(r, 400));
+        assert(calls >= 1, 'preview not refreshed after the run');
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
         api.stop_crack = async () => ({ success: true, data: {}, error: null });

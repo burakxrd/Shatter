@@ -134,3 +134,17 @@ def test_benchmark_stores_speeds(mgr, speeds):
     api.run_benchmark("1")
     _join()
     assert est.get_speed("1000", "1", "optimized") == pytest.approx(31239.8e6)
+
+
+def test_preview_command_passes_through(mgr, monkeypatch):
+    import core.command_preview as cp
+    seen = {}
+
+    def fake(m, h, mv, settings, steps):
+        seen.update(h=h, mv=mv, steps=steps)
+        return {"engine": "hashcat", "commands": [], "notes": [], "error": "x"}
+    monkeypatch.setattr(cp, "preview", fake)
+    r = FakeApi(mgr).preview_command({"hash": "abc", "m_value": "0"}, [])
+    assert r["success"] and r["data"]["error"] == "x"
+    assert seen == {"h": "abc", "mv": "0", "steps": None}
+    assert not FakeApi(mgr).preview_command("nope")["success"]

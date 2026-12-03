@@ -801,3 +801,19 @@ body.logs-open .main { margin-right: 420px; }
 .profile-desc { flex: 1; color: var(--text-dim); font-size: 12px; line-height: 1.45; }
 .profile-time { color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; min-height: 1.45em; }
 .profile-card .btn { align-self: flex-start; }
+
+/* ── Command preview ── */
+.command-list { display: flex; flex-direction: column; gap: 10px; }
+.command-label { color: var(--text-dim); font-size: 12px; margin-bottom: 4px; }
+.command-text {
+    display: block; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--bg); color: var(--text); font-size: 12px; line-height: 1.5;
+    white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+.command-explain { margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }
+.command-part { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 12px; font-size: 12px; }
+.command-part dt { color: var(--text); overflow-wrap: anywhere; }
+.command-part dd { margin: 0; color: var(--text-dim); }
+.command-notes { margin-top: 8px; color: var(--text-dim); font-size: 12px; }
+.command-notes:empty { display: none; }
+.command-error { color: var(--danger, #e5484d); font-size: 12px; }

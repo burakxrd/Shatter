@@ -214,6 +214,21 @@ class CrackMixin:
         self._spawn_worker(self._crack_manager.run_benchmark, (device_id, _out, _done), _done)
         return _ok({"status": "running"})
 
+    def preview_command(self, settings: dict, steps: list | None = None) -> dict:
+        """The command(s) Start would run for these settings (and queue steps).
+
+        A problem Start would report comes back as data["error"], not as an
+        error envelope: the page shows it in the command panel, without a toast.
+        """
+        from core.command_preview import preview
+        if not isinstance(settings, dict):
+            return _err("Settings must be an object.")
+        if steps is not None and (not isinstance(steps, list)
+                                  or not all(isinstance(s, dict) for s in steps)):
+            return _err("Steps must be a list of attack steps.")
+        return _ok(preview(self._crack_manager, settings.get("hash", ""),
+                           settings.get("m_value", "0"), settings, steps or None))
+
     def estimate_steps(self, steps: list, mode: str, device_id: str,
                        opts: dict | None = None) -> dict:
         """Candidates and estimated time per step for the given hash mode and

@@ -1,6 +1,8 @@
 """tests/test_hashlist.py — hash list model and username detection."""
 
 import sys
+
+import pytest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -71,3 +73,20 @@ def test_john_input_labels_plain_lists(tmp_path):
     hl = load_hashlist("aaa\nbbb\n", "0")
     out = write_john_input(hl, None, tmp_path / "j.txt")
     assert out.read_text() == "#1:aaa\n#2:bbb\n"
+
+
+@pytest.mark.parametrize("text,mode,usernames", [
+    ("alice:5f4dcc3b5aa765d61d8327deb882cf99\nbob:5f4dcc3b5aa765d61d8327deb882cf99\n", "0", "auto"),
+    ("alice:5f4dcc3b5aa765d61d8327deb882cf99\n5f4dcc3b5aa765d61d8327deb882cf99\n", "0", "auto"),
+    ("Administrator:500:aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0:::\n", "1000", "auto"),
+    ("root:$6$abc$def:19000:0:99999:7:::\n", "1800", "auto"),
+    ("a:b\n", "5600", "auto"),
+    ("5f4dcc3b5aa765d61d8327deb882cf99\n", "0", "yes"),
+    ("", "0", "auto"),
+])
+def test_scan_kind_matches_load(text, mode, usernames):
+    from core.hashlist import load_hashlist, scan_kind
+    hl = load_hashlist(text, mode, usernames)
+    kind, colon = scan_kind(text.splitlines(), mode, usernames)
+    assert kind == hl.kind
+    assert colon == any(":" in ln for ln in text.splitlines())

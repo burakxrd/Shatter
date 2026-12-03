@@ -113,3 +113,40 @@ def test_jtr_disable_potfile_uses_a_scratch_pot(tmp_path, monkeypatch):
     cmd = _jtr(tmp_path)._build_jtr_cmd(None, {"disable_potfile": True, "session_name": "s"}, Path("/h.txt"))
     pot = next(a for a in cmd if a.startswith("--pot="))
     assert Path(pot[len("--pot="):]).parent == tmp_path
+
+
+def test_jtr_build_cmd_leaves_scratch_pot_alone(tmp_path, monkeypatch):
+    """Building the argv (also done by the command preview) deletes nothing."""
+    import core.jtr_engine as je
+    monkeypatch.setattr(je, "TEMP_DIR", tmp_path)
+    pot = tmp_path / "jtr_s.pot"
+    pot.write_text("x")
+    _jtr(tmp_path)._build_jtr_cmd(None, {"disable_potfile": True, "session_name": "s"}, Path("/h.txt"))
+    assert pot.exists()
+
+
+def test_jtr_run_starts_with_a_fresh_scratch_pot(tmp_path, monkeypatch):
+    import core.jtr_engine as je
+    from unittest.mock import MagicMock
+    monkeypatch.setattr(je, "TEMP_DIR", tmp_path)
+    pot = tmp_path / "jtr_s.pot"
+    pot.write_text("old")
+    eng = _jtr(tmp_path)
+    seen = {}
+    eng.process.stream_process = lambda cmd, **k: seen.setdefault("exists", pot.exists()) and 0 or 0
+    eng.set_callbacks(MagicMock(), MagicMock())
+    eng.run_crack("5f4dcc3b5aa765d61d8327deb882cf99", None,
+                  {"disable_potfile": True, "session_name": "s", "attack_mode": "0"})
+    assert seen["exists"] is False
+
+
+def test_john_input_path_matches_writer(tmp_path):
+    from core.hashlist import load_hashlist, john_input_path, write_john_input
+    orig = tmp_path / "list.txt"
+    orig.write_text("u:$1$x$y\n")
+    for text, original in (("5f4dcc3b5aa765d61d8327deb882cf99\n", None),
+                           ("alice:5f4dcc3b5aa765d61d8327deb882cf99\n", orig),
+                           ("alice:5f4dcc3b5aa765d61d8327deb882cf99\n", None)):
+        hl = load_hashlist(text, None)
+        dest = tmp_path / "dest.txt"
+        assert john_input_path(hl, original, dest) == write_john_input(hl, original, dest)

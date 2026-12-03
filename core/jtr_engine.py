@@ -50,6 +50,11 @@ class JtrEngine(BaseEngine):
         """The validated session name used for John's temp file names."""
         return require("session_name", settings.get("session_name") or "shatter_jtr")
 
+    @classmethod
+    def _scratch_pot(cls, settings: dict) -> Path:
+        """The potfile a run with "Don't use the potfile" uses."""
+        return TEMP_DIR / f"jtr_{cls._session_id(settings)}.pot"
+
     def _get_jtr_cwd(self) -> Path:
         if self.jtr_dir:
             return self.jtr_dir
@@ -189,12 +194,9 @@ class JtrEngine(BaseEngine):
             )
 
         if settings.get("disable_potfile"):
-            # A fresh scratch pot: john ignores hashes already in its potfile,
-            # so this is the only way to crack them again.
-            session = self._session_id(settings)
-            pot = TEMP_DIR / f"jtr_{session}.pot"
-            pot.unlink(missing_ok=True)
-            cmd.append(f"--pot={pot}")
+            # A scratch pot: john ignores hashes already in its potfile, so
+            # this is the only way to crack them again. run_crack empties it.
+            cmd.append(f"--pot={self._scratch_pot(settings)}")
 
         # Progress line every 2 s (john has no --status-timer).
         cmd.append("--progress-every=2")
@@ -228,6 +230,8 @@ class JtrEngine(BaseEngine):
             return
 
         cmd = self._build_jtr_cmd(jtr_format, settings, input_file)
+        if settings.get("disable_potfile"):
+            self._scratch_pot(settings).unlink(missing_ok=True)   # start fresh
         self._on_output("─" * 60 + "\n")
         
         cflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if sys.platform == "win32" else 0
