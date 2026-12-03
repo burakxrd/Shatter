@@ -393,7 +393,7 @@ class HashcatBridge {
     resize(w, h) { return this._call('resize', w, h); }
     downloadHashcat() { return this._call('download_hashcat'); }
     downloadJtr() { return this._call('download_jtr'); }
-    cancelDownload() { return this._call('cancel_download'); }
+    cancelDownload(tool) { return this._call('cancel_download', tool); }
 }
 
 // ═══════════════════════════════════════════════
@@ -1344,21 +1344,33 @@ async function browseFolder(type) {
 
 async function downloadTool(tool) {
     const btn = document.getElementById(`btn-dl-${tool}`);
+    const container = document.getElementById(`dl-progress-${tool}`);
+    const status = document.getElementById(`dl-status-${tool}`);
+    const bar = document.getElementById(`dl-bar-${tool}`);
     setButtonLoading(btn, true);
-
-    if (tool === 'hashcat') {
-        await bridge.downloadHashcat();
-    } else {
-        await bridge.downloadJtr();
+    // Show the row (and its Cancel button) at once: looking up the release
+    // can take a few seconds before the first progress event arrives.
+    if (status) {
+        status.textContent = 'Preparing download…';
+        status.parentElement.classList.remove('is-error');
     }
-    // Button stays in loading state until onDownloadDone callback fires
+    if (bar) bar.style.width = '0%';
+    if (container) container.classList.remove('hidden');
+
+    const res = tool === 'hashcat' ? await bridge.downloadHashcat() : await bridge.downloadJtr();
+    if (res === null) {
+        // Refused (the error toast is already shown): no callback will come.
+        setButtonLoading(btn, false);
+        if (container) container.classList.add('hidden');
+    }
+    // Otherwise the button stays in loading state until onDownloadDone fires.
 }
 
 async function cancelDownload(tool) {
     const btn = document.getElementById(`btn-dl-${tool}`);
     const status = document.getElementById(`dl-status-${tool}`);
     if (status) status.textContent = 'Cancelling...';
-    await bridge.cancelDownload();
+    await bridge.cancelDownload(tool);
 }
 
 // ── Potfile ──

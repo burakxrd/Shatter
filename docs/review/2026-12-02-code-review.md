@@ -167,3 +167,34 @@ All ten findings were confirmed against the code and fixed with tests in
 47. **The UI's Auto preview used only the saved paths.** The backend now reports
     which engines it can run.
 48. **The John session-id rule was written out three times.** One helper.
+
+---
+
+## Windows test (2026-12-02, Windows 11, Python 3.14, hashcat 8.1.0, JtR 1.9.0-jumbo, RTX 5060)
+
+Test-only portability fixes (no app change): the JtR command tests created a
+fake `john` instead of `john.exe`; one test compared a path with `/`; the 7z
+traversal test needs symlink rights (skipped without Developer Mode); and
+`pytest` from the repo root collected John's own `test_*.py` files from the
+downloaded `johntheripper/` folder (`testpaths = ["tests"]` in pyproject).
+
+49. **Auto-discovery missed the app's own downloads.** `download_hashcat()`
+    extracts to `hashcat/hashcat-<ver>/` and `download_jtr()` to
+    `johntheripper/<archive dir>/run`, but the search only looked at
+    `hashcat/` and `johntheripper/run`. Both are searched now (newest hashcat
+    version first). Tests: `tests/test_tool_paths.py`.
+50. **A freshly downloaded hashcat 8 never validated on Windows.** Its first
+    `--version` builds `cache/module_options.dll.cache` and took ~30 s; the
+    10 s timeout killed it before the cache was written, so every later
+    validation timed out too and the download looked successful while no
+    hashcat was configured. Timeout is now 120 s.
+51. **The John download button could spin forever.** One busy flag covered
+    both downloads, and it stayed set during the ~40 s first `hashcat
+    --version` after the hashcat download. A John download clicked then was
+    refused, but `downloadTool()` ignored the refusal, so the button never
+    came back. Cancel was also hidden until the first progress event, and a
+    single cancel flag stopped both tools. Now each tool has its own busy
+    flag and cancel event, a refusal resets the button, and the progress row
+    with Cancel shows on click. Tests: `tests/test_api_download.py`,
+    `tests/test_frontend.py` (runs `app.js` in Node against a fake DOM;
+    skipped without Node).
