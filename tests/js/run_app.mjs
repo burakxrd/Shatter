@@ -1,4 +1,5 @@
-// tests/js/run_app.mjs — load ui/web/app.js against a minimal fake DOM and run
+// tests/js/run_app.mjs — load the page scripts (ui/web/js/*.js, in index.html's
+// order, each as its own classic script) against a minimal fake DOM and run
 // one named scenario. Called by tests/test_frontend.py; prints "OK" or throws.
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -6,7 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const appSrc = readFileSync(join(here, '..', '..', 'ui', 'web', 'app.js'), 'utf8');
+const webDir = join(here, '..', '..', 'ui', 'web');
+const scripts = [...readFileSync(join(webDir, 'index.html'), 'utf8')
+    .matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
+if (!scripts.length) throw new Error('no <script src> in index.html');
 
 function makeEl(id) {
     const classes = new Set();
@@ -72,7 +76,9 @@ const sandbox = {
 sandbox.window = sandbox;
 sandbox.addEventListener = () => {};
 vm.createContext(sandbox);
-vm.runInContext(appSrc, sandbox, { filename: 'app.js' });
+for (const src of scripts) {
+    vm.runInContext(readFileSync(join(webDir, src), 'utf8'), sandbox, { filename: src });
+}
 vm.runInContext('showToast = (m, k) => __toasts.push([m, k]);', Object.assign(sandbox, { __toasts: toasts }));
 
 function assert(cond, msg) { if (!cond) throw new Error(msg); }

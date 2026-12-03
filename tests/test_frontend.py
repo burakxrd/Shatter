@@ -1,4 +1,4 @@
-"""tests/test_frontend.py — app.js behaviour, run in Node against a fake DOM.
+"""tests/test_frontend.py — page script behaviour, run in Node against a fake DOM.
 
 Skipped when Node is not installed. Scenarios live in tests/js/run_app.mjs.
 """

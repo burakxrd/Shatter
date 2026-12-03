@@ -1,0 +1,460 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T17:12:18+00:00",
+  "title": "Design System: Shatter",
+  "extensions": {
+    "colorMeta": {
+      "ink-bg": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#0c0b0a",
+        "tonalRamp": [
+          "#040303",
+          "#060605",
+          "#080807",
+          "#0b0a09",
+          "#30302f",
+          "#6d6d6c",
+          "#aaaaa9",
+          "#dbdada"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#151413",
+        "tonalRamp": [
+          "#060606",
+          "#0a0a0a",
+          "#0f0e0d",
+          "#131211",
+          "#383736",
+          "#737271",
+          "#adadac",
+          "#dcdcdc"
+        ]
+      },
+      "surface-raised": {
+        "role": "neutral",
+        "displayName": "Surface Raised",
+        "canonical": "#1c1b19",
+        "tonalRamp": [
+          "#080808",
+          "#0e0e0c",
+          "#141312",
+          "#191816",
+          "#3e3d3c",
+          "#777675",
+          "#b0afae",
+          "#dddddc"
+        ]
+      },
+      "surface-high": {
+        "role": "neutral",
+        "displayName": "Surface High",
+        "canonical": "#252321",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#121210",
+          "#1a1817",
+          "#21201e",
+          "#464442",
+          "#7c7b7a",
+          "#b3b2b1",
+          "#dedede"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgba(255, 244, 230, 0.07)",
+        "tonalRamp": []
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "canonical": "rgba(255, 244, 230, 0.14)",
+        "tonalRamp": []
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Bone",
+        "canonical": "#ece9e4",
+        "tonalRamp": [
+          "#474644",
+          "#767472",
+          "#a5a3a0",
+          "#d4d2cd",
+          "#efece8",
+          "#f4f2ef",
+          "#f8f7f6",
+          "#fcfcfb"
+        ]
+      },
+      "text-dim": {
+        "role": "neutral",
+        "displayName": "Ash",
+        "canonical": "#a8a39b",
+        "tonalRamp": [
+          "#32312f",
+          "#54524e",
+          "#76726c",
+          "#97938c",
+          "#b5b1aa",
+          "#cbc8c3",
+          "#e1dfdc",
+          "#f2f1f0"
+        ]
+      },
+      "text-faint": {
+        "role": "neutral",
+        "displayName": "Smoke",
+        "canonical": "#8a857d",
+        "tonalRamp": [
+          "#292826",
+          "#45423e",
+          "#615d58",
+          "#7c7870",
+          "#9c9790",
+          "#b9b6b1",
+          "#d6d4d2",
+          "#ededec"
+        ]
+      },
+      "ember": {
+        "role": "primary",
+        "displayName": "Ember",
+        "canonical": "#f97316",
+        "tonalRamp": [
+          "#4b2307",
+          "#7c3a0b",
+          "#ae500f",
+          "#e06814",
+          "#fa8839",
+          "#fbab73",
+          "#fdcead",
+          "#feeadc"
+        ]
+      },
+      "ember-hover": {
+        "role": "primary",
+        "displayName": "Ember Glow",
+        "canonical": "#fb8a3c",
+        "tonalRamp": [
+          "#4b2912",
+          "#7e451e",
+          "#b0612a",
+          "#e27c36",
+          "#fc9c59",
+          "#fdb98a",
+          "#fed6bb",
+          "#feede2"
+        ]
+      },
+      "ember-press": {
+        "role": "primary",
+        "displayName": "Ember Deep",
+        "canonical": "#ea580c",
+        "tonalRamp": [
+          "#461a04",
+          "#752c06",
+          "#a43e08",
+          "#d34f0b",
+          "#ed7130",
+          "#f29b6d",
+          "#f8c5aa",
+          "#fce6db"
+        ]
+      },
+      "ember-soft": {
+        "role": "primary",
+        "displayName": "Ember Soft",
+        "canonical": "rgba(249, 115, 22, 0.12)",
+        "tonalRamp": []
+      },
+      "ember-line": {
+        "role": "primary",
+        "displayName": "Ember Line",
+        "canonical": "rgba(249, 115, 22, 0.45)",
+        "tonalRamp": []
+      },
+      "on-ember": {
+        "role": "neutral",
+        "displayName": "Char",
+        "canonical": "#140a02",
+        "tonalRamp": [
+          "#060301",
+          "#0a0501",
+          "#0e0701",
+          "#120902",
+          "#372f28",
+          "#726c67",
+          "#ada9a6",
+          "#dcdad9"
+        ]
+      },
+      "success": {
+        "role": "status",
+        "displayName": "Success",
+        "canonical": "#4ade80",
+        "tonalRamp": [
+          "#164326",
+          "#256f40",
+          "#349b5a",
+          "#43c873",
+          "#65e393",
+          "#92ebb3",
+          "#c0f3d3",
+          "#e4faec"
+        ]
+      },
+      "danger": {
+        "role": "status",
+        "displayName": "Danger",
+        "canonical": "#f87171",
+        "tonalRamp": [
+          "#4a2222",
+          "#7c3838",
+          "#ae4f4f",
+          "#df6666",
+          "#f98686",
+          "#fbaaaa",
+          "#fdcdcd",
+          "#feeaea"
+        ]
+      },
+      "warning": {
+        "role": "status",
+        "displayName": "Warning",
+        "canonical": "#fbbf24",
+        "tonalRamp": [
+          "#4b390b",
+          "#7e6012",
+          "#b08619",
+          "#e2ac20",
+          "#fcc945",
+          "#fdd97c",
+          "#fee9b2",
+          "#fef5de"
+        ]
+      },
+      "info": {
+        "role": "status",
+        "displayName": "Info",
+        "canonical": "#93c5fd",
+        "tonalRamp": [
+          "#2c3b4c",
+          "#4a627e",
+          "#678ab1",
+          "#84b1e4",
+          "#a3cefd",
+          "#bedcfe",
+          "#d9ebfe",
+          "#eff6ff"
+        ]
+      },
+      "close-red": {
+        "role": "neutral",
+        "displayName": "Close Red",
+        "canonical": "#c42b1c",
+        "tonalRamp": []
+      },
+      "control-line": {
+        "role": "neutral",
+        "displayName": "Control Edge",
+        "canonical": "#6b665f",
+        "tonalRamp": []
+      },
+      "control-line-hover": {
+        "role": "neutral",
+        "displayName": "Control Edge Hover",
+        "canonical": "#8a857d",
+        "tonalRamp": []
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "View titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text and controls."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Hashes, commands, paths, numbers."
+      },
+      "mono-input": {
+        "displayName": "Mono Input",
+        "purpose": "The hash field."
+      },
+      "mono-reveal": {
+        "displayName": "Mono Reveal",
+        "purpose": "The cracked password."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Stat labels, timestamps."
+      }
+    },
+    "shadows": [
+      {
+        "name": "tooltip",
+        "value": "0 6px 20px rgba(0, 0, 0, 0.45)",
+        "purpose": "Info tips."
+      },
+      {
+        "name": "toast",
+        "value": "0 10px 30px rgba(0, 0, 0, 0.45)",
+        "purpose": "Notifications."
+      },
+      {
+        "name": "drawer",
+        "value": "-12px 0 32px rgba(0, 0, 0, 0.45)",
+        "purpose": "Event log drawer."
+      },
+      {
+        "name": "dialog",
+        "value": "0 24px 48px rgba(0, 0, 0, 0.5)",
+        "purpose": "Confirmations."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Entrances: toasts, results, the drawer."
+      },
+      {
+        "name": "state",
+        "value": "150ms",
+        "purpose": "Hover and focus transitions."
+      },
+      {
+        "name": "run-blink",
+        "value": "1.6s ease-in-out infinite",
+        "purpose": "The live-run dot; still under reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "860px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default action button: raised fill, hairline border.",
+      "html": "<button class=\"ds-btn\">Load hash list</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:6px;border:1px solid #6b665f;background:#1c1b19;color:#ece9e4;font:500 13px Inter,system-ui,sans-serif;cursor:pointer;transition:background 150ms,border-color 150ms}.ds-btn:hover{background:#252321;border-color:#8a857d}.ds-btn:focus-visible{outline:2px solid #f97316;outline-offset:2px}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one filled ember action per screen (Start cracking).",
+      "html": "<button class=\"ds-btn-primary\">Start cracking</button>",
+      "css": ".ds-btn-primary{height:40px;padding:0 20px;border-radius:6px;border:1px solid #f97316;background:#f97316;color:#140a02;font:600 14px Inter,system-ui,sans-serif;cursor:pointer;transition:background 150ms}.ds-btn-primary:hover{background:#fb8a3c;border-color:#fb8a3c}.ds-btn-primary:active{background:#ea580c}.ds-btn-primary:focus-visible{outline:2px solid #f97316;outline-offset:2px}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary actions in panel heads (Hide, Clear).",
+      "html": "<button class=\"ds-btn-ghost\">Hide</button>",
+      "css": ".ds-btn-ghost{height:32px;padding:0 12px;border-radius:6px;border:1px solid transparent;background:transparent;color:#a8a39b;font:500 13px Inter,system-ui,sans-serif;cursor:pointer}.ds-btn-ghost:hover{background:#1c1b19;color:#ece9e4}.ds-btn-ghost:focus-visible{outline:2px solid #f97316;outline-offset:2px}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text field: ink well, hairline border, ember focus ring.",
+      "html": "<input class=\"ds-input\" placeholder=\"?u?l?l?l?l?d?d\">",
+      "css": ".ds-input{width:260px;height:34px;padding:0 10px;border-radius:6px;border:1px solid #6b665f;background:#0c0b0a;color:#ece9e4;font:13px 'JetBrains Mono',Consolas,monospace;transition:border-color 150ms,box-shadow 150ms}.ds-input::placeholder{color:#8a857d}.ds-input:focus{outline:none;border-color:#f97316;box-shadow:0 0 0 3px rgba(249,115,22,.12)}"
+    },
+    {
+      "name": "Candidate Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Hash type candidates; the picked one is ember-tinted.",
+      "html": "<span class=\"ds-chips\"><button class=\"ds-chip\">MD5 (m=0)</button><button class=\"ds-chip is-active\">NTLM (m=1000)</button></span>",
+      "css": ".ds-chips{display:inline-flex;gap:6px}.ds-chip{padding:3px 9px;border-radius:999px;border:1px solid #6b665f;min-height:24px;background:transparent;color:#a8a39b;font:12px Inter,system-ui,sans-serif;cursor:pointer}.ds-chip:hover{color:#ece9e4;border-color:#a8a39b}.ds-chip.is-active{color:#ece9e4;border-color:#f97316;background:rgba(249,115,22,.12)}"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segmented",
+      "description": "Radio group for the engine (Auto / Hashcat / John).",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\"><button role=\"radio\" aria-checked=\"true\">Auto</button><button role=\"radio\" aria-checked=\"false\">Hashcat</button><button role=\"radio\" aria-checked=\"false\">John</button></div>",
+      "css": ".ds-seg{display:inline-flex;padding:2px;gap:2px;background:#0c0b0a;border:1px solid #6b665f;border-radius:6px}.ds-seg button{height:26px;padding:0 10px;border:0;border-radius:4px;background:transparent;color:#a8a39b;font:500 12px Inter,system-ui,sans-serif;cursor:pointer}.ds-seg button:hover{color:#ece9e4}.ds-seg button[aria-checked=true]{background:#252321;color:#ece9e4}"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Flat section container with a 13px title row.",
+      "html": "<section class=\"ds-panel\"><div class=\"ds-panel-head\"><h2>Attack</h2><button>Hide</button></div><p>Wordlist (-a 0) · rockyou.txt</p></section>",
+      "css": ".ds-panel{width:420px;background:#151413;border:1px solid rgba(255,244,230,.07);border-radius:8px;padding:18px 20px;color:#a8a39b;font:14px Inter,system-ui,sans-serif}.ds-panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.ds-panel h2{margin:0;font-size:13px;font-weight:600;color:#ece9e4}.ds-panel button{background:none;border:0;color:#a8a39b;font:500 12px Inter,sans-serif;cursor:pointer}.ds-panel p{margin:0;font-family:'JetBrains Mono',monospace;font-size:13px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Night Shift Console",
+    "overview": "Shatter is a workbench for long runs, often at night: a hash goes in, a GPU works for minutes or days, and the person glances back to see what changed. The interface is a calm console around that wait. Surfaces are warm near-blacks stepped in small tonal increments, text is quiet, and orange appears only where something needs the person: the one Start button, the found password, keyboard focus, the live run.\n\nThe same screens serve pentesters who know hashcat and learners who do not, so density is moderate and every control has a plain label, with the exact flags one level down (the command panel, info tips). The established identity is dark with an orange accent; it is refined, not replaced (owner decision, 2026-12-02).\n\nComponents are quiet and precise (owner decision, 2026-12-03): thin borders, small radii, flat surfaces, one filled button per screen.",
+    "keyCharacteristics": [
+      "Warm near-black surfaces (#0c0b0a to #252321), never blue-grey.",
+      "One accent, ember orange (#f97316), spent on action, result, focus and liveness.",
+      "Flat panels separated by 1px hairlines; shadows only on things that float.",
+      "Inter for the interface, JetBrains Mono for hashes, commands, paths and numbers.",
+      "Plain words first, flags second."
+    ],
+    "rules": [
+      {
+        "name": "The Ember Budget Rule",
+        "body": "One filled ember control per screen (Start). Everything else that is \"on\" uses Ember Soft with Ember Line, or ember text. If two things glow, neither is urgent.",
+        "section": "colors"
+      },
+      {
+        "name": "The Warm Black Rule",
+        "body": "Neutrals carry a faint warm cast (rgba 255, 244, 230 for lines). No cool greys or slate.",
+        "section": "colors"
+      },
+      {
+        "name": "The Copyable Is Mono Rule",
+        "body": "Mono marks values, never decoration: if a person might paste it into a terminal or compare it digit by digit, it is mono; labels and prose never are.",
+        "section": "typography"
+      },
+      {
+        "name": "The Float Only Rule",
+        "body": "Panels and buttons never cast shadows; only tooltips, toasts, menus, drawers and dialogs do.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep one filled ember button per screen (Ember Budget Rule).",
+      "**Do** use mono with tabular numerals for hashes, commands, paths and numbers.",
+      "**Do** show the exact hashcat flags one level down (command panel, info tips) under a plain-language label.",
+      "**Do** give every control a Control Edge border (3:1), not a hairline.",
+      "**Do** give every state a visible form: hover, focus (2px ember outline), disabled (55%), loading, empty."
+    ],
+    "donts": [
+      "**Don't** add shadows to panels or buttons (Float Only Rule).",
+      "**Don't** introduce cool greys, slate or blue-tinted neutrals (Warm Black Rule).",
+      "**Don't** use colored side borders, gradient text or glow halos.",
+      "**Don't** put Smoke text on Surface High at rest; it falls under 4.5:1.",
+      "**Don't** animate decoratively; motion marks a change (a toast arriving, a result appearing, a live run)."
+    ]
+  }
+}

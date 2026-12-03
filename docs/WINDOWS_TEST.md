@@ -118,7 +118,7 @@ Test hashes:
 | 5 | Crack the MD5 with the wordlist **[build]** | Password shown in the result panel; Copy puts it on the clipboard | `core/hc_engine.py`, `core/hc_event_parser.py` |
 | 6 | Same again | "Already cracked (from potfile)" | `HashcatEngine.check_potfile` |
 | 7 | Settings → "Don't use the potfile", crack again | Password shown again | `--potfile-disable` + outfile |
-| 8 | Mask run, Stop within the first second **[build]** | Message says stopped (not EXHAUSTED); no `hashcat.exe` of this run left (check by PID); Start works again at once | `core/process.py` stop, `_hashcat_exit_message`, `ui/web/app.js` stopCrack |
+| 8 | Mask run, Stop within the first second **[build]** | Message says stopped (not EXHAUSTED); no `hashcat.exe` of this run left (check by PID); Start works again at once | `core/process.py` stop, `_hashcat_exit_message`, `ui/web/js/run.js` stopCrack |
 | 9 | Mask run, Pause, wait, Resume | Speed drops to 0 and comes back; status stays right | `core/process.py` pause/resume (psutil suspend) |
 | 10 | Mask run with session name `job`, Save & exit | `temp/sessions/job.restore` kept; log says session saved | `ManagedProcess.checkpoint` (CTRL_BREAK_EVENT), `ui/api_crack.py` |
 | 11 | Saved sessions → Resume on `job` (Open file… → `job.restore` also works) | Run resumes from the saved progress | `CrackManager.run_restore` |

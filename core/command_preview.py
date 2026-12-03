@@ -226,7 +226,7 @@ def _john_command(mgr, target_list: tuple[HashList, Path | None], settings: dict
 
 def _start_problem(engine: str, m_value: str, settings: dict,
                    steps: list[dict] | None) -> str | None:
-    """The checks the page makes at Start (app.js startCrack), so the panel
+    """The checks the page makes at Start (js/run.js startCrack), so the panel
     never shows a command Start would refuse. A queue's steps are checked by
     _new_queue."""
     if engine == "hashcat" and not (m_value or "").strip():

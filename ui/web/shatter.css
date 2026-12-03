@@ -1,10 +1,57 @@
 /*
- * shatter.css — Shatter's own component styles.
- *
- * style.css is the precompiled Tailwind build (no build step at runtime), so
- * new UI is written here against these tokens instead of adding utilities
- * that the old build does not contain.
+ * shatter.css — all of Shatter's styles: fonts, a small reset, tokens,
+ * layout and components. Plain CSS, no build step.
  */
+
+/* ── Fonts (bundled, offline) ── */
+
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/inter-400.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/inter-500.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 600; font-display: swap; src: url('fonts/inter-600.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 700; font-display: swap; src: url('fonts/inter-700.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/jetbrains-mono-400.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/jetbrains-mono-500.woff2') format('woff2'); }
+
+/* ── Reset ──
+ * What the components assume from the browser: border-box sizing, no
+ * default margins or list bullets, form controls that inherit the font,
+ * and images/SVGs as blocks. */
+
+*, ::before, ::after { box-sizing: border-box; border: 0 solid var(--line); }
+html { line-height: 1.5; -webkit-text-size-adjust: 100%; tab-size: 4; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; line-height: inherit; }
+h1, h2, h3, h4, h5, h6 { font-size: inherit; font-weight: inherit; }
+blockquote, dd, dl, figure, h1, h2, h3, h4, h5, h6, hr, p, pre, fieldset { margin: 0; }
+fieldset, legend { padding: 0; }
+menu, ol, ul { list-style: none; margin: 0; padding: 0; }
+a { color: inherit; text-decoration: inherit; }
+b, strong { font-weight: bolder; }
+code, kbd, pre, samp { font-family: var(--font-mono); font-size: 1em; }
+small { font-size: 80%; }
+table { text-indent: 0; border-color: inherit; border-collapse: collapse; }
+button, input, optgroup, select, textarea {
+    font: inherit; letter-spacing: inherit; color: inherit; margin: 0; padding: 0;
+}
+button, select { text-transform: none; }
+button, input:where([type=button], [type=reset], [type=submit]) {
+    -webkit-appearance: button; background-color: transparent; background-image: none;
+}
+button, [role=button] { cursor: pointer; }
+:disabled { cursor: default; }
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { opacity: 1; color: var(--text-faint); }
+::-webkit-inner-spin-button, ::-webkit-outer-spin-button { height: auto; }
+[type=search] { -webkit-appearance: textfield; outline-offset: -2px; }
+::-webkit-search-decoration { -webkit-appearance: none; }
+hr { height: 0; color: inherit; border-top-width: 1px; }
+img, svg, video, canvas { display: block; vertical-align: middle; }
+img, video { max-width: 100%; height: auto; }
+[hidden]:where(:not([hidden=until-found])) { display: none; }
+
+/* pywebview: the title bar drags the frameless window. */
+.pywebview-drag-region { -webkit-app-region: drag; }
+.no-drag { -webkit-app-region: no-drag; }
+input, textarea, .selectable { user-select: text; }
 
 :root {
     /* Surfaces: warm-neutral near-blacks, so the orange accent sits in its family. */
@@ -14,6 +61,10 @@
     --surface-3: #252321;
     --line: rgba(255, 244, 230, 0.07);
     --line-strong: rgba(255, 244, 230, 0.14);
+    /* Borders that mark a control (fields, buttons, segments, chips):
+     * 3.2:1 on --surface, 3.5:1 on --bg (WCAG 1.4.11). */
+    --control-line: #6b665f;
+    --control-line-hover: #8a857d;
 
     --text: #ece9e4;
     --text-dim: #a8a39b;   /* 7.4:1 on --surface */
@@ -77,6 +128,15 @@ input, textarea { caret-color: var(--accent); }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* ── App frame ── */
+
+.app-body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+.app-main { display: flex; flex: 1; overflow: hidden; }
+
+/* Edge handles that resize the frameless window. */
+.resize-handle { position: fixed; z-index: 100; }
+.resize-r { top: 0; right: 0; width: 6px; height: 100%; cursor: e-resize; }
+.resize-b { bottom: 0; left: 0; width: 100%; height: 6px; cursor: s-resize; }
+.resize-br { bottom: 0; right: 0; width: 16px; height: 16px; cursor: se-resize; }
 
 .titlebar {
     height: 36px;
@@ -209,13 +269,13 @@ body.logs-open .main { margin-right: 420px; }
     padding: 0 10px;
     background: var(--bg);
     color: var(--text);
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--control-line);
     border-radius: var(--radius-sm);
     font: inherit;
     transition: border-color 150ms, box-shadow 150ms;
 }
 .input::placeholder { color: var(--text-faint); }
-.input:hover, .select:hover { border-color: rgba(255, 244, 230, 0.22); }
+.input:hover, .select:hover { border-color: var(--control-line-hover); }
 .input:focus, .select:focus {
     outline: none;
     border-color: var(--accent);
@@ -282,7 +342,7 @@ body.logs-open .main { margin-right: 420px; }
     height: 32px;
     padding: 0 12px;
     border-radius: var(--radius-sm);
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--control-line);
     background: var(--surface-2);
     color: var(--text);
     font: inherit;
@@ -293,7 +353,7 @@ body.logs-open .main { margin-right: 420px; }
     transition: background 150ms, border-color 150ms, color 150ms;
 }
 .btn svg { width: 15px; height: 15px; flex-shrink: 0; }
-.btn:hover { background: var(--surface-3); border-color: rgba(255, 244, 230, 0.22); }
+.btn:hover { background: var(--surface-3); border-color: var(--control-line-hover); }
 .btn:active { background: #2c2a27; }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
@@ -326,7 +386,7 @@ body.logs-open .main { margin-right: 420px; }
     padding: 2px;
     gap: 2px;
     background: var(--bg);
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--control-line);
     border-radius: var(--radius-sm);
 }
 .seg button {
@@ -695,12 +755,14 @@ body.logs-open .main { margin-right: 420px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+    /* Changes still happen, without movement. Looping animations (the run
+     * dot, spinners) run once and rest, instead of flickering at 1ms. */
+    *, *::before, *::after {
+        animation-duration: 1ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 1ms !important;
+    }
 }
-
-/* Resize handles of the frameless window (style.css lacks w-1.5 / h-1.5) */
-#resize-r { width: 6px; }
-#resize-b { height: 6px; }
 
 /* ── Results table ── */
 
@@ -782,7 +844,7 @@ body.logs-open .main { margin-right: 420px; }
 .queue-step.is-running .queue-state { color: var(--accent); }
 .queue-step.is-running .queue-num { color: var(--accent); }
 .queue-step.is-done .queue-state { color: var(--text); }
-.queue-step.is-failed .queue-state, .queue-step.is-problem .queue-state { color: var(--danger, #e5484d); }
+.queue-step.is-failed .queue-state, .queue-step.is-problem .queue-state { color: var(--danger); }
 .queue-step.is-skipped .queue-label, .queue-step.is-skipped .queue-state { opacity: .55; }
 .queue-tools { display: flex; gap: 2px; }
 .queue-tools .btn { width: 28px; padding: 0; justify-content: center; }
@@ -816,7 +878,7 @@ body.logs-open .main { margin-right: 420px; }
 .command-part dd { margin: 0; color: var(--text-dim); }
 .command-notes { margin-top: 8px; color: var(--text-dim); font-size: 12px; }
 .command-notes:empty { display: none; }
-.command-error { color: var(--danger, #e5484d); font-size: 12px; }
+.command-error { color: var(--danger); font-size: 12px; }
 
 /* ── Saved sessions ── */
 .sessions-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
@@ -827,13 +889,13 @@ body.logs-open .main { margin-right: 420px; }
 .session-name { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-summary { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-details { font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.session-row.is-damaged .session-summary { color: var(--danger, #e5484d); }
+.session-row.is-damaged .session-summary { color: var(--danger); }
 .session-actions { display: flex; gap: 6px; flex-shrink: 0; }
 
 /* ── Hash type candidates ── */
 .mode-candidates { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; }
 .mode-candidates .cand-label { color: var(--text-dim); margin-right: 2px; }
-.cand-chip { font: inherit; font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text-dim); cursor: pointer; }
-.cand-chip:hover { color: var(--text); border-color: var(--text-dim); }
+.cand-chip { font: inherit; font-size: 12px; min-height: 24px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--control-line); background: transparent; color: var(--text-dim); cursor: pointer; }
+.cand-chip:hover { color: var(--text); border-color: var(--control-line-hover); }
 .cand-chip.is-active { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.cand-chip:disabled { opacity: .5; cursor: default; }
+.cand-chip:disabled { opacity: 0.55; cursor: not-allowed; }

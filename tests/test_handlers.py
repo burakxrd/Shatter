@@ -1,6 +1,6 @@
 """tests/test_handlers.py — Unit tests for progress/ETA parsing regex.
 
-These regexes are used in app.js but we test the patterns here
+These regexes are used by the page scripts (ui/web/js/) but we test the patterns here
 to ensure they work correctly with Python's re module as reference.
 """
 
@@ -13,7 +13,7 @@ import re
 import pytest
 
 
-# These patterns mirror what app.js uses for parsing hashcat output
+# These patterns mirror what the page scripts (ui/web/js/) use for parsing hashcat output
 _RE_PROGRESS = re.compile(r'\(([\d.]+)%\)')
 _RE_ETA = re.compile(r'Time\.Estimated\.\.\.:.*\((.+)\)')
 

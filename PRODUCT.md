@@ -50,9 +50,8 @@ user instead of asking them to know which tool handles which format.
 - Process control: pause, resume, checkpoint, restore, stop.
 - Potfile viewer for hashcat and John potfiles.
 - Tool discovery and, on Windows, in-app download of the tools.
-- Frontend: one `index.html` with precompiled Tailwind (`style.css`) plus
-  inline CSS, and vanilla JS (`app.js`, CRLF line endings). No build step at
-  runtime.
+- Frontend: one `index.html`, plain CSS (`shatter.css`) and vanilla JS split
+  into classic scripts under `js/`. No build step.
 
 ## Brand Commitments
 
