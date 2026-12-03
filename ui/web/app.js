@@ -435,6 +435,9 @@ class SettingsStore {
             rules: this.rulePaths,
             hash_file_path: this.hashFilePath,
             mask: document.getElementById('mask-input').value.trim(),
+            increment: document.getElementById('set-increment').checked,
+            increment_min: document.getElementById('increment-min').value.trim(),
+            increment_max: document.getElementById('increment-max').value.trim(),
             device: document.getElementById('device-select').value,
             attack_mode: document.getElementById('set-attack-mode').value,
             workload_profile: document.getElementById('set-workload').value,
@@ -494,6 +497,9 @@ class SettingsStore {
             setPayloadValue('wordlist2-path', this.wordlist2Path);
         }
         if (cfg.mask) document.getElementById('mask-input').value = cfg.mask;
+        document.getElementById('set-increment').checked = !!cfg.increment;
+        if (cfg.increment_min) document.getElementById('increment-min').value = cfg.increment_min;
+        if (cfg.increment_max) document.getElementById('increment-max').value = cfg.increment_max;
         if (cfg.engine) this.engine = cfg.engine;
         if (cfg.engine_hint) this.engineHint = cfg.engine_hint;
         if (cfg.jtr_format) document.getElementById('jtr-format').value = cfg.jtr_format;
@@ -771,6 +777,7 @@ function updateProgress(percent) {
 
 const _LOCKABLE_IDS = [
     'hash-input', 'hash-mode', 'mask-input', 'jtr-format',
+    'set-increment', 'increment-min', 'increment-max',
     'device-select', 'set-attack-mode',
     'btn-extract', 'btn-load-hashfile', 'btn-clear-hash', 'btn-speedtest',
 ];

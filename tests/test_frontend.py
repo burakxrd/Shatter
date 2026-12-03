@@ -29,6 +29,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
     "big_list_renders_capped",
     "events_coalesce_into_one_render",
     "corrected_row_replaces",
+    "increment_in_settings",
     "stop_shows_toast",
 ])
 def test_app_js(scenario):

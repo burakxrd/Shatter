@@ -227,6 +227,17 @@
                                     <span class="info-tip" tabindex="0" data-tip="?l lower, ?u upper, ?d digit, ?s symbol, ?a all of them. ?u?l?l?l?d?d tries Pass12, Word99, …">i</span>
                                 </label>
                                 <input type="text" id="mask-input" class="input mono" placeholder="?u?l?l?l?l?d?d" spellcheck="false" autocomplete="off">
+                                <div class="increment-row">
+                                    <label class="check">
+                                        <input type="checkbox" id="set-increment">
+                                        <span class="check-text">Increment
+                                            <span class="info-tip" tabindex="0" data-tip="Also try the shorter beginnings of the mask: ?a?a?a?a with lengths 1–4 tries ?a, ?a?a, ?a?a?a, then ?a?a?a?a.">i</span></span>
+                                    </label>
+                                    <label class="field-label" for="increment-min">Lengths</label>
+                                    <input type="number" id="increment-min" class="input mono increment-len" min="1" max="99" placeholder="1" aria-label="Shortest length">
+                                    <span class="increment-dash">–</span>
+                                    <input type="number" id="increment-max" class="input mono increment-len" min="1" max="99" placeholder="max" aria-label="Longest length">
+                                </div>
                             </div>
                         </div>
                     </div>

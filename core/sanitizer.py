@@ -59,6 +59,11 @@ _VALIDATORS = {
         "max_length": 256,
         "description": "Custom charset",
     },
+    "increment_len": {
+        "pattern": re.compile(r'^\d{1,2}$'),
+        "max_length": 2,
+        "description": "Increment length",
+    },
     "jtr_format": {
         "pattern": re.compile(r'^[a-zA-Z0-9_\-]+$'),
         "max_length": 64,

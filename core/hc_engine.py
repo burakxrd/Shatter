@@ -266,6 +266,13 @@ class HashcatEngine(BaseEngine):
             cmd += ["--potfile-path", require("path", settings["potfile_path"])]
         if settings.get("disable_self_test"):
             cmd.append("--self-test-disable")
+        if settings.get("increment") and a_mode in ("3", "6", "7"):
+            # hashcat tries the mask's prefixes from min to max length.
+            cmd.append("--increment")
+            if settings.get("increment_min"):
+                cmd += ["--increment-min", require("increment_len", str(settings["increment_min"]))]
+            if settings.get("increment_max"):
+                cmd += ["--increment-max", require("increment_len", str(settings["increment_max"]))]
         if settings.get("skip"):
             cmd += ["-s", require("skip", settings["skip"])]
         if settings.get("limit"):

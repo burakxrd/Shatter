@@ -219,6 +219,14 @@ const scenarios = {
         assert(trs.length === 2, `rows ${trs.length}`);
         assert(trs.some((tr) => tr.children[2].textContent === 'pa:ss'), 'corrected password missing');
     },
+    async increment_in_settings() {
+        byId('set-increment').checked = true;
+        byId('increment-min').value = '1';
+        byId('increment-max').value = '6';
+        const s = vm.runInContext('store.getSettingsObject()', sandbox);
+        assert(s.increment === true && s.increment_min === '1' && s.increment_max === '6',
+            JSON.stringify([s.increment, s.increment_min, s.increment_max]));
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
         api.stop_crack = async () => ({ success: true, data: {}, error: null });
