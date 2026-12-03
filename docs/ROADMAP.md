@@ -48,7 +48,7 @@ Run from source (`python shatter.pyw`) and from the PyInstaller build.
       message says "stopped" (not "EXHAUSTED"), Start works again at once.
 - [x] Pause / Resume during a mask run.
 - [x] Save & exit with session name `job`: `.restore` file kept;
-      Restore session… resumes it and shows the password when found.
+      Saved sessions → Resume resumes it and shows the password when found.
 - [x] Stop on a named session: its new checkpoint is removed, same name
       starts again without the "already has a checkpoint" error.
 - [x] Speed test, and Stop during the speed test.
