@@ -42,6 +42,9 @@ Auto picks John the Ripper for hashes pulled by `*2john` tools, for hashes hashc
 **Results for Hash Lists**
 Paste a list or load a list file: cracked accounts appear in a results table while the run goes (account, hash, password, and whether it came from this run or the potfile), with "N of M cracked", a filter, Copy all and export as text or CSV. Lists with usernames work without extra options: plain `user:hash` lines, pwdump dumps (`user:rid:lm:nt:::`) and `/etc/shadow` are recognised automatically (Auto / Yes / No to override). Empty passwords are reported. A single hash keeps the big password reveal.
 
+**Attack Queue**
+Line up attack steps once and walk away: add the attack the form describes with "Add to queue", or load a built-in ladder (Quick check, Common passwords with variations, Short brute force, Thorough). Steps run one after another on the same hash or list with hashcat; the queue ends early when everything is cracked, and each result row says which step found it. Queues can be saved under a name. Save & exit keeps the queue, and Restore continues from the running step; if a restored step fails, the queue is kept at that step so Restore can retry it. Masks also support increment (lengths min–max).
+
 **Process Control**
 Pause, Resume, Checkpoint (Save & Exit), Restore, Kill — all wired to the actual hashcat/john process via `psutil` and `CTRL_BREAK` / `SIGINT`
 

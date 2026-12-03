@@ -29,6 +29,16 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
     "big_list_renders_capped",
     "events_coalesce_into_one_render",
     "corrected_row_replaces",
+    "increment_in_settings",
+    "add_to_queue_appends_step",
+    "start_button_says_start_queue",
+    "empty_queue_starts_single_run",
+    "queue_step_events_update_states",
+    "load_ladder_replaces_and_toasts",
+    "step_problem_shown",
+    "queue_locked_while_running",
+    "result_row_shows_step",
+    "queue_exhausted_step_keeps_running",
     "stop_shows_toast",
 ])
 def test_app_js(scenario):

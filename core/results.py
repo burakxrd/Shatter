@@ -24,10 +24,12 @@ class ResultRow:
     password: str
     source: str  # "run" | "potfile"
     key: str = ""  # stable id: a later row with the same key replaces it
+    step: int | None = None  # attack queue step that found it
 
     def to_dict(self) -> dict:
         return {
             "key": self.key,
+            "step": self.step,
             "account": self.account,
             "hash": self.hash,
             "password": self.password,
@@ -48,6 +50,8 @@ class ResultCollector:
         self._done_entries: dict[int, int] = {}    # id(entry) -> index in _rows
         self._unmatched: set[tuple[str, str]] = set()
         self._recovered = 0
+        # The attack queue step running now; stamped on new rows.
+        self.step: int | None = None
 
     # ── sources ──
 
@@ -63,19 +67,19 @@ class ResultCollector:
                     if authoritative and old.password != plain:
                         # John's live line loses ':' prefixes and edge spaces;
                         # its --show output is exact.
-                        fixed = ResultRow(old.account, old.hash, plain, old.source, old.key)
+                        fixed = ResultRow(old.account, old.hash, plain, old.source, old.key, old.step)
                         self._rows[idx] = fixed
                         out.append(fixed)
                     continue
                 self._done_entries[id(e)] = len(self._rows)
-                row = ResultRow(e.account, e.hash, plain, source, f"e{e.line_no}")
+                row = ResultRow(e.account, e.hash, plain, source, f"e{e.line_no}", self.step)
                 self._rows.append(row)
                 out.append(row)
         else:
             key = (f"{account or ''}|{hash_text}", plain)
             if key not in self._unmatched:
                 self._unmatched.add(key)
-                row = ResultRow(account, hash_text, plain, source, f"u{len(self._unmatched)}")
+                row = ResultRow(account, hash_text, plain, source, f"u{len(self._unmatched)}", self.step)
                 self._rows.append(row)
                 out.append(row)
         return out
@@ -128,6 +132,21 @@ class ResultCollector:
             return self._add(entries, "", plain, source, authoritative,
                              account=None if entries else label)
         return self._add([], "", plain, source, authoritative)
+
+    def restore_rows(self, rows: list[dict]) -> list[ResultRow]:
+        """Re-add rows saved by a queue (Save & exit), with their steps."""
+        out: list[ResultRow] = []
+        saved_step = self.step
+        try:
+            for d in rows:
+                self.step = d.get("step")
+                entries = [e for e in self._hl.find(d.get("hash") or "")
+                           if e.account == d.get("account")]
+                out += self._add(entries, d.get("hash") or "", d.get("password") or "",
+                                 d.get("source") or "run", account=d.get("account"))
+        finally:
+            self.step = saved_step
+        return out
 
     def set_recovered(self, n: int) -> None:
         self._recovered = max(self._recovered, n)

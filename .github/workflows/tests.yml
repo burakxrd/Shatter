@@ -8,10 +8,17 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python-version: ['3.11', '3.12', '3.13']
+        include:
+          # Windows paths, encodings and line endings on every PR. No GPU
+          # there: the real-hashcat integration tests skip themselves.
+          - os: windows-latest
+            python-version: '3.13'
 
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +33,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pytest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Run tests
         run: pytest tests/ -v --tb=short

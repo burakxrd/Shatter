@@ -41,6 +41,7 @@ def _mgr_with_rows():
     mgr.resolve_engine = lambda s, m: "hashcat"
     mgr.last_results = c.rows
     mgr.results_have_accounts = True
+    mgr.queue_for = lambda path: None   # a plain restore, not a queue
     return mgr, c
 
 
@@ -54,7 +55,7 @@ def test_result_rows_event_shape():
     ev = [e for e in api.emitted if e["type"] == "result_rows"][0]
     assert ev["data"]["cracked"] == 2 and ev["data"]["total"] == 2
     assert ev["data"]["accounts"] is True
-    assert ev["data"]["rows"][0] == {"key": "e1", "account": "admin", "hash": NT, "password": "a,b",
+    assert ev["data"]["rows"][0] == {"key": "e1", "step": None, "account": "admin", "hash": NT, "password": "a,b",
                                      "empty": False, "source": "run"}
 
 

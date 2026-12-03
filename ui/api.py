@@ -171,7 +171,7 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         result = self._window.create_file_dialog(
             webview.OPEN_DIALOG,
             directory=start_dir,
-            file_types=("Restore Files (*.restore)", "All Files (*.*)"),
+            file_types=("Shatter sessions (*.restore;*.queue.json)", "All Files (*.*)"),
         )
         if result and len(result) > 0:
             return _ok({"path": result[0]})
@@ -185,6 +185,13 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         if self._window:
             self._window.evaluate_js("clearHashcatOutput()")
         return self.run_crack(hash_val, m_val, settings)
+
+    def start_queue(self, settings: dict, steps: list) -> dict:
+        hash_val = settings.get("hash", "")
+        m_val = settings.get("m_value", "0")
+        if self._window:
+            self._window.evaluate_js("clearHashcatOutput()")
+        return self.run_queue(hash_val, m_val, settings, steps)
 
     def restore_crack(self, restore_file_path: str) -> dict:
         if self._window:

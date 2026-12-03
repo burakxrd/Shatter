@@ -1,5 +1,7 @@
 import json
 import logging
+import os
+import threading
 import shutil
 from pathlib import Path
 
@@ -9,6 +11,10 @@ import core.tool_paths as tool_paths
 log = logging.getLogger(__name__)
 
 CONFIG_FILE = TEMP_DIR / "config.json"
+# Saved attack queues, in a file of their own: the form's autosave rewrites
+# config.json from what the page holds and must not race them.
+LADDERS_FILE = TEMP_DIR / "ladders.json"
+_LADDERS_LOCK = threading.Lock()
 
 from ui.envelope import _ok, _err
 
@@ -45,6 +51,75 @@ class ConfigMixin:
             if hasattr(self, "_error_response"):
                 return self._error_response(str(e))
             return _err(str(e))
+
+    # ── Attack queue ladders ──
+
+    @staticmethod
+    def _read_ladders() -> dict:
+        try:
+            with open(LADDERS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    @staticmethod
+    def _write_ladders(data: dict) -> None:
+        tmp = LADDERS_FILE.with_name(f"{LADDERS_FILE.name}.{os.getpid()}.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, LADDERS_FILE)
+
+    def get_ladders(self, wordlist: str | None = None) -> dict:
+        """Built-in ladders (with the given wordlist), then the saved ones."""
+        from core.attack_queue import builtin_ladders, rules_dir, step_label, step_problem
+        ladders = builtin_ladders(wordlist or None, rules_dir(tool_paths.hashcat_dir))
+        with _LADDERS_LOCK:
+            saved = self._read_ladders()
+        for name in sorted(saved, key=str.lower):
+            ladders.append({"name": name, "builtin": False, "steps": saved[name]})
+        for l in ladders:
+            l["labels"] = [step_label(s) for s in l["steps"]]
+            l["problems"] = [step_problem(s) for s in l["steps"]]
+        return _ok({"ladders": ladders})
+
+    @staticmethod
+    def _builtin_names() -> set[str]:
+        from core.attack_queue import builtin_ladders
+        return {l["name"] for l in builtin_ladders(None, None)}
+
+    def save_ladder(self, name: str, steps: list, replace: bool = False) -> dict:
+        name = (name or "").strip()
+        if not name or len(name) > 64:
+            return _err("Give the queue a name (up to 64 characters).")
+        if name in self._builtin_names():
+            return _err(f'"{name}" is a built-in ladder: choose another name.')
+        if not steps:
+            return _err("The queue is empty.")
+        from core.attack_queue import step_from_settings
+        with _LADDERS_LOCK:
+            ladders = self._read_ladders()
+            if name in ladders and not replace:
+                return _err("exists")
+            ladders[name] = [step_from_settings(s) for s in steps]
+            try:
+                self._write_ladders(ladders)
+            except OSError as e:
+                return _err(str(e))
+        return _ok()
+
+    def delete_ladder(self, name: str) -> dict:
+        if name in self._builtin_names():
+            return _err("Built-in ladders cannot be deleted.")
+        with _LADDERS_LOCK:
+            ladders = self._read_ladders()
+            if ladders.pop(name, None) is None:
+                return _err(f'No saved queue named "{name}".')
+            try:
+                self._write_ladders(ladders)
+            except OSError as e:
+                return _err(str(e))
+        return _ok()
 
     def set_tool_paths(self, hc_path: str, jtr_path: str) -> dict:
         """Apply the tool paths, falling back to auto-discovery when a path is

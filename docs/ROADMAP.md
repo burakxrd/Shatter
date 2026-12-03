@@ -119,15 +119,14 @@ uses `--outfile-format 1,2` for `hash:plain` (format 3 is `hex_plain`).
 The outfile is read on every status block (every 2 s); rows appear while the
 run goes.
 
-## 4. Attack queue (high value, ~2–3 days)
+## 4. Attack queue — done (2026-12-03)
 
-Professionals run the same ladder every time: wordlist, then wordlist + rules,
-then masks of growing length. Today each step is set up by hand.
-
-- A queue of attack steps run one after another on the same hash; the queue
-  stops when everything is cracked.
-- Built-in ladders as starting points (see 5), editable and saveable.
-- Queue state survives Save & exit: the restore records which step was running.
+Implemented on `feat/attack-queue`: queue of hashcat steps under the attack
+form, built-in ladders (Quick check, Common passwords with variations, Short
+brute force, Thorough), saved queues, rows tagged with their step, Save & exit
+and Restore across steps (`<session>.queue.json`), a queue potfile when the
+user's potfile is off, and increment for masks. Design:
+`docs/superpowers/specs/2026-12-03-attack-queue-design.md`.
 
 ## 5. Attack profiles for learners (~1 day)
 
@@ -206,6 +205,13 @@ Small, independent fixes; good first issues.
   john is found on PATH.
 - `import re` placement in `core/jtr_engine.py`.
 
+## 12. Demo GIFs for the README (after everything above)
+
+Requested by the owner. Short looping GIFs recorded from the real app with
+sample data: paste a hash and crack it, a hash list filling the results table,
+an attack queue walking its steps. Small files (a few MB each), placed in
+`docs/media/` and shown near the top of the README.
+
 ---
 
 ## Suggested order
@@ -217,3 +223,8 @@ Small, independent fixes; good first issues.
 4. Attack queue (4) and session manager (7).
 5. Frontend cleanup (9) before the UI grows further.
 6. Packaging (10) when a release is planned.
+7. Demo GIFs (12) last, once the UI is final.
+
+Bugs found on the way are fixed as they come; Windows is tested in one
+batch at the end, with CI covering unit and frontend tests on Windows for
+every PR.

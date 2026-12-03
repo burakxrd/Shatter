@@ -112,6 +112,19 @@ class TerminalManager {
                 this._updateStat('log-recovered', `${d.found}/${d.total}`);
                 break;
 
+            case 'queue_step':
+                setQueueState(d.index, d.state, d.cracked);
+                break;
+
+            case 'queue_loaded':
+                queueRunning = true;
+                queue.steps = d.steps;
+                queue.states = d.states;
+                queue.cracked = d.cracked;
+                renderQueue();
+                store.save();
+                break;
+
             case 'result_rows':
                 // A log card per new row, capped so a big list does not flood the log.
                 addResultRows(d).slice(0, 20).forEach((r) => this._addCrackedCard(
@@ -381,6 +394,10 @@ class HashcatBridge {
     addRule() { return this._call('add_rule'); }
     startCrack(settings) { return this._call('start_crack', settings); }
     restoreCrack(session) { return this._call('restore_crack', session); }
+    startQueue(settings, steps) { return this._call('start_queue', settings, steps); }
+    getLadders(wordlist) { return this._call('get_ladders', wordlist); }
+    saveLadder(name, steps, replace) { return this._call('save_ladder', name, steps, replace); }
+    deleteLadder(name) { return this._call('delete_ladder', name); }
     stopCrack() { return this._call('stop_crack'); }
     pauseCrack() { return this._call('pause_crack'); }
     resumeCrack() { return this._call('resume_crack'); }
@@ -435,6 +452,9 @@ class SettingsStore {
             rules: this.rulePaths,
             hash_file_path: this.hashFilePath,
             mask: document.getElementById('mask-input').value.trim(),
+            increment: document.getElementById('set-increment').checked,
+            increment_min: document.getElementById('increment-min').value.trim(),
+            increment_max: document.getElementById('increment-max').value.trim(),
             device: document.getElementById('device-select').value,
             attack_mode: document.getElementById('set-attack-mode').value,
             workload_profile: document.getElementById('set-workload').value,
@@ -457,6 +477,7 @@ class SettingsStore {
         const cfg = this.getSettingsObject();
         cfg.hc_path = this.hcPath;
         cfg.jtr_path = this.jtrPath;
+        cfg.queue = queue.steps;
         safeStorageSet('shatter_settings_backup', JSON.stringify(cfg));
 
         if (this._saveTimeout) clearTimeout(this._saveTimeout);
@@ -487,6 +508,12 @@ class SettingsStore {
             showHashFile(this.hashFilePath);
         }
         if (['auto', 'yes', 'no'].includes(cfg.usernames)) this.usernames = cfg.usernames;
+        if (Array.isArray(cfg.queue)) {
+            queue.steps = cfg.queue;
+            queue.states = cfg.queue.map(() => 'waiting');
+            queue.cracked = cfg.queue.map(() => 0);
+            renderQueue();
+        }
         updateUsernamesUI();
         autoGrowHash();
         if (cfg.wordlist2) {
@@ -494,6 +521,9 @@ class SettingsStore {
             setPayloadValue('wordlist2-path', this.wordlist2Path);
         }
         if (cfg.mask) document.getElementById('mask-input').value = cfg.mask;
+        document.getElementById('set-increment').checked = !!cfg.increment;
+        if (cfg.increment_min) document.getElementById('increment-min').value = cfg.increment_min;
+        if (cfg.increment_max) document.getElementById('increment-max').value = cfg.increment_max;
         if (cfg.engine) this.engine = cfg.engine;
         if (cfg.engine_hint) this.engineHint = cfg.engine_hint;
         if (cfg.jtr_format) document.getElementById('jtr-format').value = cfg.jtr_format;
@@ -573,6 +603,9 @@ const terminal = new TerminalManager(
             }
         },
         onStatusDone: (status) => {
+            // In a queue a step that runs out is followed by the next step;
+            // the backend's final "Stopped" ends the run.
+            if (status === 'Exhausted' && queueRunning) return;
             if (isCracking) {
                 window.onCrackDone();
             }
@@ -771,11 +804,17 @@ function updateProgress(percent) {
 
 const _LOCKABLE_IDS = [
     'hash-input', 'hash-mode', 'mask-input', 'jtr-format',
+    'set-increment', 'increment-min', 'increment-max',
     'device-select', 'set-attack-mode',
     'btn-extract', 'btn-load-hashfile', 'btn-clear-hash', 'btn-speedtest',
 ];
 
+const _QUEUE_LOCKABLE_IDS = ['btn-add-queue', 'btn-load-ladder', 'btn-clear-queue', 'btn-save-ladder'];
+
 function setFormLocked(locked) {
+    _QUEUE_LOCKABLE_IDS.forEach((id) => { document.getElementById(id).disabled = locked; });
+    queue.running = locked;
+    renderQueue();
     // Disable/enable individual inputs
     _LOCKABLE_IDS.forEach((id) => {
         const el = document.getElementById(id);
@@ -1229,7 +1268,8 @@ function drawResultRows() {
         actTd.className = 'col-act';
         actTd.append(btn);
         tr.append(resultCell(r.account || '', 'col-account'), hashTd, pwTd,
-            resultCell(r.source === 'potfile' ? 'potfile' : 'this run', 'col-source'), actTd);
+            resultCell(r.step ? `step ${r.step}` : (r.source === 'potfile' ? 'potfile' : 'this run'),
+                'col-source'), actTd);
         trs.push(tr);
     }
     body.replaceChildren();
@@ -1252,12 +1292,251 @@ async function exportResults(fmt) {
     if (res && res.path) showToast(`Saved to ${res.path.split(/[\\/]/).pop()}.`, 'success');
 }
 
+// ── Attack queue ──
+
+const queue = { steps: [], states: [], cracked: [], running: false };
+let queueRunning = false;   // a queue run (or queue restore) is in progress
+const STEP_KEYS = ['attack_mode', 'wordlist', 'wordlist2', 'rules', 'mask',
+    'custom_charset_1', 'custom_charset_2', 'custom_charset_3', 'custom_charset_4',
+    'increment', 'increment_min', 'increment_max'];
+let laddersCache = [];
+
+function fileName(path) { return String(path).split(/[\\/]/).pop(); }
+
+/** Mirrors core/attack_queue.step_from_settings. */
+function stepFromSettings(settings) {
+    const step = {};
+    for (const k of STEP_KEYS) {
+        const v = settings[k];
+        if (v === undefined || v === null || v === '' || v === false
+            || (Array.isArray(v) && v.length === 0)) continue;
+        step[k] = Array.isArray(v) ? [...v] : v;
+    }
+    return step;
+}
+
+/** Mirrors core/attack_queue.step_label. */
+function stepLabel(step) {
+    const mode = step.attack_mode || '0';
+    const wl = step.wordlist ? fileName(step.wordlist) : '(no wordlist)';
+    const mask = step.mask || '(no mask)';
+    let label;
+    if (mode === '1') label = `Combinator ${wl} + ${step.wordlist2 ? fileName(step.wordlist2) : '(no wordlist)'}`;
+    else if (mode === '3') label = `Mask ${mask}`;
+    else if (mode === '6') label = `Hybrid ${wl} + ${mask}`;
+    else if (mode === '7') label = `Hybrid ${mask} + ${wl}`;
+    else label = [`Wordlist ${wl}`, ...(step.rules || []).map(fileName)].join(' + ');
+    if (step.increment && ['3', '6', '7'].includes(mode)) {
+        const lo = step.increment_min || '1';
+        const hi = step.increment_max || String((mask.match(/\?/g) || []).length || mask.length);
+        label += `, lengths ${lo}–${hi}`;
+    }
+    return label;
+}
+
+/** Mirrors core/attack_queue.step_problem. */
+function stepProblem(step) {
+    const mode = step.attack_mode || '0';
+    if (['0', '1', '6', '7', '9'].includes(mode) && !step.wordlist) return 'needs a wordlist';
+    if (mode === '1' && !step.wordlist2) return 'needs a wordlist';
+    if (['3', '6', '7'].includes(mode) && !step.mask) return 'needs a mask';
+    return null;
+}
+
+function setQueueSteps(steps) {
+    queue.steps = steps;
+    queue.states = steps.map(() => 'waiting');
+    queue.cracked = steps.map(() => 0);
+    renderQueue();
+    store.save();
+}
+
+function addToQueue() {
+    const step = stepFromSettings(store.getSettingsObject());
+    if (!step.attack_mode) step.attack_mode = '0';
+    setQueueSteps([...queue.steps, step]);
+}
+
+function removeStep(i) {
+    setQueueSteps(queue.steps.filter((_, j) => j !== i));
+}
+
+function moveStep(i, delta) {
+    const j = i + delta;
+    if (j < 0 || j >= queue.steps.length) return;
+    const steps = [...queue.steps];
+    [steps[i], steps[j]] = [steps[j], steps[i]];
+    setQueueSteps(steps);
+}
+
+function clearQueue() {
+    setQueueSteps([]);
+}
+
+function setQueueState(index, state, cracked) {
+    if (index < 0 || index >= queue.steps.length) return;
+    queue.states[index] = state;
+    queue.cracked[index] = cracked;
+    renderQueue();
+}
+
+function queueStateText(i) {
+    const state = queue.states[i] || 'waiting';
+    if (state === 'waiting' && stepProblem(queue.steps[i])) return stepProblem(queue.steps[i]);
+    if (state === 'done') return `done · ${queue.cracked[i] || 0} cracked`;
+    return state;
+}
+
+function queueIconButton(label, title, onClick, disabled) {
+    const b = document.createElement('button');
+    b.className = 'btn btn-sm btn-ghost';
+    b.textContent = label;
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.disabled = !!disabled;
+    b.onclick = onClick;
+    return b;
+}
+
+function renderQueue() {
+    const n = queue.steps.length;
+    document.getElementById('queue-panel').classList.toggle('hidden', n === 0);
+    document.getElementById('queue-count').textContent = n ? `${n} step${n === 1 ? '' : 's'}` : '';
+    document.getElementById('btn-crack-label').textContent = n ? 'Start queue' : 'Start cracking';
+    const list = document.getElementById('queue-list');
+    list.replaceChildren();
+    queue.steps.forEach((step, i) => {
+        const li = document.createElement('li');
+        const state = queue.states[i] || 'waiting';
+        li.className = `queue-step is-${stepProblem(step) && state === 'waiting' ? 'problem' : state}`;
+        const num = document.createElement('span');
+        num.className = 'queue-num';
+        num.textContent = String(i + 1);
+        const label = document.createElement('span');
+        label.className = 'queue-label mono';
+        label.textContent = stepLabel(step);
+        const st = document.createElement('span');
+        st.className = 'queue-state';
+        st.textContent = queueStateText(i);
+        const tools = document.createElement('span');
+        tools.className = 'queue-tools';
+        tools.classList.toggle('hidden', queue.running);
+        tools.append(
+            queueIconButton('↑', 'Move up', () => moveStep(i, -1), i === 0),
+            queueIconButton('↓', 'Move down', () => moveStep(i, 1), i === n - 1),
+            queueIconButton('✕', 'Remove step', () => removeStep(i)));
+        li.append(num, label, st, tools);
+        list.append(li);
+    });
+}
+
+async function refreshLadders() {
+    const res = await bridge.getLadders(store.wordlistPath || null);
+    laddersCache = res ? res.ladders : [];
+    return laddersCache;
+}
+
+function closeLadderMenu() {
+    document.getElementById('ladder-menu').classList.add('hidden');
+    document.getElementById('btn-load-ladder').setAttribute('aria-expanded', 'false');
+}
+
+async function toggleLadderMenu() {
+    const menu = document.getElementById('ladder-menu');
+    if (!menu.classList.contains('hidden')) { closeLadderMenu(); return; }
+    const ladders = await refreshLadders();
+    menu.replaceChildren();
+    let dividerDone = false;
+    for (const l of ladders) {
+        if (!l.builtin && !dividerDone) {
+            const hr = document.createElement('div');
+            hr.className = 'menu-divider';
+            menu.append(hr);
+            dividerDone = true;
+        }
+        const row = document.createElement('div');
+        row.className = 'menu-row';
+        const item = document.createElement('button');
+        item.className = 'menu-item';
+        item.setAttribute('role', 'menuitem');
+        item.textContent = l.name;
+        const count = document.createElement('span');
+        count.className = 'menu-meta';
+        count.textContent = `${l.steps.length} step${l.steps.length === 1 ? '' : 's'}`;
+        item.append(count);
+        item.onclick = () => { closeLadderMenu(); loadLadder(l.name); };
+        row.append(item);
+        if (!l.builtin) {
+            row.append(queueIconButton('✕', `Delete ${l.name}`, async () => {
+                if (await bridge.deleteLadder(l.name) !== null) {
+                    showToast(`Deleted ${l.name}.`, 'info');
+                    closeLadderMenu();
+                }
+            }));
+        }
+        menu.append(row);
+    }
+    menu.classList.remove('hidden');
+    document.getElementById('btn-load-ladder').setAttribute('aria-expanded', 'true');
+}
+
+async function loadLadder(name) {
+    let l = laddersCache.find((x) => x.name === name);
+    if (!l) l = (await refreshLadders()).find((x) => x.name === name);
+    if (!l) return;
+    const replaced = queue.steps.length;
+    setQueueSteps(l.steps.map((st) => ({ ...st })));
+    showToast(replaced
+        ? `Loaded ${name} (replaced ${replaced} step${replaced === 1 ? '' : 's'}).`
+        : `Loaded ${name}.`, 'success');
+}
+
+// Close the ladder menu on a click elsewhere or Escape.
+document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('ladder-menu').parentElement;
+    if (wrap && !wrap.contains(e.target)) closeLadderMenu();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLadderMenu(); });
+
+let ladderReplaceName = null;
+
+function saveLadderAs() {
+    ladderReplaceName = null;
+    document.getElementById('ladder-save').classList.remove('hidden');
+    document.getElementById('btn-save-ladder').classList.add('hidden');
+    document.getElementById('btn-ladder-confirm').textContent = 'Save';
+    document.getElementById('ladder-name').focus();
+}
+
+function cancelSaveLadder() {
+    ladderReplaceName = null;
+    document.getElementById('ladder-save').classList.add('hidden');
+    document.getElementById('btn-save-ladder').classList.remove('hidden');
+}
+
+async function confirmSaveLadder() {
+    const name = document.getElementById('ladder-name').value.trim();
+    if (!name) { document.getElementById('ladder-name').focus(); return; }
+    const saved = (await refreshLadders()).some((l) => !l.builtin && l.name === name);
+    if (saved && ladderReplaceName !== name) {
+        // Second click on the same name replaces it.
+        ladderReplaceName = name;
+        document.getElementById('btn-ladder-confirm').textContent = `Replace "${name}"`;
+        return;
+    }
+    if (await bridge.saveLadder(name, queue.steps, saved) !== null) {
+        showToast(`Saved ${name}.`, 'success');
+        cancelSaveLadder();
+    }
+}
+
 function dismissReveal() {
     setRunUI('idle');
 }
 
 window.onCrackDone = async function () {
     isCracking = false;
+    queueRunning = false;
     setFormLocked(false);
 
     // The backend's result rows are the only source: one account gets the
@@ -1308,6 +1587,11 @@ async function startCrack() {
         return;
     }
 
+    if (queue.steps.length) {
+        await startQueue(settings, engine);
+        return;
+    }
+
     // Validate required inputs based on attack mode
     const mode = settings.attack_mode;
     const needsWordlist = ['0', '1', '6', '7'].includes(mode);
@@ -1347,6 +1631,32 @@ async function startCrack() {
         window.onCrackDone();
         return;
     }
+}
+
+async function startQueue(settings, engine) {
+    if (engine === 'jtr') {
+        showToast('The attack queue needs hashcat. John runs its own order (single, wordlist, incremental) in one run.', 'warning');
+        return;
+    }
+    const bad = queue.steps.findIndex((st) => stepProblem(st));
+    if (bad >= 0) {
+        showToast(`Step ${bad + 1} ${stepProblem(queue.steps[bad])}.`, 'warning');
+        return;
+    }
+    queue.states = queue.steps.map(() => 'waiting');
+    queue.cracked = queue.steps.map(() => 0);
+
+    isCracking = true;
+    setFormLocked(true);
+    resetPauseButton();
+    resetResults();
+    setRunUI('running');
+
+    queueRunning = true;
+    pendingStart = bridge.startQueue(settings, queue.steps);
+    const res = await pendingStart;
+    pendingStart = null;
+    if (!res) window.onCrackDone();
 }
 
 async function restoreCrack() {

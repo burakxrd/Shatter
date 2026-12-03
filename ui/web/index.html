@@ -227,13 +227,48 @@
                                     <span class="info-tip" tabindex="0" data-tip="?l lower, ?u upper, ?d digit, ?s symbol, ?a all of them. ?u?l?l?l?d?d tries Pass12, Word99, …">i</span>
                                 </label>
                                 <input type="text" id="mask-input" class="input mono" placeholder="?u?l?l?l?l?d?d" spellcheck="false" autocomplete="off">
+                                <div class="increment-row">
+                                    <label class="check">
+                                        <input type="checkbox" id="set-increment">
+                                        <span class="check-text">Increment
+                                            <span class="info-tip" tabindex="0" data-tip="Also try the shorter beginnings of the mask: ?a?a?a?a with lengths 1–4 tries ?a, ?a?a, ?a?a?a, then ?a?a?a?a.">i</span></span>
+                                    </label>
+                                    <label class="field-label" for="increment-min">Lengths</label>
+                                    <input type="number" id="increment-min" class="input mono increment-len" min="1" max="99" placeholder="1" aria-label="Shortest length">
+                                    <span class="increment-dash">–</span>
+                                    <input type="number" id="increment-max" class="input mono increment-len" min="1" max="99" placeholder="max" aria-label="Longest length">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="queue-add">
+                            <button id="btn-add-queue" class="btn btn-sm" onclick="addToQueue()" title="Add this attack as the next step of the queue"><svg><use href="#i-plus"/></svg>Add to queue</button>
+                            <div class="menu-wrap">
+                                <button id="btn-load-ladder" class="btn btn-sm btn-ghost" onclick="toggleLadderMenu()" aria-haspopup="true" aria-expanded="false">Load ladder ▾</button>
+                                <div id="ladder-menu" class="menu hidden" role="menu"></div>
                             </div>
                         </div>
                     </div>
 
+                    <!-- Attack queue -->
+                    <div id="queue-panel" class="panel queue-panel hidden" aria-live="polite">
+                        <div class="panel-head">
+                            <h2 class="panel-title">Queue <span id="queue-count" class="results-count"></span></h2>
+                            <div class="row">
+                                <span id="ladder-save" class="row hidden">
+                                    <input type="text" id="ladder-name" class="input results-filter" placeholder="Name" aria-label="Queue name" spellcheck="false" autocomplete="off">
+                                    <button id="btn-ladder-confirm" class="btn btn-sm" onclick="confirmSaveLadder()">Save</button>
+                                    <button class="btn btn-sm btn-ghost" onclick="cancelSaveLadder()">Cancel</button>
+                                </span>
+                                <button id="btn-save-ladder" class="btn btn-sm" onclick="saveLadderAs()">Save as…</button>
+                                <button id="btn-clear-queue" class="btn btn-sm btn-ghost" onclick="clearQueue()">Clear</button>
+                            </div>
+                        </div>
+                        <ol id="queue-list" class="queue-list"></ol>
+                    </div>
+
                     <!-- Start -->
                     <div class="actions">
-                        <button id="btn-crack" class="btn btn-primary" onclick="startCrack()"><svg><use href="#i-crack"/></svg>Start cracking</button>
+                        <button id="btn-crack" class="btn btn-primary" onclick="startCrack()"><svg><use href="#i-crack"/></svg><span id="btn-crack-label">Start cracking</span></button>
                         <button id="btn-restore" class="btn" style="height:40px" onclick="restoreCrack()" title="Resume a run saved with Save &amp; exit"><svg><use href="#i-restore"/></svg>Restore session…</button>
                     </div>
 
