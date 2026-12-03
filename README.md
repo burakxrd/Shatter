@@ -90,7 +90,7 @@ Shatter/
 │   ├── api_crack.py      # Crack / restore / checkpoint mixin
 │   ├── api_config.py     # Config and tool path management mixin
 │   ├── api_download.py   # Hashcat & JtR download mixin
-│   └── web/              # Frontend: index.html, shatter.css (components), style.css (precompiled Tailwind), app.js
+│   └── web/              # Frontend: index.html, shatter.css (all styles), js/ (scripts)
 ├── tests/                # pytest suite (unit + GPU integration tests)
 └── temp/                 # Runtime config, sessions, logs
 ```
