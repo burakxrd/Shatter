@@ -283,6 +283,25 @@
                         <ol id="queue-list" class="queue-list"></ol>
                     </div>
 
+                    <!-- Command preview -->
+                    <div id="command-panel" class="panel">
+                        <div class="panel-head">
+                            <h2 class="panel-title">Command
+                                <span class="info-tip" tabindex="0" data-tip="The exact command Start runs. Explain says what each part does; Copy gives it to you for a terminal.">i</span>
+                            </h2>
+                            <div class="row">
+                                <button id="btn-explain-command" class="btn btn-sm btn-ghost" onclick="toggleCommandExplain()" aria-pressed="false">Explain</button>
+                                <button id="btn-copy-command" class="btn btn-sm" onclick="copyCommand()" disabled>Copy</button>
+                                <button id="btn-command-toggle" class="btn btn-sm btn-ghost" onclick="toggleCommandPanel()" aria-expanded="true" aria-controls="command-body">Hide</button>
+                            </div>
+                        </div>
+                        <div id="command-body">
+                            <p id="command-error" class="command-error hidden" role="status"></p>
+                            <div id="command-list" class="command-list"></div>
+                            <p id="command-notes" class="command-notes"></p>
+                        </div>
+                    </div>
+
                     <!-- Start -->
                     <div class="actions">
                         <button id="btn-crack" class="btn btn-primary" onclick="startCrack()"><svg><use href="#i-crack"/></svg><span id="btn-crack-label">Start cracking</span></button>

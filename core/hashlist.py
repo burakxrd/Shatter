@@ -151,6 +151,13 @@ def write_hashcat_input(hl: HashList, original: Path | None, dest: Path) -> Path
     return _write_lines(dest, [e.hash for e in hl.entries])
 
 
+def john_input_path(hl: HashList, original: Path | None, dest: Path) -> Path:
+    """The file write_john_input gives John, without writing anything."""
+    if hl.kind == "plain" and not hl.has_colon_hashes:
+        return dest
+    return original if original is not None else dest
+
+
 def write_john_input(hl: HashList, original: Path | None, dest: Path) -> Path:
     """The file John should read.
 

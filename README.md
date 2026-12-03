@@ -48,6 +48,9 @@ Line up attack steps once and walk away: add the attack the form describes with 
 **Attack Profiles**
 Not sure which attack to run? The Attack profiles panel offers the four built-in ladders with one plain sentence each and an estimated time for the selected hash type and device ("≈ about 3 hours"); Use loads one into the queue. Times come from the number of candidates (wordlist lines × rules, mask combinations) and the device's measured speed for that hash mode: a one-click Measure speed runs a short hashcat benchmark for that mode with the kernels the run will use (pure, or optimized with -O; hashcat 7 can only measure optimized ones, and the estimate then says it is approximate), and the Speed test results are reused. With Skip or Limit set no times are shown. The queue shows the time of each step and the total. The panel can be hidden.
 
+**Command Preview**
+The Command panel above Start shows the exact hashcat or john command Start will run (one per step for a queue), updated as you change the form. Explain lists each option with a plain line on what it does; Copy puts the command on the clipboard, quoted for your shell. Problems Start would hit, such as a session name that already has a checkpoint, show there before you press Start.
+
 **Process Control**
 Pause, Resume, Checkpoint (Save & Exit), Restore, Kill — all wired to the actual hashcat/john process via `psutil` and `CTRL_BREAK` / `SIGINT`
 
