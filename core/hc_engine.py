@@ -662,7 +662,14 @@ class HashcatEngine(BaseEngine):
         self._on_output(f"[*] Restore file: {restore_file_path}\n")
         self._on_output("─" * 60 + "\n")
 
+        self.last_outcome = "failed"
         rc = self._run_hashcat(cmd, session_name, Path(restore_file_path))
+        if self.process.stop_requested:
+            self.last_outcome = "stopped"
+        elif self._checkpointed():
+            self.last_outcome = "saved"
+        elif rc in (0, 1):
+            self.last_outcome = "finished" if rc == 0 else "exhausted"
 
         self._on_output(f"\n{'─' * 60}\n")
         if rc == 0:
