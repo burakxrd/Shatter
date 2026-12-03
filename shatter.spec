@@ -34,7 +34,7 @@ hiddenimports = [
     'py7zr.properties',
     'multivolumefile',
     'inflate64',
-    'pybcj',
+    'bcj',          # the pybcj package
     'pyppmd',
     'texttable',
     'Cryptodome',

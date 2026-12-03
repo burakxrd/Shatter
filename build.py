@@ -59,8 +59,8 @@ def build() -> Path:
 
 def pack_zip(app_dir: Path) -> Path:
     base = DIST_DIR / f"{APP_NAME}-{version()}-windows-x64"
-    shutil.make_archive(str(base), "zip", str(DIST_DIR), app_dir.name)
-    return base.with_suffix(".zip")
+    # make_archive returns the file it wrote; with_suffix would cut "1.0.0" at its last dot.
+    return Path(shutil.make_archive(str(base), "zip", str(DIST_DIR), app_dir.name))
 
 
 def pack_tar(app_dir: Path) -> Path:
