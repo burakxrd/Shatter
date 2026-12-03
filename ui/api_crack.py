@@ -220,6 +220,13 @@ class CrackMixin:
                 return self._error_response(msg)
             return _err(msg)
 
+        try:
+            queue = self._crack_manager.queue_for(restore_file_path)
+        except ValueError as e:
+            return _err(str(e))
+        if queue is not None:
+            return self._restore_queue(restore_file_path, queue)
+
         session_name = os.path.splitext(os.path.basename(restore_file_path))[0]
 
         self._emit_event({"type": "separator"})
@@ -232,6 +239,53 @@ class CrackMixin:
             self._crack_manager.run_restore,
             (session_name, restore_file_path, self._make_output_callback("hashcat"), done,
              self._make_results_callback()),
+            done,
+        )
+        return _ok({"status": "running"})
+
+    def _make_step_callback(self):
+        def _step(index: int, state: str, cracked: int) -> None:
+            self._emit_event({"type": "queue_step",
+                              "data": {"index": index, "state": state, "cracked": cracked}})
+        return _step
+
+    def _restore_queue(self, path: str, queue) -> dict:
+        from core.attack_queue import step_label
+        self._emit_event({"type": "queue_loaded", "data": {
+            "steps": queue.steps, "labels": [step_label(s) for s in queue.steps],
+            "states": queue.states, "cracked": queue.cracked}})
+        self._emit_event({"type": "separator"})
+        self._emit_event({"type": "session_start", "data": {"version": "Restore queue"}})
+        self._emit_event({"type": "status", "data": {"status": "Starting..."}})
+        self._crack_manager.mark_starting()
+        done = self._make_done_callback()
+        self._spawn_worker(
+            self._crack_manager.run_queue_restore,
+            (path, self._make_output_callback("hashcat"), done,
+             self._make_results_callback(), self._make_step_callback()),
+            done,
+        )
+        return _ok({"status": "running"})
+
+    def run_queue(self, hash_val: str, m_val: str, settings: dict, steps: list) -> dict:
+        """Start an attack queue (hashcat only; CrackManager refuses John)."""
+        if self._crack_manager.is_running:
+            return self._engine_running_error()
+        try:
+            engine_choice = self._crack_manager.resolve_engine(settings, m_val)
+        except ValueError as e:
+            return _err(str(e))
+        settings = {**settings, "engine": engine_choice}
+        self._emit_event({"type": "separator"})
+        self._emit_event({"type": "session_start", "data": {"version": "Hashcat queue"}})
+        self._emit_event({"type": "status", "data": {"status": "Starting..."}})
+        self._crack_manager.mark_starting()
+        done = self._make_done_callback()
+        self._spawn_worker(
+            self._crack_manager.run_queue,
+            (hash_val, m_val, settings, list(steps or []),
+             self._make_output_callback("hashcat"), done,
+             self._make_results_callback(), self._make_step_callback()),
             done,
         )
         return _ok({"status": "running"})

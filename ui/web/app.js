@@ -381,6 +381,10 @@ class HashcatBridge {
     addRule() { return this._call('add_rule'); }
     startCrack(settings) { return this._call('start_crack', settings); }
     restoreCrack(session) { return this._call('restore_crack', session); }
+    startQueue(settings, steps) { return this._call('start_queue', settings, steps); }
+    getLadders(wordlist) { return this._call('get_ladders', wordlist); }
+    saveLadder(name, steps, replace) { return this._call('save_ladder', name, steps, replace); }
+    deleteLadder(name) { return this._call('delete_ladder', name); }
     stopCrack() { return this._call('stop_crack'); }
     pauseCrack() { return this._call('pause_crack'); }
     resumeCrack() { return this._call('resume_crack'); }
