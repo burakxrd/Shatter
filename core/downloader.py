@@ -79,7 +79,17 @@ def _download_file(
                 if on_progress:
                     on_progress(downloaded, total)
 
-    log.info("Downloaded %s (%d bytes)", dest.name, downloaded)
+    log.info("Downloaded %s (%d bytes, sha256 %s)", dest.name, downloaded, _sha256(dest))
+
+
+def _sha256(path: Path) -> str:
+    """SHA-256 of a file, logged so a download can be checked by hand."""
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def _safe_extract_zip(archive: Path, dest: Path) -> None:
@@ -88,7 +98,7 @@ def _safe_extract_zip(archive: Path, dest: Path) -> None:
     with zipfile.ZipFile(archive, "r") as z:
         for member in z.infolist():
             target = (dest / member.filename).resolve()
-            if not str(target).startswith(str(dest_resolved)):
+            if not target.is_relative_to(dest_resolved):
                 raise ValueError(
                     f"Blocked path traversal in archive: {member.filename}"
                 )
@@ -96,7 +106,46 @@ def _safe_extract_zip(archive: Path, dest: Path) -> None:
 
 
 def _extract_7z(archive: Path, dest: Path) -> None:
-    """Extract a .7z archive.
+    """Extract a .7z archive into dest, refusing anything that escapes it.
+
+    The archive is unpacked into a scratch dir inside dest first; every path
+    (symlinks included) must resolve inside that dir before it is moved in.
+    """
+    import os
+    import shutil
+    tmp = dest / ".extract_tmp"
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    try:
+        _extract_7z_raw(archive, tmp)
+        root = tmp.resolve()
+        for dirpath, dirnames, filenames in os.walk(tmp):
+            for name in dirnames + filenames:
+                if not (Path(dirpath) / name).resolve().is_relative_to(root):
+                    raise ValueError(f"Blocked path traversal in archive: {name}")
+        _merge_into(tmp, dest)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _merge_into(src: Path, dst: Path) -> None:
+    """Move src's contents into dst, replacing files the archive ships and
+    keeping everything else (the portable potfile, user rules, ...)."""
+    import shutil
+    for item in src.iterdir():
+        target = dst / item.name
+        if item.is_dir() and not item.is_symlink() and target.is_dir() and not target.is_symlink():
+            _merge_into(item, target)
+            continue
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        elif target.exists() or target.is_symlink():
+            target.unlink()
+        shutil.move(str(item), str(target))
+
+
+def _extract_7z_raw(archive: Path, dest: Path) -> None:
+    """Extract a .7z archive (no containment checks; see _extract_7z).
 
     Strategy:
       1. Try system/bundled 7z.exe (handles BCJ2 and all filters)

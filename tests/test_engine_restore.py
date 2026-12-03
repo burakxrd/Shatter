@@ -122,6 +122,23 @@ class TestSessionDedup:
         restore_arg = cmd[cmd.index("--restore-file-path") + 1]
         assert restore_arg.endswith("mycrack.restore")
 
+    def test_existing_checkpoint_survives_new_run(self, engine, tmp_path, monkeypatch):
+        """A saved default checkpoint is kept; the new run takes the next free name."""
+        monkeypatch.setattr("core.hc_engine.SESSIONS_DIR", tmp_path)
+        (tmp_path / "shatter.restore").write_text("saved")
+        cmd = engine._build_hashcat_cmd("0", _base_settings(session_name="shatter"), Path("dummy.txt"))
+        assert (tmp_path / "shatter.restore").read_text() == "saved"
+        assert cmd[cmd.index("--session") + 1] == "shatter1"
+        assert cmd[cmd.index("--restore-file-path") + 1] == str(tmp_path / "shatter1.restore")
+
+    def test_custom_session_with_checkpoint_raises(self, engine, tmp_path, monkeypatch):
+        """A custom name that already has a checkpoint is refused, not overwritten."""
+        monkeypatch.setattr("core.hc_engine.SESSIONS_DIR", tmp_path)
+        (tmp_path / "mycrack.restore").write_text("saved")
+        with pytest.raises(ValueError, match="already has a saved checkpoint"):
+            engine._build_hashcat_cmd("0", _base_settings(session_name="mycrack"), Path("dummy.txt"))
+        assert (tmp_path / "mycrack.restore").read_text() == "saved"
+
     def test_last_session_tracked_after_build(self, engine, tmp_path, monkeypatch):
         """_last_session and _last_restore_file are set after _build_hashcat_cmd."""
         monkeypatch.setattr("core.hc_engine.SESSIONS_DIR", tmp_path)
@@ -140,6 +157,7 @@ class TestRunHashcat:
     def test_updates_last_session(self, engine):
         """_run_hashcat sets _last_session even without a real process."""
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 0
 
         engine.set_callbacks(lambda l: None, lambda: None)
@@ -150,6 +168,7 @@ class TestRunHashcat:
 
     def test_updates_last_restore_file(self, engine):
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 0
         rf = Path("custom.restore")
 
@@ -160,6 +179,7 @@ class TestRunHashcat:
 
     def test_returns_exit_code(self, engine):
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 1  # EXHAUSTED
 
         engine.set_callbacks(lambda l: None, lambda: None)
@@ -170,6 +190,7 @@ class TestRunHashcat:
         """On Windows, CREATE_NEW_PROCESS_GROUP must be passed."""
         import subprocess, sys as _sys
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 0
 
         with patch.object(_sys, "platform", "win32"):
@@ -186,6 +207,12 @@ class TestRunHashcat:
 
 class TestRunRestoreCommand:
 
+    @pytest.fixture(autouse=True)
+    def _restore_file(self, monkeypatch):
+        # These tests use made-up paths; pretend each is a valid restore file.
+        monkeypatch.setattr(HashcatEngine, "read_restore_file", staticmethod(
+            lambda p: {"words_cur": 0, "argv": ["hashcat.exe", "-a", "0", "-m", "0"]}))
+
     def _captured_cmd(self, engine, session_name="shatter1",
                        restore_file_path="C:/sessions/shatter1.restore"):
         """Run run_restore with mocked stream_process; return built command."""
@@ -197,6 +224,7 @@ class TestRunRestoreCommand:
             return 0
 
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.side_effect = fake_stream
 
         output_lines = []
@@ -207,9 +235,11 @@ class TestRunRestoreCommand:
         )
         return captured.get("cmd", []), output_lines
 
-    def test_restore_flag_present(self, engine):
+    def test_restore_position_flag_present(self, engine):
+        # hashcat 8: --restore only prints the resume command (Windows test 11)
         cmd, _ = self._captured_cmd(engine)
-        assert "--restore" in cmd
+        assert "--restore-position" in cmd
+        assert "--restore" not in cmd
 
     def test_restore_file_path_flag(self, engine):
         cmd, _ = self._captured_cmd(engine,
@@ -230,6 +260,7 @@ class TestRunRestoreCommand:
     def test_tracking_set_after_run(self, engine):
         """_last_session and _last_restore_file should be set after run_restore."""
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 0
 
         engine.set_callbacks(lambda l: None, lambda: None)
@@ -243,6 +274,7 @@ class TestRunRestoreCommand:
     def test_exhausted_message_in_output(self, engine):
         """rc==1 should produce an EXHAUSTED line in on_output."""
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 1
 
         lines = []
@@ -255,6 +287,7 @@ class TestRunRestoreCommand:
     def test_rc2_checkpoint_message(self, engine):
         """rc==2 should produce a checkpoint/abort message."""
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 2
 
         lines = []
@@ -281,6 +314,7 @@ class TestRunRestoreOnDone:
 
     def test_on_done_called_after_stream(self, engine):
         engine.process = MagicMock()
+        engine.process.stop_requested = False
         engine.process.stream_process.return_value = 0
         done_called = []
 
@@ -299,3 +333,41 @@ class TestRunRestoreOnDone:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestMoreExitCodes:
+
+    def test_rc3_checkpoint_message(self, engine):
+        assert engine._hashcat_exit_message(3) == "[*] Hashcat stopped at checkpoint.\n"
+
+    def test_rc4_runtime_limit_message(self, engine):
+        assert engine._hashcat_exit_message(4) == "[*] Hashcat reached its runtime limit.\n"
+
+    def test_stop_flag_gives_stopped_message(self, engine):
+        assert engine._hashcat_exit_message(-9, stopped=True) == "[*] Hashcat was stopped.\n"
+
+
+class TestQuickBenchmark:
+    """The speed test benchmarks a short fixed mode list, one -b run per mode."""
+
+    def _capture(self, engine, stop_after=None):
+        from unittest.mock import MagicMock
+        cmds = []
+        def fake_run(cmd, *a, **k):
+            cmds.append(cmd)
+            if stop_after is not None and len(cmds) == stop_after:
+                engine.process.stop()
+            return 0
+        engine._run_hashcat = fake_run
+        engine.set_callbacks(MagicMock(), MagicMock())
+        engine.process.arm()
+        engine.run_benchmark("1")
+        return cmds
+
+    def test_runs_quick_mode_set(self, engine):
+        cmds = self._capture(engine)
+        assert [c[c.index("-m") + 1] for c in cmds] == ["0", "100", "1000", "1400"]
+        assert all("-b" in c and c[c.index("-d") + 1] == "1" for c in cmds)
+
+    def test_stop_ends_benchmark_early(self, engine):
+        assert len(self._capture(engine, stop_after=1)) == 1

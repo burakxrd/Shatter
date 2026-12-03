@@ -14,13 +14,13 @@ class CrackMixin:
     # Shared helpers                                                       #
     # ------------------------------------------------------------------ #
 
-    def _make_output_callback(self):
-        """Return the line-by-line output callback used by both crack and restore."""
-        
-        # 1. Determine active engine ONCE
-        engine_name = self._crack_manager.running_engine_name
-        
-        # 2. Import and select parser ONCE
+    def _make_output_callback(self, engine_name: str):
+        """Return the line-by-line output callback used by both crack and restore.
+
+        engine_name is the engine this run will use ("hashcat" or "jtr"). It is
+        passed in because the manager only switches engines inside the worker.
+        """
+        # Select the parser ONCE
         if engine_name == "jtr":
             from core.jtr_event_parser import parse_jtr_line
             parser_func = parse_jtr_line
@@ -48,11 +48,41 @@ class CrackMixin:
         def _done():
             session_name, restore_path = self._crack_manager.last_session_info
             if restore_path and os.path.isfile(restore_path):
-                self._emit_event({"type": "success", "data": {
-                    "message": f"Session saved: \"{session_name}\"  \u2192  {restore_path}"
-                }})
+                from core.hc_engine import HashcatEngine
+                info = HashcatEngine.read_restore_file(restore_path)
+                if info is not None and info["words_cur"] == 0:
+                    # hashcat writes its position about once a minute; on
+                    # Windows Save & exit ends it before it can write again.
+                    self._emit_event({"type": "warning", "data": {
+                        "message": f"Session \"{session_name}\" kept, but hashcat had not "
+                                   f"saved any progress yet: Restore will start from the "
+                                   f"beginning. ({restore_path})"
+                    }})
+                else:
+                    pos = f" at position {info['words_cur']}" if info else ""
+                    self._emit_event({"type": "success", "data": {
+                        "message": f"Session saved{pos}: \"{session_name}\"  \u2192  {restore_path}"
+                    }})
             self._emit_event({"type": "status", "data": {"status": "Stopped"}})
         return _done
+
+    def _spawn_worker(self, target, args: tuple, on_done) -> None:
+        """Run an engine call in a daemon thread.
+
+        If the call raises (engine not configured, invalid settings, ...), the
+        error is reported, the manager's 'starting' flag is cleared and on_done
+        runs, so the app never stays stuck in a "running" state.
+        """
+        def _run():
+            try:
+                target(*args)
+            except Exception as e:
+                log.exception("Engine worker failed")
+                self._emit_event({"type": "error", "data": {"message": f"Engine failed to start: {e}"}})
+                self._crack_manager.clear_starting()
+                on_done()
+
+        threading.Thread(target=_run, daemon=True).start()
 
     def _engine_running_error(self):
         """Return a standardised 'already running' error response."""
@@ -135,11 +165,7 @@ class CrackMixin:
         self._emit_event({"type": "info", "data": {"message": f"Speed Test — Device #{device_id}"}})
         self._crack_manager.mark_starting()
 
-        threading.Thread(
-            target=self._crack_manager.run_benchmark,
-            args=(device_id, _out, _done),
-            daemon=True,
-        ).start()
+        self._spawn_worker(self._crack_manager.run_benchmark, (device_id, _out, _done), _done)
         return _ok({"status": "running"})
 
     def run_restore(self, restore_file_path: str) -> dict:
@@ -157,34 +183,37 @@ class CrackMixin:
         self._emit_event({"type": "separator"})
         self._emit_event({"type": "session_start", "data": {"version": "Restore Mode"}})
         self._emit_event({"type": "status", "data": {"status": "Starting..."}})
-        self._emit_event({"type": "info", "data": {"message": f"Restoring session: {session_name}"}})
-        self._emit_event({"type": "info", "data": {"message": f"Restore file: {restore_file_path}"}})
         self._crack_manager.mark_starting()
 
-        threading.Thread(
-            target=self._crack_manager.run_restore,
-            args=(session_name, restore_file_path,
-                  self._make_output_callback(), self._make_done_callback()),
-            daemon=True,
-        ).start()
+        done = self._make_done_callback()
+        self._spawn_worker(
+            self._crack_manager.run_restore,
+            (session_name, restore_file_path, self._make_output_callback("hashcat"), done),
+            done,
+        )
         return _ok({"status": "running"})
 
     def run_crack(self, hash_val: str, m_val: str, settings: dict) -> dict:
         if self._crack_manager.is_running:
             return self._engine_running_error()
 
-        engine_choice = settings.get("engine", "hashcat")
+        try:
+            engine_choice = self._crack_manager.resolve_engine(settings, m_val)
+        except ValueError as e:
+            return _err(str(e))
+        settings = {**settings, "engine": engine_choice}
+        label = "John the Ripper" if engine_choice == "jtr" else "Hashcat"
         self._emit_event({"type": "separator"})
-        self._emit_event({"type": "session_start", "data": {"version": f"{engine_choice.title()} Engine"}})
+        self._emit_event({"type": "session_start", "data": {"version": label}})
         self._emit_event({"type": "status", "data": {"status": "Starting..."}})
         self._crack_manager.mark_starting()
 
-        threading.Thread(
-            target=self._crack_manager.run_crack,
-            args=(hash_val, m_val, settings,
-                  self._make_output_callback(), self._make_done_callback()),
-            daemon=True,
-        ).start()
+        done = self._make_done_callback()
+        self._spawn_worker(
+            self._crack_manager.run_crack,
+            (hash_val, m_val, settings, self._make_output_callback(engine_choice), done),
+            done,
+        )
         return _ok({"status": "running"})
 
     def stop_crack(self) -> dict:

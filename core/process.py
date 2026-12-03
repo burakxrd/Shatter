@@ -4,15 +4,11 @@ import signal
 import subprocess
 import sys
 import threading
-import time
 from collections.abc import Callable
 from pathlib import Path
 import psutil
 
 log = logging.getLogger(__name__)
-
-_TRACKED_NAMES = {"hashcat", "hashcat.exe", "john", "john.exe"}
-_PSUTIL_CACHE_TTL = 1.0  # seconds
 
 class ManagedProcess:
     """
@@ -23,8 +19,34 @@ class ManagedProcess:
         self._active_proc: subprocess.Popen | None = None
         self._paused: bool = False
         self._proc_lock = threading.Lock()
-        self._psutil_cache_ts: float = 0.0
-        self._psutil_cache_result: bool = False
+        # Set by stop(); a process spawned while it is set is killed at once,
+        # so a Stop pressed during "Starting..." is not lost.
+        self._stop_requested: bool = False
+        # Set by checkpoint(), so the caller can tell Save & exit from a
+        # failure or exhaustion by the exit code alone.
+        self._checkpoint_requested: bool = False
+
+    def arm(self) -> None:
+        """Clear an earlier stop or checkpoint request before a new run starts."""
+        with self._proc_lock:
+            self._stop_requested = False
+            self._checkpoint_requested = False
+
+    @property
+    def checkpoint_requested(self) -> bool:
+        """True once checkpoint() was called and before the next arm()."""
+        with self._proc_lock:
+            return self._checkpoint_requested
+
+    @property
+    def stop_requested(self) -> bool:
+        """True once stop() was called and before the next arm()."""
+        with self._proc_lock:
+            return self._stop_requested
+
+    def _current_proc(self) -> subprocess.Popen | None:
+        with self._proc_lock:
+            return self._active_proc
 
     def stream_process(
         self,
@@ -36,7 +58,11 @@ class ManagedProcess:
         creation_flags: int = 0,
         store_proc: bool = False,
     ) -> int:
-        """Run a subprocess and stream its stdout line-by-line."""
+        """Run a subprocess and stream its stdout line-by-line.
+
+        on_done is called exactly once, whatever happens.
+        """
+        stored = False
         try:
             # On Windows: hide the console window via STARTUPINFO instead of
             # CREATE_NO_WINDOW.  CREATE_NO_WINDOW detaches the process from any
@@ -67,11 +93,15 @@ class ManagedProcess:
                 with self._proc_lock:
                     if self._active_proc is not None and self._active_proc.poll() is None:
                         proc.kill()
+                        proc.wait()
                         on_output("[!] Another process is already running.\n")
-                        on_done()
                         return -1
                     self._active_proc = proc
                     self._paused = False
+                    stored = True
+                    if self._stop_requested:
+                        proc.kill()
+                        log.info("Stop was requested before the process started; killed.")
 
             for line in proc.stdout:  # type: ignore[union-attr]
                 on_output(line)
@@ -86,7 +116,7 @@ class ManagedProcess:
             on_output(f"[!] Process error: {e}\n")
             return -1
         finally:
-            if store_proc:
+            if stored:
                 with self._proc_lock:
                     self._active_proc = None
                     self._paused = False
@@ -115,8 +145,10 @@ class ManagedProcess:
         )
 
     def stop(self) -> None:
-        """Kill the active process immediately."""
-        proc = self._active_proc
+        """Kill the active process immediately (or as soon as it starts)."""
+        with self._proc_lock:
+            self._stop_requested = True
+            proc = self._active_proc
         if proc is None or proc.poll() is not None:
             return
         try:
@@ -130,7 +162,7 @@ class ManagedProcess:
 
     def pause(self) -> bool:
         """Suspend the process. Returns True if paused successfully."""
-        proc = self._active_proc
+        proc = self._current_proc()
         if proc is None or proc.poll() is not None or self._paused:
             return False
         try:
@@ -144,7 +176,7 @@ class ManagedProcess:
 
     def resume(self) -> bool:
         """Resume a paused process. Returns True if resumed successfully."""
-        proc = self._active_proc
+        proc = self._current_proc()
         if proc is None or proc.poll() is not None or not self._paused:
             return False
         try:
@@ -160,9 +192,11 @@ class ManagedProcess:
         """
         Send CTRL_BREAK to process for graceful shutdown with state save.
         """
-        proc = self._active_proc
+        proc = self._current_proc()
         if proc is None or proc.poll() is not None:
             return
+        with self._proc_lock:
+            self._checkpoint_requested = True
         try:
             if self._paused:
                 psutil.Process(proc.pid).resume()
@@ -184,25 +218,9 @@ class ManagedProcess:
 
     @property
     def is_running(self) -> bool:
-        """Check if a process is currently active (own proc OR any system-wide hashcat/john)."""
-        # 1. Own managed process — cheap check, always first
-        if self._active_proc is not None and self._active_proc.poll() is None:
-            return True
-        # 2. System-wide check — cached to avoid scanning all processes on every poll
-        now = time.monotonic()
-        if now - self._psutil_cache_ts < _PSUTIL_CACHE_TTL:
-            return self._psutil_cache_result
-        result = False
-        try:
-            for proc in psutil.process_iter(["name"]):
-                if proc.info["name"] and proc.info["name"].lower() in _TRACKED_NAMES:
-                    result = True
-                    break
-        except Exception:
-            pass
-        self._psutil_cache_result = result
-        self._psutil_cache_ts = now
-        return result
+        """True while this object's own process is alive."""
+        proc = self._current_proc()
+        return proc is not None and proc.poll() is None
 
     @property
     def is_paused(self) -> bool:

@@ -14,17 +14,19 @@ classifiers = [
     "Intended Audience :: Information Technology",
     "License :: OSI Approved :: MIT License",
     "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Security",
 ]
 
 dependencies = [
-    "pywebview",
-    "psutil",
-    "name-that-hash",
-    "scapy",
-    "py7zr",
+    "pywebview>=6.2",
+    "psutil>=7.2",
+    "name-that-hash>=1.11",
+    "scapy>=2.8",
+    "py7zr>=1.1",
 ]
 
 [project.urls]
@@ -35,3 +37,8 @@ Repository = "https://github.com/burakxrd/Shatter"
 [build-system]
 requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+# Only our tests: the app downloads John into the repo, and John ships its own
+# test_*.py files that pytest would otherwise collect.
+testpaths = ["tests"]

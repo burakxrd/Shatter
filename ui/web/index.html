@@ -58,902 +58,374 @@
             src: url('fonts/jetbrains-mono-500.ttf') format('truetype');
         }
 
-        /* Pywebview drag region */
-        .pywebview-drag-region {
-            -webkit-app-region: drag;
-        }
-
-        /* Elements inside titlebar that should be clickable */
-        .no-drag {
-            -webkit-app-region: no-drag;
-        }
-
-        /* Custom scrollbar */
-        ::-webkit-scrollbar {
-            width: 8px;
-            height: 8px;
-        }
-
-        ::-webkit-scrollbar-track {
-            background: #0a0a0a;
-            /* bgPrimary */
-        }
-
-        ::-webkit-scrollbar-thumb {
-            background: #262626;
-            /* borderSubtle */
-            border-radius: 4px;
-        }
-
-        ::-webkit-scrollbar-thumb:hover {
-            background: #737373;
-            /* textDim */
-        }
-
-        /* Input fields allow selection */
-        input,
-        textarea,
-        .selectable {
-            user-select: text;
-        }
-
-        /* Animations */
-        .slide-over {
-            transition: transform 0.3s ease-in-out;
-            transform: translateX(100%);
-        }
-
-        .slide-over.open {
-            transform: translateX(0);
-        }
-
-        /* Form Locking (disabled state during crack) */
-        .form-locked {
-            opacity: 0.5;
-            pointer-events: none;
-            user-select: none;
-        }
-
-        /* Log-level colorization */
-        .log-error {
-            color: #ef4444;
-        }
-
-        .log-success {
-            color: #22c55e;
-        }
-
-        .log-info {
-            color: #f97316;
-        }
-
-        /* Spinner animation */
-        @keyframes spin {
-            to {
-                transform: rotate(360deg);
-            }
-        }
-
-        .animate-spin {
-            animation: spin 1s linear infinite;
-        }
-
-        /* Disabled button state */
-        button:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-        }
-
-        /* Setting info tooltips */
-        .info-tip {
-            position: relative;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 14px;
-            height: 14px;
-            border-radius: 50%;
-            border: 1px solid #525252;
-            color: #737373;
-            font-size: 9px;
-            font-weight: 700;
-            font-style: normal;
-            cursor: help;
-            flex-shrink: 0;
-            transition: border-color 0.2s, color 0.2s;
-            line-height: 1;
-        }
-        .info-tip:hover {
-            border-color: #f97316;
-            color: #f97316;
-        }
-        .info-tip::after {
-            content: attr(data-tip);
-            position: absolute;
-            bottom: calc(100% + 8px);
-            left: 50%;
-            transform: translateX(-50%);
-            background: #1c1c1c;
-            color: #d4d4d4;
-            border: 1px solid #333;
-            border-radius: 6px;
-            padding: 6px 10px;
-            font-size: 11px;
-            font-weight: 400;
-            line-height: 1.45;
-            white-space: normal;
-            width: max-content;
-            max-width: 260px;
-            pointer-events: none;
-            opacity: 0;
-            transition: opacity 0.15s;
-            z-index: 100;
-            box-shadow: 0 4px 16px rgba(0,0,0,0.5);
-        }
-        .info-tip:hover::after {
-            opacity: 1;
-        }
-
-        /* Structured Event Log Styles */
-        .log-separator {
-            height: 1px;
-            background: hsla(0, 0%, 100%, 0.05);
-            margin: 0.5rem 0;
-        }
-
-        .log-event {
-            display: flex;
-            align-items: flex-start;
-            gap: 0.5rem;
-            padding: 0.25rem 0;
-            line-height: 1.4;
-        }
-
-        .log-event-time {
-            color: #64748b;
-            font-size: 0.65rem;
-            margin-top: 0.1rem;
-            min-width: 45px;
-        }
-
-        .log-event-icon {
-            font-size: 0.8rem;
-            margin-top: 0.1rem;
-        }
-
-        .log-event-text {
-            color: #94a3b8;
-            font-size: 0.75rem;
-            word-break: break-all;
-        }
-
-        .log-event-error .log-event-text {
-            color: #ef4444;
-        }
-
-        .log-event-success .log-event-text {
-            color: #22c55e;
-        }
-
-        .log-event-info .log-event-text {
-            color: #f97316;
-        }
-
-        .log-event-cracked {
-            margin: 0.75rem 0;
-            border: 1px solid rgba(16, 185, 129, 0.3);
-            border-radius: 0.5rem;
-            background: rgba(16, 185, 129, 0.05);
-            overflow: hidden;
-        }
-
-        .log-cracked-header {
-            background: rgba(16, 185, 129, 0.1);
-            padding: 0.25rem 0.5rem;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .log-cracked-label {
-            color: #34d399;
-            font-size: 0.7rem;
-            font-weight: 700;
-            letter-spacing: 0.05em;
-        }
-
-        .log-cracked-body {
-            padding: 0.5rem;
-            display: flex;
-            flex-direction: column;
-            gap: 0.25rem;
-        }
-
-        .log-cracked-hash {
-            color: #94a3b8;
-            font-size: 0.65rem;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-
-        .log-cracked-password {
-            color: #34d399;
-            font-size: 0.9rem;
-            font-weight: 700;
-            text-decoration: underline;
-            text-underline-offset: 4px;
-            text-decoration-color: rgba(16, 185, 129, 0.4);
-        }
-
-        .live-stat-box {
-            display: flex;
-            flex-direction: column;
-            background: #171717;
-            border: 1px solid hsla(0, 0%, 100%, 0.05);
-            border-radius: 0.5rem;
-            padding: 0.35rem 0.5rem;
-            flex: 1;
-        }
-
-        .live-stat-label {
-            font-size: 0.6rem;
-            color: #64748b;
-            text-transform: uppercase;
-            font-weight: 600;
-        }
-
-        .live-stat-value {
-            font-size: 0.8rem;
-            color: #e2e8f0;
-            font-weight: 500;
-            font-family: 'JetBrains Mono', monospace;
-        }
-
-        /* Toast Notifications */
-        .toast {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            padding: 0.75rem 1rem;
-            border-radius: 0.5rem;
-            border: 1px solid;
-            font-size: 0.8rem;
-            min-width: 300px;
-            max-width: 420px;
-            backdrop-filter: blur(12px);
-            animation: toastIn 0.3s ease-out;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
-        }
-
-        .toast-success {
-            background: rgba(16, 185, 129, 0.15);
-            border-color: rgba(16, 185, 129, 0.3);
-            color: #34d399;
-        }
-
-        .toast-error {
-            background: rgba(239, 68, 68, 0.15);
-            border-color: rgba(239, 68, 68, 0.3);
-            color: #ef4444;
-        }
-
-        .toast-warning {
-            background: rgba(249, 115, 22, 0.15);
-            border-color: rgba(249, 115, 22, 0.3);
-            color: #f97316;
-        }
-
-        .toast-info {
-            background: rgba(59, 130, 246, 0.15);
-            border-color: rgba(59, 130, 246, 0.3);
-            color: #60a5fa;
-        }
-
-        .toast-close {
-            background: none;
-            border: none;
-            color: inherit;
-            font-size: 1.1rem;
-            cursor: pointer;
-            opacity: 0.6;
-            padding: 0 0.25rem;
-            line-height: 1;
-        }
-
-        .toast-close:hover {
-            opacity: 1;
-        }
-
-        @keyframes toastIn {
-            from { transform: translateX(100%); opacity: 0; }
-            to { transform: translateX(0); opacity: 1; }
-        }
-
-        @keyframes toastOut {
-            from { transform: translateX(0); opacity: 1; }
-            to { transform: translateX(100%); opacity: 0; }
-        }
+        /* pywebview: the title bar drags the frameless window */
+        .pywebview-drag-region { -webkit-app-region: drag; }
+        .no-drag { -webkit-app-region: no-drag; }
+        input, textarea, .selectable { user-select: text; }
     </style>
+    <link rel="stylesheet" href="shatter.css">
 </head>
 
-<body class="h-screen flex flex-col font-sans text-sm bg-bgPrimary text-textPrimary overflow-hidden">
+<body class="h-screen flex flex-col overflow-hidden">
 
-    <!-- Toast Notification Container -->
-    <div id="toast-container" class="fixed top-14 right-4 flex flex-col gap-2" style="z-index: 9999; pointer-events: none;">
-    </div>
+    <!-- Icon sprite: one outline family, 24px grid, 1.75 stroke -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+            <symbol id="i-crack" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z"/></symbol>
+            <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></symbol>
+            <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.3 2.4a1.7 1.7 0 0 0 1.1 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1.1 2.6c1 1.5-.8 3.3-2.3 2.3a1.7 1.7 0 0 0-2.6 1.1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.6-1.1c-1.5 1-3.3-.8-2.3-2.3a1.7 1.7 0 0 0-1.1-2.6c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-1-1.6.8-3.3 2.3-2.4a1.7 1.7 0 0 0 2.6-1.1Z"/><circle cx="12" cy="12" r="3"/></symbol>
+            <symbol id="i-log" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 15h4"/></symbol>
+            <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+            <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 12h14"/></symbol>
+            <symbol id="i-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></symbol>
+            <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5h6V7"/></symbol>
+            <symbol id="i-clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m20 11.5-7.8 7.8a5 5 0 0 1-7-7l7.8-7.8a3.3 3.3 0 0 1 4.7 4.7l-7.8 7.8a1.7 1.7 0 0 1-2.4-2.4l7.1-7.1"/></symbol>
+            <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5l-5-5Z"/><path d="M14 3.5v5h5M9 13h6M9 16.5h6"/></symbol>
+            <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+            <symbol id="i-gauge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="m12 13 4-4.5"/></symbol>
+            <symbol id="i-restore" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/></symbol>
+            <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+            <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
+            <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12A7.5 7.5 0 0 1 6.2 16.8M4.5 12A7.5 7.5 0 0 1 17.8 7.2"/><path d="M18.5 3.5v4h-4M5.5 20.5v-4h4"/></symbol>
+            <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></symbol>
+            <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></symbol>
+        </defs>
+    </svg>
 
-    <!-- TITLE BAR (Draggable) -->
-    <div
-        class="h-10 w-full flex justify-between items-center px-4 border-b border-borderSubtle pywebview-drag-region bg-bgPrimary z-50 shrink-0">
-        <div class="flex items-center gap-2 text-textDim font-semibold tracking-wide text-xs">
-            <img src="Shatter.png" alt="Shatter Icon" class="w-5 h-5 object-contain">
-            SHATTER
+    <div id="toast-container" class="toasts" role="status" aria-live="polite"></div>
+
+    <!-- Title bar (draggable) -->
+    <header class="titlebar pywebview-drag-region">
+        <div class="titlebar-brand">
+            <img src="Shatter.png" alt="">
+            Shatter
         </div>
-        <div class="flex items-center gap-3 no-drag">
-            <button onclick="window.pywebview.api.minimize()"
-                class="text-textDim hover:text-textPrimary transition-colors px-2 rounded hover:bg-borderSubtle">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"></path>
-                </svg>
-            </button>
-            <button onclick="window.pywebview.api.toggle_maximize()"
-                class="text-textDim hover:text-textPrimary transition-colors px-2 rounded hover:bg-borderSubtle">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4h16v16H4z"></path>
-                </svg>
-            </button>
-            <button onclick="window.pywebview.api.close()"
-                class="text-textDim hover:text-danger transition-colors px-2 rounded hover:bg-borderSubtle">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
-                    </path>
-                </svg>
-            </button>
+        <div class="titlebar-controls no-drag">
+            <button class="titlebar-btn" onclick="window.pywebview.api.minimize()" aria-label="Minimize"><svg><use href="#i-minus"/></svg></button>
+            <button class="titlebar-btn" onclick="window.pywebview.api.toggle_maximize()" aria-label="Maximize"><svg><use href="#i-square"/></svg></button>
+            <button class="titlebar-btn close" onclick="window.pywebview.api.close()" aria-label="Close"><svg><use href="#i-x"/></svg></button>
         </div>
-    </div>
+    </header>
 
     <div class="flex flex-1 overflow-hidden">
-        <!-- SIDEBAR -->
-        <div class="w-16 border-r border-borderSubtle flex flex-col items-center py-6 gap-6 shrink-0 bg-bgPrimary">
-            <!-- Nav: Dashboard -->
-            <button onclick="nav('dashboard')" id="nav-dashboard"
-                class="nav-btn p-3 rounded-xl bg-bgCard border border-borderSubtle text-accent shadow-[0_0_15px_rgba(249,115,22,0.2)] transition-all">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
-                        d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6">
-                    </path>
-                </svg>
+        <!-- Navigation rail -->
+        <nav class="rail" aria-label="Main">
+            <button id="nav-dashboard" class="rail-btn nav-btn" onclick="nav('dashboard')" aria-current="page" title="Crack" aria-label="Crack"><svg><use href="#i-crack"/></svg></button>
+            <button id="nav-potfile" class="rail-btn nav-btn" onclick="nav('potfile')" title="Potfile" aria-label="Potfile"><svg><use href="#i-list"/></svg></button>
+            <div class="rail-spacer"></div>
+            <button id="btn-logs" class="rail-btn" onclick="toggleLogs()" aria-pressed="false" title="Event log" aria-label="Event log">
+                <svg><use href="#i-log"/></svg>
+                <span id="logs-activity" class="rail-dot hidden"></span>
             </button>
-            <!-- Nav: Activity (Potfile) -->
-            <button onclick="nav('potfile')" id="nav-potfile"
-                class="nav-btn p-3 rounded-xl text-textDim hover:text-textPrimary transition-colors">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
-                    </path>
-                </svg>
-            </button>
-            <!-- Nav: Settings -->
-            <button onclick="nav('settings')" id="nav-settings"
-                class="nav-btn p-3 rounded-xl text-textDim hover:text-textPrimary transition-colors mt-auto">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
-                        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
-                    </path>
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
-                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                </svg>
-            </button>
-        </div>
+            <button id="nav-settings" class="rail-btn nav-btn" onclick="nav('settings')" title="Settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+        </nav>
 
-        <!-- MAIN CONTENT AREA -->
-        <div class="flex-1 overflow-y-auto p-8 relative" id="main-scroll-area">
+        <main class="main" id="main-scroll-area">
 
-            <!-- VIEW: DASHBOARD -->
-            <div id="view-dashboard" class="max-w-4xl mx-auto space-y-6">
-                <!-- Header -->
-                <div class="mb-8">
-                    <h1 class="text-3xl font-bold tracking-tight text-slate-200">Dashboard</h1>
-                    <p class="text-textDim mt-1">Configure your attack vector.</p>
+            <!-- VIEW: CRACK -->
+            <section id="view-dashboard" class="view">
+                <div class="view-head">
+                    <div>
+                        <h1 class="view-title">Crack</h1>
+                        <p class="view-sub">Paste a hash or pull one from a file. Shatter detects the type and picks the engine.</p>
+                    </div>
                 </div>
 
-                <!-- BENTO GRID -->
-                <div class="grid grid-cols-12 gap-6">
-
-                    <!-- Hash Input Card -->
-                    <div
-                        class="bg-bgCard border border-borderSubtle rounded-xl hover:bg-bgCardHover hover:border-textDim transition-all col-span-12 p-6 flex flex-col gap-4">
-                        <div class="flex justify-between items-center">
-                            <label class="text-xs font-semibold tracking-wider text-textDim uppercase">TARGET
-                                HASH</label>
-                            <div class="flex gap-2">
-                                <button id="btn-clear-hash" onclick="clearHash()" title="Clear Hash"
-                                    class="text-xs font-medium px-3 py-1.5 bg-bgPrimary border border-borderSubtle hover:border-red-500 hover:text-red-500 rounded-md transition-colors flex items-center gap-1">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-                                    </svg>
-                                    Clear
-                                </button>
-                                <button id="btn-extract" onclick="extractHash()"
-                                    class="text-xs font-medium px-3 py-1.5 bg-bgPrimary border border-borderSubtle hover:border-textDim rounded-md transition-colors flex items-center gap-1">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13">
-                                        </path>
-                                    </svg>
-                                    Extract from File
-                                </button>
-                                <button id="btn-load-hashfile" onclick="loadHashFile()"
-                                    class="text-xs font-medium px-3 py-1.5 bg-bgPrimary border border-borderSubtle hover:border-textDim rounded-md transition-colors flex items-center gap-1">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
-                                        </path>
-                                    </svg>
-                                    Load .txt
-                                </button>
+                <div class="stack">
+                    <!-- Target -->
+                    <div class="panel">
+                        <div class="panel-head">
+                            <h2 class="panel-title"><label for="hash-input">Target hash</label></h2>
+                            <div class="row">
+                                <button id="btn-extract" class="btn btn-sm" onclick="extractHash()" title="Archives, documents, KeePass, SSH keys and Wi-Fi captures"><svg><use href="#i-clip"/></svg>Extract from file</button>
+                                <button id="btn-load-hashfile" class="btn btn-sm" onclick="loadHashFile()" title="A text file with one hash per line"><svg><use href="#i-file"/></svg>Load hash list</button>
+                                <button id="btn-clear-hash" class="btn btn-sm btn-ghost btn-icon" onclick="clearHash()" title="Clear" aria-label="Clear hash"><svg><use href="#i-trash"/></svg></button>
                             </div>
                         </div>
-                        <input type="text" id="hash-input" placeholder="Paste hash here..."
-                            class="w-full bg-bgPrimary border border-borderSubtle rounded-lg px-4 py-3 font-mono text-lg focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent transition-all">
 
-                        <div class="flex justify-between items-center text-sm">
-                            <div class="flex items-center gap-2 text-textDim" id="algo-label">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                                </svg>
-                                <span class="flex items-center gap-1.5">Detected Algorithm <span class="info-tip" data-tip="Please select the correct Hash Mode for your target, otherwise the cracking process will fail.">i</span> : 
-                                    <span class="text-accent font-mono font-semibold text-xs ml-1" id="algo-name">None</span>
-                                </span>
+                        <input type="text" id="hash-input" class="input hash-input" placeholder="5f4dcc3b5aa765d61d8327deb882cf99" spellcheck="false" autocomplete="off">
+                        <div id="hashfile-label" class="file-chip hidden"></div>
+
+                        <div class="detect-row">
+                            <div class="detect-algo grow" id="algo-label">
+                                <span>Type</span>
+                                <strong id="algo-name" class="truncate">Paste a hash to detect it</strong>
+                                <span class="info-tip" tabindex="0" data-tip="Detection can be ambiguous: several hash types share a format. If cracking fails at once, check the mode.">i</span>
                             </div>
-                            <div class="flex items-center gap-2">
-                                <label class="text-xs text-textDim uppercase font-semibold">Mode (-m)</label>
-                                <input type="text" id="hash-mode"
-                                    class="w-20 bg-bgPrimary border border-borderSubtle rounded px-2 py-1 font-mono text-center focus:border-accent focus:outline-none"
-                                    value="0">
+                            <div class="meta-field">
+                                <span>Engine</span>
+                                <div id="engine-seg" class="seg" role="radiogroup" aria-label="Engine">
+                                    <button type="button" role="radio" data-engine="auto" aria-checked="true">Auto</button>
+                                    <button type="button" role="radio" data-engine="hashcat" aria-checked="false">Hashcat</button>
+                                    <button type="button" role="radio" data-engine="jtr" aria-checked="false">John</button>
+                                </div>
+                            </div>
+                            <div class="meta-field" id="mode-field">
+                                <label for="hash-mode">Mode -m</label>
+                                <input type="text" id="hash-mode" class="input mono mode-input" value="0" inputmode="numeric" autocomplete="off">
+                            </div>
+                            <div class="meta-field hidden" id="format-field">
+                                <label for="jtr-format">Format</label>
+                                <input type="text" id="jtr-format" class="input mono format-input" placeholder="auto" spellcheck="false" autocomplete="off">
                             </div>
                         </div>
-                        <div id="hashfile-label" class="text-accent text-sm hidden"></div>
+                        <p id="engine-note" class="engine-note hidden"></p>
                     </div>
 
-                    <!-- Payload Card -->
-                    <div
-                        class="bg-bgCard border border-borderSubtle rounded-xl hover:bg-bgCardHover hover:border-textDim transition-all col-span-8 p-6 flex flex-col gap-4">
-                        <label class="text-xs font-semibold tracking-wider text-textDim uppercase">ATTACK
-                            PAYLOAD</label>
-
-                        <div id="payload-container" class="flex flex-col gap-4" data-lock-group>
-                            <!-- Wordlist -->
-                            <div class="flex items-center gap-3">
-                                <button id="btn-wordlist" onclick="selectWordlist()"
-                                    class="shrink-0 text-sm font-medium px-4 py-2 bg-bgPrimary border border-borderSubtle hover:border-accent hover:text-accent rounded-lg transition-colors flex items-center gap-2">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M4 6h16M4 10h16M4 14h16M4 18h16"></path>
-                                    </svg>
-                                    Wordlist
-                                </button>
-                                <span id="wordlist-path" class="text-textDim truncate text-sm font-mono">No file
-                                    selected</span>
+                    <!-- Attack -->
+                    <div class="panel">
+                        <div class="panel-head"><h2 class="panel-title">Attack</h2></div>
+                        <div class="attack-grid">
+                            <div>
+                                <label class="field-label" for="set-attack-mode">Attack mode
+                                    <span class="info-tip" tabindex="0" data-tip="How candidates are generated. Wordlist tries each line (plus rules), Mask tries every combination of a pattern, Hybrid appends or prepends a mask to each word.">i</span>
+                                </label>
+                                <select id="set-attack-mode" class="select">
+                                    <option value="0">Wordlist (-a 0)</option>
+                                    <option value="1">Combinator: two wordlists (-a 1)</option>
+                                    <option value="3">Mask / brute-force (-a 3)</option>
+                                    <option value="6">Hybrid: wordlist + mask (-a 6)</option>
+                                    <option value="7">Hybrid: mask + wordlist (-a 7)</option>
+                                </select>
                             </div>
+                            <div>
+                                <label class="field-label" for="device-select">Device</label>
+                                <select id="device-select" class="select">
+                                    <option value="1">Loading devices…</option>
+                                </select>
+                            </div>
+                            <button id="btn-speedtest" class="btn" onclick="runBenchmark()" title="Benchmark MD5, SHA1, NTLM and SHA2-256 on the selected device"><svg><use href="#i-gauge"/></svg>Speed test</button>
+                        </div>
 
-                            <!-- Rules / Mask (Dynamic) -->
-                            <div id="rule-section" class="flex items-center gap-3">
-                                <button id="btn-add-rule" onclick="addRule()"
-                                    class="shrink-0 text-sm font-medium px-4 py-2 bg-bgPrimary border border-borderSubtle hover:border-textDim rounded-lg transition-colors flex items-center gap-2">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
-                                    </svg>
-                                    Add Rule
-                                </button>
-                                <button onclick="clearRules()"
-                                    class="shrink-0 text-textDim hover:text-danger p-2 rounded-lg hover:bg-bgPrimary transition-colors">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M6 18L18 6M6 6l12 12"></path>
-                                    </svg>
-                                </button>
-                                <div id="rule-paths" class="text-textDim truncate text-sm flex gap-2">No rules</div>
+                        <div id="payload-container" class="payload" data-lock-group>
+                            <div id="wordlist-row" class="payload-row">
+                                <button id="btn-wordlist" class="btn" onclick="selectWordlist()"><svg><use href="#i-file"/></svg><span id="wordlist-btn-label">Wordlist</span></button>
+                                <span id="wordlist-path" class="payload-value truncate is-empty">No wordlist selected</span>
                             </div>
 
-                            <input type="text" id="mask-input" placeholder="Mask: ?a?a?a?a"
-                                class="hidden w-full bg-bgPrimary border border-borderSubtle rounded-lg px-4 py-2 font-mono text-sm focus:outline-none focus:border-accent">
-                        </div>
-                    </div>
-
-                    <!-- Device Card -->
-                    <div
-                        class="bg-bgCard border border-borderSubtle rounded-xl hover:bg-bgCardHover hover:border-textDim transition-all col-span-4 p-6 flex flex-col gap-4">
-                        <label class="text-xs font-semibold tracking-wider text-textDim uppercase">HARDWARE</label>
-                        <select id="device-select"
-                            class="w-full bg-bgPrimary border border-borderSubtle rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent cursor-pointer appearance-none text-ellipsis overflow-hidden whitespace-nowrap">
-                            <option value="1">Loading devices...</option>
-                        </select>
-
-                        <div class="mt-auto">
-                            <button id="btn-speedtest" onclick="runBenchmark()"
-                                class="w-full text-sm font-medium py-2 bg-bgPrimary border border-borderSubtle hover:border-textDim rounded-lg transition-colors flex justify-center items-center gap-2">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M13 10V3L4 14h7v7l9-11h-7z"></path>
-                                </svg>
-                                Speed Test
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Actions Row -->
-                    <div class="col-span-12 mt-4 flex gap-4 items-center">
-                        <button id="btn-crack" onclick="startCrack()"
-                            class="flex-1 py-4 rounded-xl bg-accent hover:bg-accentHover text-bgPrimary font-bold text-xl tracking-wide shadow-[0_0_20px_rgba(249,115,22,0.3)] hover:shadow-[0_0_30px_rgba(249,115,22,0.5)] transition-all flex justify-center items-center gap-3">
-                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M13 10V3L4 14h7v7l9-11h-7z"></path>
-                            </svg>
-                            CRACK
-                        </button>
-
-                        <button id="btn-restore" onclick="restoreCrack()"
-                            class="flex-1 py-4 rounded-xl bg-bgCard border border-borderSubtle hover:border-textDim font-bold text-xl tracking-wide transition-all flex justify-center items-center gap-3">
-                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
-                                </path>
-                            </svg>
-                            RESTORE
-                        </button>
-                    </div>
-
-                    <!-- Progress Bar -->
-                    <div class="col-span-12">
-                        <div class="flex justify-between text-xs text-textDim mb-2 font-mono" id="progress-text">
-                            <span>0%</span>
-                            <span>ETA: --:--:--</span>
-                        </div>
-                        <div class="w-full bg-bgPrimary rounded-full h-2 overflow-hidden border border-borderSubtle">
-                            <div id="progress-bar" class="bg-accent h-full transition-all duration-300"
-                                style="width: 0%"></div>
-                        </div>
-                    </div>
-
-                    <!-- Process Controls (Hidden by default) -->
-                    <div id="process-controls" class="col-span-12 flex gap-4" style="display: none">
-                        <button onclick="stopCrack()"
-                            class="flex-1 py-3 rounded-lg bg-danger/20 text-danger border border-danger/50 hover:bg-danger/30 font-semibold transition-colors">
-                            Stop
-                        </button>
-                        <button onclick="pauseCrack()" id="btn-pause"
-                            class="flex-1 py-3 rounded-lg bg-bgCard border border-borderSubtle hover:border-textDim font-semibold transition-colors">
-                            Pause
-                        </button>
-                        <button onclick="checkpointCrack()"
-                            class="flex-1 py-3 rounded-lg bg-bgCard border border-borderSubtle hover:border-textDim font-semibold transition-colors">
-                            Save & Exit
-                        </button>
-                    </div>
-
-                    <div id="cracked-reveal" class="col-span-12 hidden">
-                        <div
-                            class="w-full bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-8 flex flex-col items-center justify-center gap-4 shadow-[0_0_40px_rgba(16,185,129,0.2)] animate-[pulse_3s_ease-in-out_infinite]">
-                            <h2 class="text-emerald-500 font-bold tracking-widest uppercase text-sm">Target Cracked
-                                Successfully</h2>
-                            <div class="select-text text-4xl font-mono text-white tracking-wider"
-                                id="cracked-password-display">
+                            <div id="wordlist2-row" class="payload-row hidden">
+                                <button id="btn-wordlist2" class="btn" onclick="selectWordlist2()"><svg><use href="#i-file"/></svg>Right wordlist</button>
+                                <span id="wordlist2-path" class="payload-value truncate is-empty">No wordlist selected</span>
                             </div>
-                            <button onclick="dismissReveal()"
-                                class="mt-4 text-xs text-textDim hover:text-white transition-colors uppercase tracking-widest border-b border-transparent hover:border-white pb-1">
-                                Dismiss
-                            </button>
+
+                            <div id="rule-section" class="payload-row">
+                                <button id="btn-add-rule" class="btn" onclick="addRule()"><svg><use href="#i-plus"/></svg>Add rule</button>
+                                <span id="rule-paths" class="payload-value truncate grow is-empty">No rules</span>
+                                <button class="btn btn-sm btn-ghost" onclick="clearRules()">Clear rules</button>
+                            </div>
+
+                            <div id="mask-row">
+                                <label class="field-label" for="mask-input">Mask
+                                    <span class="info-tip" tabindex="0" data-tip="?l lower, ?u upper, ?d digit, ?s symbol, ?a all of them. ?u?l?l?l?d?d tries Pass12, Word99, …">i</span>
+                                </label>
+                                <input type="text" id="mask-input" class="input mono" placeholder="?u?l?l?l?l?d?d" spellcheck="false" autocomplete="off">
+                            </div>
                         </div>
                     </div>
 
+                    <!-- Start -->
+                    <div class="actions">
+                        <button id="btn-crack" class="btn btn-primary" onclick="startCrack()"><svg><use href="#i-crack"/></svg>Start cracking</button>
+                        <button id="btn-restore" class="btn" style="height:40px" onclick="restoreCrack()" title="Resume a run saved with Save &amp; exit"><svg><use href="#i-restore"/></svg>Restore session…</button>
+                    </div>
+
+                    <!-- Running -->
+                    <div id="process-controls" class="panel run-panel hidden" aria-live="polite">
+                        <div class="run-top">
+                            <span class="run-status" id="run-status">Running</span>
+                            <span class="run-percent" id="run-percent">0.00%</span>
+                        </div>
+                        <div class="progress"><div id="progress-bar" class="progress-fill"></div></div>
+                        <div class="stats">
+                            <div class="stat"><span class="stat-label">Speed</span><span class="stat-value" id="run-speed">–</span></div>
+                            <div class="stat"><span class="stat-label">Time left</span><span class="stat-value" id="run-eta">–</span></div>
+                            <div class="stat"><span class="stat-label">Recovered</span><span class="stat-value" id="run-recovered">–</span></div>
+                        </div>
+                        <div class="run-controls">
+                            <button id="btn-pause" class="btn" onclick="pauseCrack()">Pause</button>
+                            <button class="btn" onclick="checkpointCrack()" title="Write a checkpoint and stop; resume later with Restore session">Save &amp; exit</button>
+                            <div class="grow"></div>
+                            <button class="btn btn-danger" onclick="stopCrack()">Stop</button>
+                        </div>
+                    </div>
+
+                    <!-- Result -->
+                    <div id="cracked-reveal" class="result hidden" role="status">
+                        <div class="result-body">
+                            <div class="result-label">Password found</div>
+                            <div id="cracked-password-display" class="result-password"></div>
+                        </div>
+                        <button class="btn" onclick="copyPassword()"><svg><use href="#i-copy"/></svg><span id="copy-label">Copy</span></button>
+                        <button class="btn btn-ghost" onclick="dismissReveal()">Dismiss</button>
+                    </div>
                 </div>
-            </div>
+            </section>
 
             <!-- VIEW: POTFILE -->
-            <div id="view-potfile" class="hidden max-w-4xl mx-auto space-y-6">
-                <div class="flex justify-between items-end mb-8">
+            <section id="view-potfile" class="view hidden">
+                <div class="view-head">
                     <div>
-                        <h1 class="text-3xl font-bold tracking-tight text-slate-200">Activity</h1>
-                        <p class="text-textDim mt-1">Cracked hashes history.</p>
+                        <h1 class="view-title">Potfile</h1>
+                        <p class="view-sub">Every hash hashcat and John have cracked on this machine.</p>
                     </div>
-                    <div class="flex gap-3">
-                        <button onclick="refreshPotfile()"
-                            class="px-4 py-2 bg-bgCard border border-borderSubtle hover:border-textDim rounded-lg text-sm font-medium transition-colors">
-                            Refresh
-                        </button>
-                        <button onclick="clearPotfile()"
-                            class="px-4 py-2 bg-danger/20 text-danger border border-danger/50 hover:bg-danger/30 rounded-lg text-sm font-medium transition-colors">
-                            Clear
-                        </button>
+                    <div class="row">
+                        <button class="btn" onclick="refreshPotfile()"><svg><use href="#i-refresh"/></svg>Refresh</button>
+                        <button class="btn btn-danger" onclick="clearPotfile()">Clear potfiles</button>
                     </div>
                 </div>
 
-                <div
-                    class="bg-bgCard border border-borderSubtle rounded-xl hover:bg-bgCardHover hover:border-textDim transition-all overflow-hidden">
-                    <table class="w-full text-left text-sm">
-                        <thead class="bg-bgPrimary text-textDim text-xs uppercase">
-                            <tr>
-                                <th class="px-6 py-3 font-semibold w-1/2">Hash</th>
-                                <th class="px-6 py-3 font-semibold">Password</th>
-                            </tr>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr><th style="width:55%">Hash</th><th>Password</th></tr>
                         </thead>
-                        <tbody id="potfile-tbody" class="divide-y divide-borderSubtle font-mono text-sm">
-                            <!-- Dynamic Rows -->
-                        </tbody>
+                        <tbody id="potfile-tbody"></tbody>
                     </table>
+                    <div id="potfile-empty-state" class="empty hidden">
+                        <div class="empty-title">Nothing cracked yet</div>
+                        <p>Passwords appear here after a run finds them. Runs with the potfile disabled are not recorded.</p>
+                    </div>
                 </div>
-
-                <!-- Empty State -->
-                <div id="potfile-empty-state" class="hidden flex flex-col items-center justify-center py-16 gap-4">
-                    <svg class="w-16 h-16 text-textDim" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                        stroke-width="1">
-                        <path stroke-linecap="round" stroke-linejoin="round"
-                            d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z">
-                        </path>
-                    </svg>
-                    <p class="text-textDim text-lg font-medium">No cracked passwords yet</p>
-                    <p class="text-textDim text-sm">Start cracking to see results here!</p>
-                </div>
-            </div>
+            </section>
 
             <!-- VIEW: SETTINGS -->
-            <div id="view-settings" class="hidden max-w-4xl mx-auto space-y-6 pb-20">
-                <div class="mb-8">
-                    <h1 class="text-3xl font-bold tracking-tight text-slate-200">Settings</h1>
-                    <p class="text-textDim mt-1">Engine parameters and tool paths.</p>
+            <section id="view-settings" class="view hidden">
+                <div class="view-head">
+                    <div>
+                        <h1 class="view-title">Settings</h1>
+                        <p class="view-sub">Hashcat options, session limits and where the tools live. Changes save automatically.</p>
+                    </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-6">
-                    <!-- Engine Card -->
-                    <div
-                        class="bg-bgCard border border-borderSubtle rounded-xl hover:bg-bgCardHover hover:border-textDim transition-all p-6 flex flex-col gap-5">
-                        <h3 class="text-xs font-semibold tracking-wider text-textDim uppercase">ENGINE RULES</h3>
-
-                        <div>
-                            <label class="block text-xs text-textDim mb-1 flex items-center gap-1.5">Attack Mode <span class="info-tip" data-tip="Determines how hashcat generates password candidates. Straight uses a wordlist, Brute-force tries all combinations via a mask, Hybrid combines both.">i</span></label>
-                            <select id="set-attack-mode"
-                                class="w-full bg-bgPrimary border border-borderSubtle rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent">
-                                <option value="0">0 - Straight (Wordlist)</option>
-                                <option value="1">1 - Combinator</option>
-                                <option value="3">3 - Brute-force (Mask)</option>
-                                <option value="6">6 - Hybrid (Wordlist + Mask)</option>
-                                <option value="7">7 - Hybrid (Mask + Wordlist)</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="block text-xs text-textDim mb-1 flex items-center gap-1.5">Workload Profile (-w) <span class="info-tip" data-tip="Controls GPU usage intensity. Low (1) keeps the desktop responsive, Nightmare (4) uses 100% GPU — may freeze your screen during cracking.">i</span></label>
-                            <select id="set-workload"
-                                class="w-full bg-bgPrimary border border-borderSubtle rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent">
-                                <option value="1">1 (Low)</option>
-                                <option value="2">2 (Default)</option>
-                                <option value="3">3 (High)</option>
-                                <option value="4">4 (Nightmare)</option>
-                            </select>
-                        </div>
-
-                        <label class="flex items-center gap-3 cursor-pointer">
-                            <input type="checkbox" id="set-opt-kernel"
-                                class="w-4 h-4 accent-accent bg-bgPrimary border-borderSubtle rounded">
-                            <span class="text-sm flex items-center gap-1.5">Optimized Kernel (-O) <span class="info-tip" data-tip="Uses hand-tuned GPU kernels for faster speed, but limits maximum password length to 31 characters.">i</span></span>
-                        </label>
-
-                        <label class="flex items-center gap-3 cursor-pointer">
-                            <input type="checkbox" id="set-disable-potfile"
-                                class="w-4 h-4 accent-accent bg-bgPrimary border-borderSubtle rounded">
-                            <span class="text-sm flex items-center gap-1.5">Disable Potfile Check <span class="info-tip" data-tip="Skips checking if the hash was already cracked in a previous session. Enable this to re-crack a hash that's already in the potfile.">i</span></span>
-                        </label>
-
-                        <label class="flex items-center gap-3 cursor-pointer">
-                            <input type="checkbox" id="set-disable-self-test"
-                                class="w-4 h-4 accent-accent bg-bgPrimary border-borderSubtle rounded">
-                            <span class="text-sm flex items-center gap-1.5">Disable Self-Test <span class="info-tip" data-tip="Skips Hashcat's built-in kernel self-test before cracking. Required for hashes with non-standard parameters (e.g. scrypt with N=1024). Low risk in practice.">i</span></span>
-                        </label>
-                    </div>
-
-                    <!-- Limits Card -->
-                    <div
-                        class="bg-bgCard border border-borderSubtle rounded-xl hover:bg-bgCardHover hover:border-textDim transition-all p-6 flex flex-col gap-5">
-                        <h3 class="text-xs font-semibold tracking-wider text-textDim uppercase">LIMITS & SESSION</h3>
-
-                        <div>
-                            <label class="block text-xs text-textDim mb-1 flex items-center gap-1.5">Session Name <span class="info-tip" data-tip="Unique name for this cracking session. Allows you to pause and resume (restore) a session later.">i</span></label>
-                            <input type="text" id="set-session" placeholder="shatter"
-                                class="w-full bg-bgPrimary border border-borderSubtle rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent">
-                        </div>
-
-                        <div>
-                            <label class="block text-xs text-textDim mb-1 flex items-center gap-1.5">Temp Abort (°C) <span class="info-tip" data-tip="Automatically stops cracking if GPU temperature exceeds this value to prevent hardware damage.">i</span></label>
-                            <input type="number" id="set-temp" value="90"
-                                class="w-full bg-bgPrimary border border-borderSubtle rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent">
-                        </div>
-
-                        <div class="grid grid-cols-2 gap-3">
+                <div class="stack">
+                    <div class="grid-2">
+                        <div class="panel stack">
+                            <h2 class="panel-title">Hashcat</h2>
                             <div>
-                                <label class="block text-xs text-textDim mb-1 flex items-center gap-1.5">Skip (-s) <span class="info-tip" data-tip="Skip the first N password candidates. Useful for splitting work across multiple machines.">i</span></label>
-                                <input type="number" id="set-skip"
-                                    class="w-full bg-bgPrimary border border-borderSubtle rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent">
+                                <label class="field-label" for="set-workload">Workload profile (-w)
+                                    <span class="info-tip" tabindex="0" data-tip="How hard the GPU is pushed. Low keeps the desktop responsive; Nightmare uses the whole GPU and can freeze the screen.">i</span>
+                                </label>
+                                <select id="set-workload" class="select">
+                                    <option value="1">1 · Low</option>
+                                    <option value="2">2 · Default</option>
+                                    <option value="3">3 · High</option>
+                                    <option value="4">4 · Nightmare</option>
+                                </select>
+                            </div>
+                            <label class="check">
+                                <input type="checkbox" id="set-opt-kernel">
+                                <span class="check-text">Optimized kernels (-O)
+                                    <span class="info-tip" tabindex="0" data-tip="Faster kernels, but passwords longer than 31 characters cannot be found.">i</span></span>
+                            </label>
+                            <label class="check">
+                                <input type="checkbox" id="set-disable-potfile">
+                                <span class="check-text">Don't use the potfile
+                                    <span class="info-tip" tabindex="0" data-tip="Crack again even if the hash is already in the potfile, and don't record the result there.">i</span></span>
+                            </label>
+                            <label class="check">
+                                <input type="checkbox" id="set-disable-self-test">
+                                <span class="check-text">Skip kernel self-test
+                                    <span class="info-tip" tabindex="0" data-tip="Needed for hashes with non-standard parameters (for example scrypt with N=1024). Low risk in practice.">i</span></span>
+                            </label>
+                        </div>
+
+                        <div class="panel stack">
+                            <h2 class="panel-title">Session and limits</h2>
+                            <div>
+                                <label class="field-label" for="set-session">Session name
+                                    <span class="info-tip" tabindex="0" data-tip="Name used for checkpoints. A name that already has a checkpoint gets a number appended, so old checkpoints are kept.">i</span>
+                                </label>
+                                <input type="text" id="set-session" class="input" placeholder="shatter" spellcheck="false" autocomplete="off">
                             </div>
                             <div>
-                                <label class="block text-xs text-textDim mb-1 flex items-center gap-1.5">Limit (-l) <span class="info-tip" data-tip="Stop after trying N password candidates. Use with Skip to divide keyspace between machines.">i</span></label>
-                                <input type="number" id="set-limit"
-                                    class="w-full bg-bgPrimary border border-borderSubtle rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent">
+                                <label class="field-label" for="set-temp">Stop above GPU temperature (°C)
+                                    <span class="info-tip" tabindex="0" data-tip="Hashcat aborts the run when the GPU reaches this temperature.">i</span>
+                                </label>
+                                <input type="number" id="set-temp" class="input" value="90" min="40" max="120">
                             </div>
-                        </div>
-                    </div>
-
-                    <!-- Paths Card -->
-                    <div
-                        class="bg-bgCard border border-borderSubtle rounded-xl hover:bg-bgCardHover hover:border-textDim transition-all col-span-2 p-6 flex flex-col gap-5">
-                        <h3 class="text-xs font-semibold tracking-wider text-textDim uppercase">TOOL PATHS</h3>
-
-                        <!-- Hashcat -->
-                        <div class="flex flex-col gap-2">
-                            <label class="text-xs text-textDim">Hashcat Folder</label>
-                            <div class="flex gap-2">
-                                <input type="text" id="set-hc-path" readonly
-                                    class="flex-1 bg-bgPrimary border border-borderSubtle rounded-lg px-3 py-2 text-sm text-textDim">
-                                <button onclick="browseFolder('hc')"
-                                    class="px-4 py-2 bg-bgCard border border-borderSubtle hover:border-textDim rounded-lg text-sm font-medium transition-colors">Browse</button>
-                                <button onclick="downloadTool('hashcat')" id="btn-dl-hashcat"
-                                    class="px-4 py-2 bg-accent/20 text-accent border border-accent/50 hover:bg-accent/30 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4">
-                                        </path>
-                                    </svg>
-                                    Download
-                                </button>
-                            </div>
-                            <div id="dl-progress-hashcat" class="hidden">
-                                <div class="w-full bg-bgPrimary rounded-full h-1.5 overflow-hidden">
-                                    <div id="dl-bar-hashcat" class="bg-accent h-full transition-all duration-300"
-                                        style="width: 0%"></div>
+                            <div class="grid-2" style="gap:12px">
+                                <div>
+                                    <label class="field-label" for="set-skip">Skip (-s)
+                                        <span class="info-tip" tabindex="0" data-tip="Skip the first N candidates. Use with Limit to split one job across machines.">i</span>
+                                    </label>
+                                    <input type="number" id="set-skip" class="input" min="0">
                                 </div>
-                                <div class="flex justify-between items-center mt-1">
-                                    <span id="dl-status-hashcat" class="text-xs text-textDim">Preparing download...</span>
-                                    <button onclick="cancelDownload('hashcat')" class="text-xs text-red-500 hover:text-red-400 font-medium">Cancel</button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- John the Ripper -->
-                        <div class="flex flex-col gap-2">
-                            <label class="text-xs text-textDim">John the Ripper Folder (*2john)</label>
-                            <div class="flex gap-2">
-                                <input type="text" id="set-jtr-path" readonly
-                                    class="flex-1 bg-bgPrimary border border-borderSubtle rounded-lg px-3 py-2 text-sm text-textDim">
-                                <button onclick="browseFolder('jtr')"
-                                    class="px-4 py-2 bg-bgCard border border-borderSubtle hover:border-textDim rounded-lg text-sm font-medium transition-colors">Browse</button>
-                                <button onclick="downloadTool('jtr')" id="btn-dl-jtr"
-                                    class="px-4 py-2 bg-accent/20 text-accent border border-accent/50 hover:bg-accent/30 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4">
-                                        </path>
-                                    </svg>
-                                    Download
-                                </button>
-                            </div>
-                            <div id="dl-progress-jtr" class="hidden">
-                                <div class="w-full bg-bgPrimary rounded-full h-1.5 overflow-hidden">
-                                    <div id="dl-bar-jtr" class="bg-accent h-full transition-all duration-300"
-                                        style="width: 0%"></div>
-                                </div>
-                                <div class="flex justify-between items-center mt-1">
-                                    <span id="dl-status-jtr" class="text-xs text-textDim">Preparing download...</span>
-                                    <button onclick="cancelDownload('jtr')" class="text-xs text-red-500 hover:text-red-400 font-medium">Cancel</button>
+                                <div>
+                                    <label class="field-label" for="set-limit">Limit (-l)
+                                        <span class="info-tip" tabindex="0" data-tip="Stop after N candidates.">i</span>
+                                    </label>
+                                    <input type="number" id="set-limit" class="input" min="0">
                                 </div>
                             </div>
                         </div>
                     </div>
+
+                    <div class="panel stack">
+                        <h2 class="panel-title">Tool paths</h2>
+                        <div>
+                            <label class="field-label" for="set-hc-path">Hashcat folder</label>
+                            <div class="row">
+                                <input type="text" id="set-hc-path" class="input grow" readonly placeholder="Not found">
+                                <button class="btn" onclick="browseFolder('hc')">Browse…</button>
+                                <button id="btn-dl-hashcat" class="btn" onclick="downloadTool('hashcat')"><svg><use href="#i-download"/></svg>Download</button>
+                            </div>
+                            <div id="dl-progress-hashcat" class="dl hidden">
+                                <div class="progress"><div id="dl-bar-hashcat" class="progress-fill"></div></div>
+                                <div class="dl-meta"><span id="dl-status-hashcat">Preparing download…</span><button class="btn btn-sm btn-ghost" onclick="cancelDownload('hashcat')">Cancel</button></div>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="field-label" for="set-jtr-path">John the Ripper folder
+                                <span class="info-tip" tabindex="0" data-tip="Holds john and the *2john extractors used by Extract from file. Distro packages keep the extractors in /usr/lib/john.">i</span>
+                            </label>
+                            <div class="row">
+                                <input type="text" id="set-jtr-path" class="input grow" readonly placeholder="Not found">
+                                <button class="btn" onclick="browseFolder('jtr')">Browse…</button>
+                                <button id="btn-dl-jtr" class="btn" onclick="downloadTool('jtr')"><svg><use href="#i-download"/></svg>Download</button>
+                            </div>
+                            <div id="dl-progress-jtr" class="dl hidden">
+                                <div class="progress"><div id="dl-bar-jtr" class="progress-fill"></div></div>
+                                <div class="dl-meta"><span id="dl-status-jtr">Preparing download…</span><button class="btn btn-sm btn-ghost" onclick="cancelDownload('jtr')">Cancel</button></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Event log (slide-over) -->
+        <aside id="logs-panel" class="logs" aria-label="Event log">
+            <div class="logs-head">
+                <h2 class="logs-title">Event log</h2>
+                <div class="row" style="gap:2px">
+                    <button class="btn btn-sm btn-ghost btn-icon" onclick="clearTerminal()" title="Clear log" aria-label="Clear log"><svg><use href="#i-trash"/></svg></button>
+                    <button class="btn btn-sm btn-ghost btn-icon" onclick="toggleLogs()" title="Close" aria-label="Close log"><svg><use href="#i-chevron"/></svg></button>
                 </div>
             </div>
 
-            <!-- Floating LOGS Button -->
-            <button onclick="toggleLogs()"
-                class="fixed bottom-6 right-6 p-4 rounded-full bg-bgCard border border-borderSubtle hover:border-textDim shadow-lg z-40 transition-transform hover:scale-105 group">
-                <svg class="w-6 h-6 text-textDim group-hover:text-accent transition-colors" fill="none"
-                    stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7">
-                    </path>
-                </svg>
-            </button>
+            <div id="log-session-info" class="log-info-block hidden">
+                <div id="log-device-row" class="log-kv hidden"><span class="log-kv-key">Device</span><span><span id="log-device-name"></span> <span id="log-device-detail" class="faint"></span></span></div>
+                <div id="log-hashmode-row" class="log-kv hidden"><span class="log-kv-key">Mode</span><span><span id="log-hashmode-name"></span> <span id="log-hashmode-code" class="faint"></span></span></div>
+                <div id="log-wordlist-row" class="log-kv hidden"><span class="log-kv-key">Input</span><span><span id="log-wordlist-name"></span> <span id="log-wordlist-detail" class="faint"></span></span></div>
+            </div>
 
-        </div>
-
-        <!-- SLIDE-OVER LOGS PANEL -->
-        <div id="logs-panel"
-            class="w-[400px] border-l border-borderSubtle bg-bgCard flex flex-col shrink-0 slide-over fixed right-0 top-10 bottom-0 z-50 shadow-[-10px_0_30px_rgba(0,0,0,0.5)]">
-            <div class="h-14 border-b border-borderSubtle flex justify-between items-center px-4 shrink-0 bg-bgPrimary">
-                <h3 class="font-semibold text-textPrimary tracking-wide">Event Log</h3>
-                <div class="flex items-center gap-2">
-                    <button onclick="clearTerminal()" class="text-textDim hover:text-accent transition-colors p-1"
-                        title="Clear logs">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
-                            </path>
-                        </svg>
-                    </button>
-                    <button onclick="toggleLogs()" class="text-textDim hover:text-white transition-colors p-1">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7">
-                            </path>
-                        </svg>
-                    </button>
+            <div id="log-live-stats" class="log-stats hidden">
+                <div class="stats">
+                    <div class="stat"><span class="stat-label">Speed</span><span class="stat-value" id="log-speed">–</span></div>
+                    <div class="stat"><span class="stat-label">Time left</span><span class="stat-value" id="log-eta">–</span></div>
+                    <div class="stat"><span class="stat-label">Recovered</span><span class="stat-value" id="log-recovered">–</span></div>
                 </div>
             </div>
 
-            <!-- Structured Log Content -->
-            <div class="flex-1 flex flex-col overflow-hidden relative">
-
-                <!-- 1. Session Info Header (Hidden by default) -->
-                <div id="log-session-info"
-                    class="hidden shrink-0 border-b border-borderSubtle bg-bgPrimary p-3 flex flex-col gap-2 font-mono text-xs select-text">
-                    <!-- Device Row -->
-                    <div id="log-device-row" class="hidden flex items-start gap-2">
-                        <span class="text-textDim shrink-0">Device:</span>
-                        <div>
-                            <span id="log-device-name" class="text-textPrimary"></span>
-                            <span id="log-device-detail" class="text-textDim"></span>
-                        </div>
-                    </div>
-                    <!-- Hash Mode Row -->
-                    <div id="log-hashmode-row" class="hidden flex items-start gap-2">
-                        <span class="text-textDim shrink-0">Mode..:</span>
-                        <div>
-                            <span id="log-hashmode-name" class="text-accent"></span>
-                            <span id="log-hashmode-code" class="text-textDim ml-1"></span>
-                        </div>
-                    </div>
-                    <!-- Wordlist Row -->
-                    <div id="log-wordlist-row" class="hidden flex items-start gap-2">
-                        <span class="text-textDim shrink-0">Input.:</span>
-                        <div>
-                            <span id="log-wordlist-name" class="text-textPrimary"></span>
-                            <span id="log-wordlist-detail" class="text-textDim ml-1"></span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 2. Live Stats (In-place updates) -->
-                <div id="log-live-stats"
-                    class="hidden shrink-0 border-b border-borderSubtle bg-bgPrimary p-3 flex gap-2">
-                    <div class="live-stat-box">
-                        <span class="live-stat-label">Speed</span>
-                        <span class="live-stat-value" id="log-speed">--</span>
-                    </div>
-                    <div class="live-stat-box">
-                        <span class="live-stat-label">ETA</span>
-                        <span class="live-stat-value" id="log-eta">--</span>
-                    </div>
-                    <div class="live-stat-box">
-                        <span class="live-stat-label">Recovered</span>
-                        <span class="live-stat-value" id="log-recovered">--</span>
-                    </div>
-                </div>
-
-                <!-- 3. Event Stream (Scrollable) -->
-                <div id="log-events" class="flex-1 overflow-y-auto p-3 font-mono select-text">
-                    <!-- Dynamic Event Cards will be appended here -->
-                </div>
-
-            </div>
-        </div>
-
+            <div id="log-events" class="log-events"></div>
+        </aside>
     </div>
 
-    <!-- Resize Handles -->
+    <!-- Resize handles for the frameless window -->
     <div id="resize-r" class="fixed top-0 right-0 w-1.5 h-full cursor-e-resize z-[100]"></div>
     <div id="resize-b" class="fixed bottom-0 left-0 w-full h-1.5 cursor-s-resize z-[100]"></div>
     <div id="resize-br" class="fixed bottom-0 right-0 w-4 h-4 cursor-se-resize z-[100]"></div>
 
-    <!-- JS Logic -->
     <script src="app.js"></script>
 </body>
 

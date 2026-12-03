@@ -1,0 +1,227 @@
+# Shatter roadmap
+
+Written 2026-12-02, after the review-fix branch (PR #1). Items are ordered by
+value to the two user groups in `PRODUCT.md`: professionals who want speed and
+learners who need explanation. Effort estimates assume one developer who
+knows the codebase.
+
+The guiding rule from `PRODUCT.md`: when the input already answers a
+question (engine, mode, format), the app answers it; the expert can still
+override.
+
+---
+
+## 0. Before merging PR #1
+
+- Triage the ultrareview findings, fix the real ones with tests.
+- Run the Windows checklist below at least in a VM.
+
+---
+
+## 1. Windows verification
+
+The Windows-specific code has never run on Windows since the fixes:
+process signals (`CTRL_BREAK_EVENT`), `.exe` lookup, the downloader and 7z
+extraction, WebView2. None of it depends on the GPU.
+
+### Setup
+
+| Stage | Where | Covers |
+|---|---|---|
+| 1 | VM (VMware or virt-manager), Windows 11, 6–8 GB RAM, 4–6 cores, snapshot before each run | All functional checks, hashcat on CPU |
+| 2 | Native Windows (dual boot), once | GPU listing, real speed, temperature abort, benchmark |
+
+In the VM, hashcat needs an OpenCL CPU runtime (Intel CPU Runtime for
+OpenCL). Laptop GPU passthrough (Intel + NVIDIA hybrid graphics) is not
+practical, so GPU checks belong to stage 2.
+
+### Checklist
+
+Run from source (`python shatter.pyw`) and from the PyInstaller build.
+
+- [x] First start without tools: Settings opens, Download installs hashcat and
+      John, the SHA-256 lines appear in `temp/shatter.log`.
+- [x] Download cancel mid-way leaves no half-extracted folder.
+- [x] Crack MD5 of `password` with a small wordlist: password shown, Copy works.
+- [x] Same crack with "Don't use the potfile": password shown again.
+- [x] Stop within the first second: no `hashcat.exe` left in Task Manager,
+      message says "stopped" (not "EXHAUSTED"), Start works again at once.
+- [x] Pause / Resume during a mask run.
+- [x] Save & exit with session name `job`: `.restore` file kept;
+      Restore session… resumes it and shows the password when found.
+- [x] Stop on a named session: its new checkpoint is removed, same name
+      starts again without the "already has a checkpoint" error.
+- [x] Speed test, and Stop during the speed test.
+- [x] Extract from a `.zip` and a `.docx`: Auto picks John, crack works.
+- [x] Potfile view lists hashcat and John entries; Clear removes only those.
+- [ ] Window: drag, resize from edges, maximize, close while a run is going
+      (no orphan process). Drag, maximize and close pass (no orphan);
+      resizing works only from the right and bottom edges, Snap Layouts do
+      not appear, and the content stays 880 px wide when maximized.
+- [x] Paths with spaces and non-ASCII letters (`C:\Users\Çağrı\Word lists\`).
+
+Run on 2026-12-02/03 (Windows 11, RTX 5060, hashcat 8.1.0, JtR 1.9.0-jumbo),
+from source and from the build. Findings 49–55 and the open items are in
+`docs/review/2026-12-02-code-review.md` under "Windows test". The "stage 2"
+checks below passed on the same machine.
+
+Stage 2 adds: device list shows the RTX GPU, speed test numbers look sane,
+temperature abort at a low value (for example 50 °C) stops the run.
+
+### Open after the Windows test
+
+Not fixed in PR #1. Details are in the review notes, findings 49–55.
+
+1. **Save & exit keeps at most the last minute's position (Windows and Linux).**
+   hashcat 8 does not save its position when signalled: on Windows CTRL_BREAK
+   ends it (and a GUI process without a console cannot send it at all), and on
+   Linux SIGINT ends it the same way (checked on Linux 2026-12-03: Save & exit
+   after 25 s kept position 0, after 75 s it kept 851,968 and Restore resumed
+   from there). What survives is the position hashcat writes about once a
+   minute, so a run stopped with
+   Save & exit before its first write restarts from the beginning, and any
+   run loses up to a minute. Shatter reports this honestly now. Possible
+   fixes: show "saved N s ago" next to Save & exit, or warn before the first
+   save; check whether a later hashcat adds a restore-timer option or
+   handles CTRL_BREAK; or send hashcat's own `c` (checkpoint) key through a
+   stdin pipe on Linux, where hashcat reads its keyboard from stdin.
+2. **Window: resize only from the right and bottom edges.** The window is
+   frameless and only those resize handles exist.
+3. **Window: no Windows 11 Snap Layouts.** Windows shows them only for a
+   native maximize button. A native frame (`frameless=False`) would fix this
+   and item 2 at once.
+4. **Window: content stays 880 px wide when maximized**
+   (`.view { max-width: 880px }`).
+5. **Missing tools are easy to miss.** Settings only shows "Not found" in
+   the path fields; a banner, and a reason when Start is pressed, would make
+   it obvious.
+6. **Potfile entries can only be cleared all at once.** Add deleting a
+   single entry in the Potfile view.
+7. **No elapsed time while cracking.** Only hashcat's ETA is shown.
+8. **The "Cracking stopped." toast is late.** It appears only after
+   hashcat has exited, which can take a moment.
+9. **`build.py` resets `dist/Shatter/temp/`.** PyInstaller cleans the
+   output folder, so tool paths and sessions of a test build are lost on
+   every rebuild. Users who run the exe once are not affected.
+
+---
+
+## 2. Results for hash lists (high value, ~1 day)
+
+Today the outfile uses format 2 (plain only): equal plains collapse, the
+hash↔password pairing is lost, and the result panel shows only the last plain.
+For pentest work (hundreds of NTLM hashes) this is the biggest gap.
+
+- Switch to `--outfile-format 3` (`hash:plain`), parse with the existing
+  `$HEX` decoding; report each pair as a `hash_cracked` event with its hash.
+- Result panel becomes a table when more than one hash is cracked:
+  hash, password, Copy, and "Copy all as hash:password".
+- Show "N of M cracked" from the `recovered` event.
+- Report empty passwords (currently skipped).
+- Export results to CSV / text.
+
+## 3. Live results (~0.5 day)
+
+With `--outfile`, hashcat prints no cracks on stdout, so passwords appear only
+when the run ends. Tail the outfile during the run (poll every status tick)
+and emit each new line as it arrives. A long run that cracks one hash early
+should say so at once.
+
+## 4. Attack queue (high value, ~2–3 days)
+
+Professionals run the same ladder every time: wordlist, then wordlist + rules,
+then masks of growing length. Today each step is set up by hand.
+
+- A queue of attack steps run one after another on the same hash; the queue
+  stops when everything is cracked.
+- Built-in ladders as starting points (see 5), editable and saveable.
+- Queue state survives Save & exit: the restore records which step was running.
+
+## 5. Attack profiles for learners (~1 day)
+
+One-click presets with a plain sentence on what each does and how long it may
+take on the selected device:
+
+- Quick check: top 10k passwords.
+- Common passwords with variations: rockyou + best64.
+- Short brute force: masks up to 6 characters.
+- Thorough: the full ladder from 4.
+
+Time estimates come from the speed test result for the hash mode and the
+keyspace (`hashcat --keyspace`).
+
+## 6. Command preview (~0.5 day)
+
+Show the exact hashcat or john command before Start, with a copy button.
+Learners see what each option does; experts can check and reuse it in a
+terminal. The backend already builds the argv; expose a `preview_command`
+API that runs the same builder without starting anything.
+
+## 7. Session manager (~1 day)
+
+Replace "Restore session…" (a file dialog) with a list of saved checkpoints:
+name, hash mode, attack, progress at save time, date. Actions: resume,
+delete. The restore file already records the argv, so the list can be built
+from the files alone.
+
+## 8. Better hash detection (~1–2 days)
+
+- When several modes match (for example MD5 vs. NTLM vs. MD4), show the
+  candidates instead of picking one, and remember the user's choice for that
+  format.
+- Optional `hashcat --identify` (hashcat 7+) as a second opinion.
+- Hash lists: detect from the first lines instead of asking for the mode.
+
+## 9. Frontend cleanup (~1 day)
+
+- Two style systems live side by side: the precompiled Tailwind `style.css`
+  (no build step in the repo) and `shatter.css`. Move the remaining utility
+  classes in `index.html` to `shatter.css` and drop Tailwind, or restore a
+  pinned Tailwind build with a script and CI check. Dropping it is simpler;
+  the remaining utilities are a handful of layout classes.
+- `app.js` (~1,500 lines) splits naturally into modules: bridge, store,
+  terminal, views. Plain ES modules work in WebKitGTK and WebView2 without a
+  bundler.
+- `app.js` uses CRLF line endings while the rest of the repo uses LF; add a
+  `.gitattributes` and normalize once.
+
+## 10. Packaging and distribution (~1–2 days)
+
+- Linux: AppImage or Flatpak (WebKitGTK is the hard dependency); today only
+  "run from source" exists.
+- Windows: keep the PyInstaller one-folder build; add a GitHub Actions
+  release job that builds it on a tag and attaches the zip.
+- Verify downloads against published checksums where the upstream release
+  provides them, instead of only logging the SHA-256.
+
+## 11. Deferred minors from the review
+
+Small, independent fixes; good first issues.
+
+- 7z extraction: the containment check only catches symlinks inside the
+  scratch folder; tighten it or correct the docstring.
+- A custom charset that starts with `-` is rejected although hashcat accepts
+  it after `-1`.
+- The speed test failure path also prints "Benchmark complete."
+- An invalid saved tool path is replaced by a discovered one without a
+  warning; show a toast naming both paths.
+- `CrackManager.stop()` stops only the active engine; stop both.
+- Private attribute reach-through (`hc_engine._last_session`,
+  `process._active_proc`) in `api_crack.py` and `crack_manager.py`.
+- `download_hashcat` / `download_jtr` are copy-pasted; share one helper.
+- The "already running" message exposes internal debug state.
+- `CrackManager.set_tool_paths` logs "John executable not found" although
+  john is found on PATH.
+- `import re` placement in `core/jtr_engine.py`.
+
+---
+
+## Suggested order
+
+1. PR #1: ultrareview fixes, Windows VM checklist, merge.
+2. Results for hash lists (2) and live results (3): together they make
+   multi-hash work usable.
+3. Command preview (6) and attack profiles (5): cheap, big win for learners.
+4. Attack queue (4) and session manager (7).
+5. Frontend cleanup (9) before the UI grows further.
+6. Packaging (10) when a release is planned.

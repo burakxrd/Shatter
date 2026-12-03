@@ -9,7 +9,12 @@ from core.process import ManagedProcess
 
 log = logging.getLogger(__name__)
 
+import re
+
+_JTR_SUMMARY = re.compile(r"^\d+ password hash(es)? cracked")
+
 from core.engine_base import BaseEngine
+from core.sanitizer import require
 
 class JtrEngine(BaseEngine):
     """Manages John the Ripper command building and execution using ManagedProcess."""
@@ -28,12 +33,25 @@ class JtrEngine(BaseEngine):
             exe = self.jtr_dir / exe_name
             if exe.is_file():
                 return exe
+        # Distro packages keep the *2john scripts (jtr_dir) apart from the
+        # john binary, which is on PATH.
+        import shutil
+        which = shutil.which("john") or shutil.which("john.exe")
+        if which:
+            return Path(which)
         raise FileNotFoundError("John the Ripper not configured. Go to General → Tool Paths.")
+
+    @staticmethod
+    def _session_id(settings: dict) -> str:
+        """The validated session name used for John's temp file names."""
+        return require("session_name", settings.get("session_name") or "shatter_jtr")
 
     def _get_jtr_cwd(self) -> Path:
         if self.jtr_dir:
             return self.jtr_dir
-        raise FileNotFoundError("JtR directory not configured.")
+        # john found only on PATH: run it from its own folder, matching the
+        # availability check in CrackManager._jtr_available.
+        return self._get_jtr_exe().parent
 
     def stop(self) -> None:
         self.process.stop()
@@ -74,12 +92,15 @@ class JtrEngine(BaseEngine):
             result = self.process.run_quiet(cmd, cwd=self._get_jtr_cwd())
             output = result.stdout.strip()
             
-            # Look for lines indicating cracked passwords
-            # E.g. "password123      (admin)"
+            # `john --show` prints "label:password[:extra fields]" lines, then a
+            # "N password hash(es) cracked, M left" summary. Unlabelled hashes
+            # get the label "?", and then the rest of the line is the password.
             for line in output.splitlines():
-                if " (" in line and line.endswith(")"):
-                    return line.rsplit(" (", 1)[0].strip()
-                    
+                if not line or ":" not in line or _JTR_SUMMARY.match(line):
+                    continue
+                label, rest = line.split(":", 1)
+                return rest if label == "?" else rest.split(":", 1)[0]
+
         except Exception:
             pass
         return None
@@ -89,9 +110,8 @@ class JtrEngine(BaseEngine):
         if settings.get("disable_potfile") or settings.get("hash_file_path"):
             return None
         
-        session_id = settings.get("session_name", "shatter_jtr")
-        hash_file = self._target_hash_file(session_id)
-        
+        hash_file = self._target_hash_file(self._session_id(settings))
+
         try:
             hash_file.write_text(hash_value, encoding="utf-8")
         except OSError:
@@ -107,21 +127,34 @@ class JtrEngine(BaseEngine):
         cmd = [str(self._get_jtr_exe())]
         
         if jtr_format:
-            # Only alphanumeric, hyphen and underscore
-            import re
-            if re.match(r'^[a-zA-Z0-9_\-]+$', jtr_format):
-                cmd.append(f"--format={jtr_format}")
-            else:
-                log.warning("Invalid jtr_format rejected: %s", jtr_format)
+            cmd.append(f"--format={require('jtr_format', jtr_format)}")
+
+        attack_mode = settings.get("attack_mode") or "0"
+        if attack_mode == "3":
+            if settings.get("mask"):
+                cmd.append(f"--mask={require('mask', settings['mask'])}")
+        elif attack_mode == "0":
+            if settings.get("wordlist"):
+                cmd.append(f"--wordlist={require('path', settings['wordlist'])}")
+            # No wordlist: john runs its default single/wordlist/incremental modes.
+        else:
+            raise ValueError(
+                "John the Ripper supports wordlist and mask attacks here; "
+                "combinator and hybrid attacks need hashcat."
+            )
+
+        if settings.get("disable_potfile"):
+            # A fresh scratch pot: john ignores hashes already in its potfile,
+            # so this is the only way to crack them again.
+            session = self._session_id(settings)
+            pot = TEMP_DIR / f"jtr_{session}.pot"
+            pot.unlink(missing_ok=True)
+            cmd.append(f"--pot={pot}")
+
+        # Progress line every 2 s (john has no --status-timer).
+        cmd.append("--progress-every=2")
             
-        # JtR uses --wordlist for dictionary attacks
-        if settings.get("wordlist"):
-            cmd.append(f"--wordlist={settings['wordlist']}")
-            
-        # Add a status timer so we get regular output for progress bar
-        cmd.append("--status-timer=2")
-            
-        cmd.append(str(hash_file))
+        cmd.append(require("path", str(hash_file)))
         return cmd
 
     # ------------------------------------------------------------------ #
@@ -141,8 +174,7 @@ class JtrEngine(BaseEngine):
         """Run a JtR crack. Callbacks must be set via set_callbacks() first."""
         self._ensure_callbacks()
 
-        session_id = settings.get("session_name", "shatter_jtr")
-        hash_file = self._target_hash_file(session_id)
+        hash_file = self._target_hash_file(self._session_id(settings))
 
         hash_file_path = settings.get("hash_file_path")
         if not hash_file_path:

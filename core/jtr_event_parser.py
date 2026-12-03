@@ -37,7 +37,7 @@ def _is_noise(s: str) -> bool:
 def _is_loaded_info(s: str) -> bool:
     """Special case: 'Loaded N password hashes' is surfaced as info, not noise."""
     sl = s.lower()
-    return "loaded" in sl and "password" in sl
+    return "loaded" in sl and "password" in sl and not sl.startswith("no password")
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -80,9 +80,11 @@ def _h_cracked(s, m):
     return {"type": "hash_cracked", "data": {"hash": user_or_hash, "password": pwd}}
 
 def _h_password_found(s, m):
+    from core.potfile_parser import decode_hex_password
     parts = s.split(":", 1)
     if len(parts) == 2 and parts[1].strip():
-        return {"type": "hash_cracked", "data": {"hash": "Session Result", "password": parts[1].strip()}}
+        password = decode_hex_password(parts[1].strip())
+        return {"type": "hash_cracked", "data": {"hash": "Session Result", "password": password}}
     return {"type": "success", "data": {"message": s[1:].strip()}}
 
 
@@ -96,6 +98,14 @@ def _h_password_found(s, m):
 #    pattern = compiled regex   →  matched with .match(s)
 # ──────────────────────────────────────────────────────────────────────
 
+def _h_nothing_left(s, m):
+    return {"type": "info", "data": {"message": "Already cracked: every hash is in John's potfile. Open the Potfile view to see it."}}
+
+
+def _h_nothing_loaded(s, m):
+    return {"type": "error", "data": {"message": "John loaded no hashes: the format is not recognised. Set the Format field or check the hash."}}
+
+
 _RULES: list[tuple] = [
     # ── Decorative ──
     ("─",                                                              _h_separator),
@@ -107,7 +117,12 @@ _RULES: list[tuple] = [
     ("[*]",                                                            _h_info),
 
     # ── Double-check message from CrackManager ──
+    ("✅  PASSWORD:",                                                  _h_password_found),
     ("✅  PASSWORD FOUND:",                                            _h_password_found),
+
+    # ── "(see FAQ)" status lines: they end in "(...)" like a cracked line ──
+    ("No password hashes left to crack",                               _h_nothing_left),
+    ("No password hashes loaded",                                      _h_nothing_loaded),
 
     # ── JtR structured output ──
     (re.compile(r'^(\d+)g\s+(\d+:\d+:\d+:\d+)\s+DONE\s+(.*)'),        _h_status_done),

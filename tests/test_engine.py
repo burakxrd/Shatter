@@ -111,6 +111,71 @@ class TestBuildHashcatCmd:
         assert "-s" in cmd and "100" in cmd
         assert "--limit" in cmd and "500" in cmd
 
+    def test_combination_mode_strips_rules(self, engine):
+        """Combination attack (mode 1) does NOT support -r/--rules-file.
+        Hashcat exits with code -1 (unsigned 4294967295) if rules are passed."""
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(
+            attack_mode="1", rules=["best64.rule", "toggles.rule"]
+        ), Path("dummy.txt"))
+        assert "-a" in cmd and cmd[cmd.index("-a") + 1] == "1"
+        assert "-r" not in cmd
+        assert "best64.rule" not in cmd
+        # Left wordlist should still be present
+        assert "C:/wordlists/rockyou.txt" in cmd
+
+    def test_combination_mode_two_wordlists(self, engine):
+        """Combinator mode appends left wordlist then right wordlist."""
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(
+            attack_mode="1", wordlist2="C:/wordlists/custom.txt"
+        ), Path("dummy.txt"))
+        assert "C:/wordlists/rockyou.txt" in cmd
+        assert "C:/wordlists/custom.txt" in cmd
+        left_idx = cmd.index("C:/wordlists/rockyou.txt")
+        right_idx = cmd.index("C:/wordlists/custom.txt")
+        assert left_idx < right_idx
+
+    def test_combination_mode_ignores_mask(self, engine):
+        """Combinator mode should not include a mask in the command."""
+        cmd = engine._build_hashcat_cmd("0", self._base_settings(
+            attack_mode="1", mask="?a?a?a?a"
+        ), Path("dummy.txt"))
+        assert "?a?a?a?a" not in cmd
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestOutfile:
+    """Cracked plains are read from a per-session hashcat outfile."""
+
+    def test_cmd_has_outfile_format_2(self, engine, tmp_path, monkeypatch):
+        import core.hc_engine as hc
+        monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
+        cmd = engine._build_hashcat_cmd("0", {"attack_mode": "0", "wordlist": "w.txt"}, Path("h.txt"))
+        # No session name: the outfile uses the reserved unnamed id
+        assert cmd[cmd.index("--outfile") + 1] == str(HashcatEngine.outfile_path(HashcatEngine.UNNAMED_ID))
+        assert cmd[cmd.index("--outfile-format") + 1] == "2"
+
+    def test_outfile_reports_all_plains(self, tmp_path, monkeypatch):
+        import core.hc_engine as hc
+        monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
+        HashcatEngine.outfile_path("shatter").write_text(
+            "password\n$HEX[70613a7373]\npassword\n", encoding="utf-8")
+        assert HashcatEngine.read_outfile("shatter") == ["password", "pa:ss"]
+
+
+def test_cmd_potfile_path(engine, tmp_path, monkeypatch):
+    import core.hc_engine as hc
+    monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
+    pot = str(tmp_path / "test.potfile")
+    cmd = engine._build_hashcat_cmd("0", {"attack_mode": "0", "potfile_path": pot}, Path("h.txt"))
+    assert cmd[cmd.index("--potfile-path") + 1] == pot
+
+
+def test_show_uses_potfile_path(engine, tmp_path):
+    from unittest.mock import MagicMock
+    engine.process.run_quiet = MagicMock(return_value=MagicMock(stdout=""))
+    engine.check_potfile("abc", "0", {"potfile_path": str(tmp_path / "p.pot")})
+    cmd = engine.process.run_quiet.call_args.args[0]
+    assert cmd[cmd.index("--potfile-path") + 1] == str(tmp_path / "p.pot")

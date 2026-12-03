@@ -9,117 +9,87 @@ log = logging.getLogger(__name__)
 
 from ui.envelope import _ok, _err
 
+# tool id -> (downloader function name, install folder, tool_paths setter, label)
+_TOOLS = {
+    "hashcat": ("download_hashcat", "hashcat", "set_hashcat_dir", "Hashcat"),
+    "jtr": ("download_jtr", "johntheripper", "set_jtr_dir", "JtR"),
+}
+
+
 class DownloadMixin:
-    """Download manager mixin'i."""
+    """Downloads hashcat and John the Ripper.
+
+    Each tool has its own busy flag and cancel event: they install into
+    separate folders, so one download (or the slow first `hashcat --version`
+    that follows it) must not block or cancel the other.
+    """
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self._init_download_state()
+
+    def _init_download_state(self):
         self._dl_lock = threading.Lock()
-        self._downloading = False
-        self._cancel_download = threading.Event()
+        self._downloading = set()
+        self._cancel_events = {t: threading.Event() for t in _TOOLS}
+
+    def _dl_state(self):
+        if not hasattr(self, "_dl_lock"):
+            self._init_download_state()
+        return self._dl_lock
+
+    def _notify(self, js: str) -> None:
+        if getattr(self, "_window", None):
+            self._window.evaluate_js(js)
+
+    def _start_download(self, tool: str) -> dict:
+        with self._dl_state():
+            if tool in self._downloading:
+                msg = "This download is already in progress."
+                if hasattr(self, "_error_response"):
+                    return self._error_response(msg)
+                return _err(msg)
+            self._downloading.add(tool)
+        cancel = self._cancel_events[tool]
+        cancel.clear()
+        fn_name, folder, setter, label = _TOOLS[tool]
+
+        def on_progress(downloaded, total):
+            if total > 0:
+                pct = round(downloaded / total * 100, 1)
+                self._notify(f"onDownloadProgress('{tool}', {pct}, {downloaded}, {total})")
+
+        def _do():
+            try:
+                import core.downloader as downloader
+                installed = getattr(downloader, fn_name)(
+                    APP_ROOT / folder, on_progress, cancel.is_set)
+                getattr(tool_paths, setter)(str(installed))
+                if hasattr(self, "_sync_engine_paths"):
+                    self._sync_engine_paths()
+                self._notify(f"onDownloadDone('{tool}', true, {json.dumps(str(installed))})")
+            except InterruptedError:
+                log.info("%s download cancelled by user.", label)
+                self._notify(f"onDownloadDone('{tool}', false, 'Download cancelled.')")
+            except Exception as e:
+                log.exception("%s download failed", label)
+                self._notify(f"onDownloadDone('{tool}', false, {json.dumps(str(e))})")
+            finally:
+                with self._dl_lock:
+                    self._downloading.discard(tool)
+
+        threading.Thread(target=_do, daemon=True).start()
+        return _ok({"status": "downloading"})
 
     def download_hashcat(self) -> dict:
-        with self._dl_lock:
-            if self._downloading:
-                if hasattr(self, "_error_response"):
-                    return self._error_response("A download is already in progress.")
-                return _err("A download is already in progress.")
-            self._downloading = True
-        self._cancel_download.clear()
-
-        def _do():
-            try:
-                from core.downloader import download_hashcat as dl_hashcat
-                dest = APP_ROOT / "hashcat"
-
-                def on_progress(downloaded, total):
-                    if hasattr(self, "_window") and self._window and total > 0:
-                        pct = round(downloaded / total * 100, 1)
-                        self._window.evaluate_js(
-                            f"onDownloadProgress('hashcat', {pct}, {downloaded}, {total})"
-                        )
-
-                hc_dir = dl_hashcat(dest, on_progress, self._cancel_download.is_set)
-                tool_paths.set_hashcat_dir(str(hc_dir))
-                if hasattr(self, "_sync_engine_paths"):
-                    self._sync_engine_paths()
-
-                if hasattr(self, "_window") and self._window:
-                    safe_path = json.dumps(str(hc_dir))
-                    self._window.evaluate_js(
-                        f"onDownloadDone('hashcat', true, {safe_path})"
-                    )
-            except InterruptedError:
-                log.info("Hashcat download cancelled by user.")
-                if hasattr(self, "_window") and self._window:
-                    self._window.evaluate_js(
-                        "onDownloadDone('hashcat', false, 'Download cancelled.')"
-                    )
-            except Exception as e:
-                log.exception("Hashcat download failed")
-                if hasattr(self, "_window") and self._window:
-                    safe_err = json.dumps(str(e))
-                    self._window.evaluate_js(
-                        f"onDownloadDone('hashcat', false, {safe_err})"
-                    )
-            finally:
-                with self._dl_lock:
-                    self._downloading = False
-
-        threading.Thread(target=_do, daemon=True).start()
-        return _ok({"status": "downloading"})
+        return self._start_download("hashcat")
 
     def download_jtr(self) -> dict:
-        with self._dl_lock:
-            if self._downloading:
-                if hasattr(self, "_error_response"):
-                    return self._error_response("A download is already in progress.")
-                return _err("A download is already in progress.")
-            self._downloading = True
-        self._cancel_download.clear()
+        return self._start_download("jtr")
 
-        def _do():
-            try:
-                from core.downloader import download_jtr as dl_jtr
-                dest = APP_ROOT / "johntheripper"
-
-                def on_progress(downloaded, total):
-                    if hasattr(self, "_window") and self._window and total > 0:
-                        pct = round(downloaded / total * 100, 1)
-                        self._window.evaluate_js(
-                            f"onDownloadProgress('jtr', {pct}, {downloaded}, {total})"
-                        )
-
-                jtr_dir = dl_jtr(dest, on_progress, self._cancel_download.is_set)
-                tool_paths.set_jtr_dir(str(jtr_dir))
-                if hasattr(self, "_sync_engine_paths"):
-                    self._sync_engine_paths()
-
-                if hasattr(self, "_window") and self._window:
-                    safe_path = json.dumps(str(jtr_dir))
-                    self._window.evaluate_js(
-                        f"onDownloadDone('jtr', true, {safe_path})"
-                    )
-            except InterruptedError:
-                log.info("JtR download cancelled by user.")
-                if hasattr(self, "_window") and self._window:
-                    self._window.evaluate_js(
-                        "onDownloadDone('jtr', false, 'Download cancelled.')"
-                    )
-            except Exception as e:
-                log.exception("JtR download failed")
-                if hasattr(self, "_window") and self._window:
-                    safe_err = json.dumps(str(e))
-                    self._window.evaluate_js(
-                        f"onDownloadDone('jtr', false, {safe_err})"
-                    )
-            finally:
-                with self._dl_lock:
-                    self._downloading = False
-
-        threading.Thread(target=_do, daemon=True).start()
-        return _ok({"status": "downloading"})
-
-    def cancel_download(self) -> dict:
-        self._cancel_download.set()
+    def cancel_download(self, tool: str | None = None) -> dict:
+        self._dl_state()
+        targets = [tool] if tool in _TOOLS else list(_TOOLS)
+        for t in targets:
+            self._cancel_events[t].set()
         return _ok()

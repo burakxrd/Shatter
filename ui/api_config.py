@@ -47,36 +47,49 @@ class ConfigMixin:
             return _err(str(e))
 
     def set_tool_paths(self, hc_path: str, jtr_path: str) -> dict:
+        """Apply the tool paths, falling back to auto-discovery when a path is
+        empty or invalid. Returns the paths actually in use."""
         import sys
-        if hc_path:
-            if not tool_paths.set_hashcat_dir(hc_path):
-                # Validation failed (exe not found or not runnable) but apply anyway
-                # so the user can point to a directory before downloading hashcat.
+
+        if not (hc_path and tool_paths.set_hashcat_dir(hc_path)):
+            found = tool_paths.find_hashcat()
+            if found:
+                tool_paths.hashcat_exe = found
+                tool_paths.hashcat_dir = found.parent
+            elif hc_path:
+                # Keep the user's choice so they can download into it later.
                 tool_paths.hashcat_dir = Path(hc_path)
                 exe_name = "hashcat.exe" if sys.platform == "win32" else "hashcat"
                 tool_paths.hashcat_exe = Path(hc_path) / exe_name
                 log.warning("Hashcat path set but validation failed: %s", hc_path)
-                if hasattr(self, "_emit_event"):
-                    self._emit_event({
-                        "type": "warning",
-                        "data": {"message": f"Hashcat not found or not runnable at: {hc_path}"}
-                    })
-        else:
-            tool_paths.hashcat_dir = None
-            tool_paths.hashcat_exe = None
+                self._warn(f"Hashcat not found or not runnable at: {hc_path}")
+            else:
+                tool_paths.hashcat_dir = None
+                tool_paths.hashcat_exe = None
 
-        if jtr_path:
-            if not tool_paths.set_jtr_dir(jtr_path):
+        if not (jtr_path and tool_paths.set_jtr_dir(jtr_path)):
+            found = tool_paths.find_jtr()
+            if found:
+                tool_paths.jtr_dir = found
+            elif jtr_path:
                 tool_paths.jtr_dir = Path(jtr_path)
                 log.warning("JtR path set but validation failed: %s", jtr_path)
-                if hasattr(self, "_emit_event"):
-                    self._emit_event({
-                        "type": "warning",
-                        "data": {"message": f"John the Ripper not found at: {jtr_path}"}
-                    })
-        else:
-            tool_paths.jtr_dir = None
+                self._warn(f"John the Ripper not found at: {jtr_path}")
+            else:
+                tool_paths.jtr_dir = None
 
         if hasattr(self, "_sync_engine_paths"):
             self._sync_engine_paths()
-        return _ok()
+        manager = getattr(self, "_crack_manager", None)
+        return _ok({
+            "hc_path": str(tool_paths.hashcat_dir) if tool_paths.hashcat_dir else "",
+            "jtr_path": str(tool_paths.jtr_dir) if tool_paths.jtr_dir else "",
+            # What the backend can actually run (john may be on PATH only),
+            # so the UI's Auto preview uses the same facts as resolve_engine.
+            "hashcat_available": bool(manager and manager._hashcat_available()),
+            "jtr_available": bool(manager and manager._jtr_available()),
+        })
+
+    def _warn(self, message: str) -> None:
+        if hasattr(self, "_emit_event"):
+            self._emit_event({"type": "warning", "data": {"message": message}})

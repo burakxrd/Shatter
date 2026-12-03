@@ -18,11 +18,66 @@ _VALIDATORS = {
         "description": "Workload profile (1-4)",
     },
     "mask": {
-        "pattern": re.compile(r'^[a-zA-Z0-9?!@#$%^&*\-_.,/\\:;|~\[\]{}()+= ]+$'),
+        # Any printable character: masks hold literal password text, which may
+        # include quotes or non-ASCII letters. A leading '-' is still rejected.
+        "pattern": re.compile(r'^[^\x00-\x1f\x7f]+$'),
         "max_length": 256,
         "description": "Mask pattern",
     },
+    "attack_mode": {
+        "pattern": re.compile(r'^(0|1|3|6|7|9)$'),
+        "max_length": 1,
+        "description": "Attack mode",
+    },
+    "m_value": {
+        "pattern": re.compile(r'^\d{1,6}$'),
+        "max_length": 6,
+        "description": "Hash mode",
+    },
+    "device": {
+        "pattern": re.compile(r'^\d{1,2}(,\d{1,2})*$'),
+        "max_length": 64,
+        "description": "Device list",
+    },
+    "skip": {
+        "pattern": re.compile(r'^\d{1,20}$'),
+        "max_length": 20,
+        "description": "Skip",
+    },
+    "limit": {
+        "pattern": re.compile(r'^\d{1,20}$'),
+        "max_length": 20,
+        "description": "Limit",
+    },
+    "hwmon_temp_abort": {
+        "pattern": re.compile(r'^\d{2,3}$'),
+        "max_length": 3,
+        "description": "Temperature abort",
+    },
+    "custom_charset": {
+        "pattern": re.compile(r'^[^\x00-\x1f]{1,256}$'),
+        "max_length": 256,
+        "description": "Custom charset",
+    },
+    "jtr_format": {
+        "pattern": re.compile(r'^[a-zA-Z0-9_\-]+$'),
+        "max_length": 64,
+        "description": "JtR format",
+    },
+    "path": {
+        "pattern": re.compile(r'^[^\x00]+$'),
+        "max_length": 4096,
+        "description": "Path",
+    },
 }
+
+
+def require(arg_name: str, value: str) -> str:
+    """Return value if it is valid for arg_name, otherwise raise ValueError."""
+    valid, err = validate_cli_arg(arg_name, str(value))
+    if not valid:
+        raise ValueError(err)
+    return str(value)
 
 
 def validate_cli_arg(arg_name: str, value: str) -> tuple[bool, str]:

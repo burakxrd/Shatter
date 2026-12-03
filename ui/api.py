@@ -102,12 +102,11 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         path = result[0]
         self._sync_engine_paths()
 
-        # JtR is only needed for packet capture files; plain hash files don't need it
-        _CAP_EXTENSIONS = {".cap", ".pcap", ".pcapng"}
-        if Path(path).suffix.lower() in _CAP_EXTENSIONS:
-            jtr_dir = tool_paths.jtr_dir
-            if not jtr_dir:
-                return self._error_response("John the Ripper is not configured. Go to General -> Tool Paths.")
+        # Packet captures are parsed natively (scapy); every other format
+        # needs a *2john tool from John the Ripper.
+        from core.extractor import CAP_EXTENSIONS
+        if Path(path).suffix.lower() not in CAP_EXTENSIONS and not tool_paths.jtr_dir:
+            return self._error_response("John the Ripper is not configured. Go to General -> Tool Paths.")
 
         def _extract_task():
             try:
@@ -202,19 +201,14 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         entries = []
         seen = set()
 
-        if tool_paths.hashcat_dir:
-            hc_pot = tool_paths.hashcat_dir / "hashcat.potfile"
-            for entry in parse_hashcat_potfile(hc_pot):
-                key = (entry["hash"], entry["password"])
-                if key not in seen:
-                    seen.add(key)
-                    entries.append(entry)
-
-        if tool_paths.jtr_dir:
-            jtr_pot = tool_paths.jtr_dir / "john.pot"
-            if not jtr_pot.exists():
-                jtr_pot = tool_paths.jtr_dir / "run" / "john.pot"
-            for entry in parse_jtr_potfile(jtr_pot):
+        sources = (
+            (tool_paths.active_hashcat_potfile(), parse_hashcat_potfile),
+            (tool_paths.active_jtr_potfile(), parse_jtr_potfile),
+        )
+        for pot, parser in sources:
+            if pot is None or not pot.is_file():
+                continue
+            for entry in parser(pot):
                 key = (entry["hash"], entry["password"])
                 if key not in seen:
                     seen.add(key)
@@ -223,16 +217,9 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         return _ok(entries)
 
     def clear_potfile(self) -> dict:
-        if tool_paths.hashcat_dir:
-            pot_path = tool_paths.hashcat_dir / "hashcat.potfile"
-            if pot_path.exists():
-                pot_path.unlink(missing_ok=True)
-        if tool_paths.jtr_dir:
-            jtr_pot = tool_paths.jtr_dir / "john.pot"
-            if not jtr_pot.exists():
-                jtr_pot = tool_paths.jtr_dir / "run" / "john.pot"
-            if jtr_pot.exists():
-                jtr_pot.unlink(missing_ok=True)
+        # Only the files the Potfile view shows; other installs keep theirs.
+        for pot in tool_paths.shown_potfiles():
+            pot.unlink(missing_ok=True)
         return _ok()
 
     # ── Window Management ──

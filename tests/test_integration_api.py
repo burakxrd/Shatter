@@ -30,6 +30,23 @@ pytestmark = pytest.mark.skipif(
 #  Shared helpers
 # ---------------------------------------------------------------------------
 
+@pytest.fixture(autouse=True)
+def _isolate_user_files(tmp_path, monkeypatch):
+    """Keep sessions, outfiles and potfiles of these runs away from the user's.
+
+    Engines write restore files and per-session temp files; potfile helpers
+    point at the real hashcat/john potfiles. Redirect all of them to tmp_path.
+    """
+    import core.hc_engine as hc
+    import core.jtr_engine as jtr
+    import core.tool_paths as tp
+    monkeypatch.setattr(hc, "SESSIONS_DIR", tmp_path)
+    monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
+    monkeypatch.setattr(jtr, "TEMP_DIR", tmp_path)
+    monkeypatch.setattr(tp, "active_hashcat_potfile", lambda: tmp_path / "hashcat.potfile")
+    monkeypatch.setattr(tp, "active_jtr_potfile", lambda: tmp_path / "john.pot")
+
+
 def _make_api_with_capture():
     """Create an Api instance with a mocked pywebview window that captures
     all events pushed via evaluate_js.
@@ -124,8 +141,6 @@ class TestEndToEndCrack:
             "disable_self_test": True,    # speed up
         }
 
-        # Clear any residual potfile entry
-        api.clear_potfile()
 
         response = api.start_crack(settings)
         assert response["success"] is True
@@ -160,7 +175,6 @@ class TestEndToEndCrack:
             "disable_self_test": True,
         }
 
-        api.clear_potfile()
         api.start_crack(settings)
         _wait_until_stopped(api)
 
@@ -197,7 +211,6 @@ class TestEndToEndCrack:
             "disable_self_test": True,
         }
 
-        api.clear_potfile()
         api.start_crack(settings)
         _wait_until_stopped(api)
 
@@ -236,8 +249,10 @@ class TestStopCrack:
         settings = {
             "hash": "5f4dcc3b5aa765d61d8327deb882cf99",
             "m_value": "0",
-            "attack_mode": "0",
-            "wordlist": str(large_wordlist),
+            # Brute force over a 9-char keyspace: runs far longer than the test,
+            # even on a fast GPU (a 100k wordlist finishes in under a second).
+            "attack_mode": "3",
+            "mask": "?a?a?a?a?a?a?a?a?a",
             "device": "1",
             "disable_potfile": True,
             "disable_self_test": True,
@@ -395,8 +410,10 @@ class TestAppCloseCleanup:
         settings = {
             "hash": "5f4dcc3b5aa765d61d8327deb882cf99",
             "m_value": "0",
-            "attack_mode": "0",
-            "wordlist": str(large_wordlist),
+            # Brute force over a 9-char keyspace: runs far longer than the test,
+            # even on a fast GPU (a 100k wordlist finishes in under a second).
+            "attack_mode": "3",
+            "mask": "?a?a?a?a?a?a?a?a?a",
             "device": "1",
             "disable_potfile": True,
             "disable_self_test": True,
@@ -440,8 +457,10 @@ class TestEngineGuard:
         settings = {
             "hash": "5f4dcc3b5aa765d61d8327deb882cf99",
             "m_value": "0",
-            "attack_mode": "0",
-            "wordlist": str(large_wordlist),
+            # Brute force over a 9-char keyspace: runs far longer than the test,
+            # even on a fast GPU (a 100k wordlist finishes in under a second).
+            "attack_mode": "3",
+            "mask": "?a?a?a?a?a?a?a?a?a",
             "device": "1",
             "disable_potfile": True,
         }

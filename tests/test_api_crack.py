@@ -38,6 +38,8 @@ def _make_manager(*, is_running=False, session_name="shatter1", restore_path=Non
     mgr = MagicMock()
     mgr.is_running = is_running
     mgr.running_engine_name = "hashcat"
+    # Explicit engine choices pass through, as in the real manager
+    mgr.resolve_engine = lambda settings, m_value: settings.get("engine") or "hashcat"
     # _starting attribute (used by the debug string)
     mgr._starting = False
     # last_session_info returns (name, path)
@@ -125,7 +127,7 @@ class TestMakeOutputCallback:
         mgr = _make_manager()
         mgr.running_engine_name = "hashcat"
         mixin = FakeCrackMixin(mgr)
-        out = mixin._make_output_callback()
+        out = mixin._make_output_callback("hashcat")
 
         # A status line that hc_event_parser recognises
         out("Status..........: Running\n")
@@ -136,7 +138,7 @@ class TestMakeOutputCallback:
         """Lines the parser returns None for should not produce events."""
         mgr = _make_manager()
         mixin = FakeCrackMixin(mgr)
-        out = mixin._make_output_callback()
+        out = mixin._make_output_callback("hashcat")
 
         before = len(mixin.emitted)
         out("   \n")          # blank line → parser returns None
@@ -229,7 +231,7 @@ class TestRunCrack:
         assert "separator" in types
         assert "session_start" in types
         assert any(
-            e.get("data", {}).get("version", "").lower() == "hashcat engine"
+            e.get("data", {}).get("version", "") == "Hashcat"
             for e in mixin.emitted if e["type"] == "session_start"
         )
 
@@ -244,7 +246,7 @@ class TestRunCrack:
 
         se = next((e for e in mixin.emitted if e["type"] == "session_start"), None)
         assert se is not None
-        assert "Jtr" in se["data"]["version"] or "jtr" in se["data"]["version"].lower()
+        assert se["data"]["version"] == "John the Ripper"
 
 
 # ---------------------------------------------------------------------------
@@ -302,3 +304,54 @@ class TestEngineRunningError:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+# ---------------------------------------------------------------------------
+# Worker exceptions must not leave the manager stuck in "starting"
+# ---------------------------------------------------------------------------
+
+class TestWorkerExceptions:
+
+    def _failing_api(self):
+        from core.crack_manager import CrackManager
+        mgr = CrackManager()
+        mgr.run_crack = MagicMock(side_effect=FileNotFoundError("Hashcat not configured"))
+        return FakeCrackMixin(mgr), mgr
+
+    def _join_workers(self):
+        for t in threading.enumerate():
+            if t is not threading.current_thread() and t.daemon:
+                t.join(timeout=5)
+
+    def test_exception_emits_error_and_stopped(self):
+        api, _ = self._failing_api()
+        api.run_crack("5f4dcc3b5aa765d61d8327deb882cf99", "0", {})
+        self._join_workers()
+        errors = [e for e in api.emitted if e["type"] == "error"]
+        assert any("Hashcat not configured" in e["data"]["message"] for e in errors)
+        assert {"type": "status", "data": {"status": "Stopped"}} in api.emitted
+
+    def test_start_after_engine_exception_is_allowed(self):
+        api, mgr = self._failing_api()
+        api.run_crack("5f4dcc3b5aa765d61d8327deb882cf99", "0", {})
+        self._join_workers()
+        assert mgr.is_running is False
+        assert api.run_crack("5f4dcc3b5aa765d61d8327deb882cf99", "0", {})["success"] is True
+        self._join_workers()
+
+
+class TestParserSelection:
+
+    def test_jtr_run_after_hashcat_uses_jtr_parser(self):
+        from core.crack_manager import CrackManager
+        mgr = CrackManager()            # active engine defaults to hashcat
+        mgr.run_crack = MagicMock()
+        api = FakeCrackMixin(mgr)
+        api.run_crack("hash", "0", {"engine": "jtr"})
+        for t in threading.enumerate():
+            if t is not threading.current_thread() and t.daemon:
+                t.join(timeout=5)
+        on_output = mgr.run_crack.call_args.args[3]
+        on_output("password123      (admin)\n")
+        cracked = [e for e in api.emitted if e["type"] == "hash_cracked"]
+        assert cracked and cracked[0]["data"]["password"] == "password123"

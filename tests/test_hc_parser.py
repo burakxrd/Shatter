@@ -33,3 +33,9 @@ def test_hc_cracked_prefix():
     assert res2 is not None
     assert res2["type"] == "hash_cracked"
     assert res2["data"]["password"] == "pass:with:colons"
+
+
+def test_version_line_names_hashcat():
+    from core.hc_event_parser import parse_hc_line
+    ev = parse_hc_line("hashcat (v8.1.0) starting in benchmark mode\n")
+    assert ev == {"type": "session_start", "data": {"version": "Hashcat v8.1.0"}}

@@ -46,7 +46,7 @@ class TerminalManager {
 
         switch (type) {
             case 'session_start':
-                this._addEventCard('🚀', `Session started — Hashcat v${d.version}`, 'info');
+                this._addEventCard('start', `Session started — ${d.version}`, 'info');
                 break;
 
             case 'device_info': {
@@ -81,7 +81,7 @@ class TerminalManager {
                 // Only add an event card when status actually changes
                 if (d.status !== this._lastStatus) {
                     this._lastStatus = d.status;
-                    const icon = d.status === 'Cracked' ? '✅' : d.status === 'Exhausted' ? '❌' : 'ℹ️';
+                    const icon = 'status';
                     const cls = d.status === 'Cracked' ? 'success' : d.status === 'Exhausted' ? 'error' : 'info';
                     this._addEventCard(icon, `Status: ${d.status}`, cls);
 
@@ -106,7 +106,6 @@ class TerminalManager {
 
             case 'eta':
                 this._updateStat('log-eta', d.eta);
-                document.getElementById('progress-text').children[1].innerText = `ETA: ${d.eta}`;
                 break;
 
             case 'recovered':
@@ -122,15 +121,23 @@ class TerminalManager {
                 break;
 
             case 'error':
-                this._addEventCard('❌', d.message, 'error');
+                this._addEventCard('error', d.message, 'error');
                 break;
 
             case 'success':
-                this._addEventCard('✅', d.message, 'success');
+                this._addEventCard('success', d.message, 'success');
                 break;
 
             case 'info':
-                this._addEventCard('ℹ️', d.message, 'info');
+                this._addEventCard('info', d.message, 'info');
+                break;
+
+            case 'warning':
+                this._addEventCard('warning', d.message, 'warning');
+                break;
+
+            case 'log':
+                this._addEventCard('log', d.message, 'log');
                 break;
 
             case 'extract_done':
@@ -139,7 +146,7 @@ class TerminalManager {
 
             case 'benchmark_result': {
                 const label = `${d.name} (m=${d.mode})`;
-                this._addEventCard('⚡', `${label} — ${d.speed}`, 'info');
+                this._addEventCard('bench', `${label} — ${d.speed}`, 'info');
                 break;
             }
 
@@ -173,14 +180,19 @@ class TerminalManager {
     // ── Live Stats ──
 
     _updateStat(id, value) {
-        const el = document.getElementById(id);
-        if (el) el.textContent = value;
+        // log-speed / log-eta / log-recovered have run-* twins on the dashboard
+        for (const target of [id, id.replace(/^log-/, 'run-')]) {
+            const el = document.getElementById(target);
+            if (el) el.textContent = value;
+        }
         this._liveStats.classList.remove('hidden');
     }
 
     // ── Event Cards ──
 
-    _addEventCard(icon, message, level) {
+    /** Append one log line. The first argument is kept for call-site
+     *  readability only; the level decides the marker colour. */
+    _addEventCard(_kind, message, level) {
         const card = document.createElement('div');
         card.className = `log-event log-event-${level}`;
 
@@ -188,16 +200,15 @@ class TerminalManager {
         time.className = 'log-event-time';
         time.textContent = this._getTimestamp();
 
-        const iconEl = document.createElement('span');
-        iconEl.className = 'log-event-icon';
-        iconEl.textContent = icon;
+        const marker = document.createElement('span');
+        marker.className = 'log-event-marker';
 
         const text = document.createElement('span');
         text.className = 'log-event-text';
         text.textContent = message;
 
         card.appendChild(time);
-        card.appendChild(iconEl);
+        card.appendChild(marker);
         card.appendChild(text);
         this._events.appendChild(card);
     }
@@ -215,7 +226,7 @@ class TerminalManager {
 
         const label = document.createElement('span');
         label.className = 'log-cracked-label';
-        label.textContent = '🔓 PASSWORD FOUND';
+        label.textContent = 'Password found';
 
         header.appendChild(time);
         header.appendChild(label);
@@ -284,9 +295,9 @@ class TerminalManager {
             const el = document.getElementById(id);
             if (el) el.textContent = '';
         });
-        ['log-speed', 'log-eta', 'log-recovered'].forEach((id) => {
+        ['log-speed', 'log-eta', 'log-recovered', 'run-speed', 'run-eta', 'run-recovered'].forEach((id) => {
             const el = document.getElementById(id);
-            if (el) el.textContent = '--';
+            if (el) el.textContent = '–';
         });
         this._lastStatus = null;
         this._userScrolledUp = false;
@@ -296,7 +307,6 @@ class TerminalManager {
         }
 
         this._onProgress(0);
-        document.getElementById('progress-text').children[1].innerText = 'ETA: --:--:--';
     }
 
     _addCrackedPassword(key) {
@@ -313,12 +323,19 @@ class TerminalManager {
 
     /** Toggle the slide-over logs panel. */
     toggle() {
-        this._logsPanel.classList.toggle('open');
+        this._setOpen(!this._logsPanel.classList.contains('open'));
+    }
+
+    _setOpen(open) {
+        this._logsPanel.classList.toggle('open', open);
+        document.body.classList.toggle('logs-open', open);
+        document.getElementById('btn-logs')?.setAttribute('aria-pressed', String(open));
+        updateLogsActivity();
     }
 
     /** Open the logs panel. */
     open() {
-        this._logsPanel.classList.add('open');
+        this._setOpen(true);
     }
 }
 
@@ -376,7 +393,7 @@ class HashcatBridge {
     resize(w, h) { return this._call('resize', w, h); }
     downloadHashcat() { return this._call('download_hashcat'); }
     downloadJtr() { return this._call('download_jtr'); }
-    cancelDownload() { return this._call('cancel_download'); }
+    cancelDownload(tool) { return this._call('cancel_download', tool); }
 }
 
 // ═══════════════════════════════════════════════
@@ -390,10 +407,13 @@ class SettingsStore {
 
         // Persistent state
         this.wordlistPath = null;
+        this.wordlist2Path = null;
         this.rulePaths = [];
         this.hashFilePath = null;
         this.hcPath = null;
         this.jtrPath = null;
+        this.engine = 'auto';      // 'auto' | 'hashcat' | 'jtr'
+        this.engineHint = null;    // 'jtr' when the hash came from a *2john tool
     }
 
     /** Collect current form state into a settings object. */
@@ -402,6 +422,7 @@ class SettingsStore {
             hash: document.getElementById('hash-input').value.trim(),
             m_value: document.getElementById('hash-mode').value.trim(),
             wordlist: this.wordlistPath,
+            wordlist2: this.wordlist2Path,
             rules: this.rulePaths,
             hash_file_path: this.hashFilePath,
             mask: document.getElementById('mask-input').value.trim(),
@@ -415,6 +436,9 @@ class SettingsStore {
             disable_self_test: document.getElementById('set-disable-self-test').checked,
             skip: document.getElementById('set-skip').value.trim(),
             limit: document.getElementById('set-limit').value.trim(),
+            engine: this.engine,
+            engine_hint: this.engineHint,
+            jtr_format: document.getElementById('jtr-format').value.trim(),
         };
     }
 
@@ -423,12 +447,12 @@ class SettingsStore {
         const cfg = this.getSettingsObject();
         cfg.hc_path = this.hcPath;
         cfg.jtr_path = this.jtrPath;
-        localStorage.setItem('shatter_settings_backup', JSON.stringify(cfg));
+        safeStorageSet('shatter_settings_backup', JSON.stringify(cfg));
 
         if (this._saveTimeout) clearTimeout(this._saveTimeout);
         this._saveTimeout = setTimeout(async () => {
             await this._bridge.saveConfig(cfg);
-            localStorage.removeItem('shatter_settings_backup');
+            safeStorageRemove('shatter_settings_backup');
             this._saveTimeout = null;
         }, 500);
     }
@@ -442,7 +466,7 @@ class SettingsStore {
         if (cfg.m_value) document.getElementById('hash-mode').value = cfg.m_value;
         if (cfg.wordlist) {
             this.wordlistPath = cfg.wordlist;
-            document.getElementById('wordlist-path').innerText = this.wordlistPath.split(/[\\/]/).pop();
+            setPayloadValue('wordlist-path', this.wordlistPath);
         }
         if (cfg.rules) {
             this.rulePaths = cfg.rules;
@@ -450,13 +474,20 @@ class SettingsStore {
         }
         if (cfg.hash_file_path) {
             this.hashFilePath = cfg.hash_file_path;
-            const name = this.hashFilePath.split(/[\\/]/).pop();
-            const lbl = document.getElementById('hashfile-label');
-            lbl.innerText = `📋 Loaded File: ${name}`;
-            lbl.classList.remove('hidden');
+            showHashFile(this.hashFilePath);
+        }
+        if (cfg.wordlist2) {
+            this.wordlist2Path = cfg.wordlist2;
+            setPayloadValue('wordlist2-path', this.wordlist2Path);
         }
         if (cfg.mask) document.getElementById('mask-input').value = cfg.mask;
-        if (cfg.attack_mode) document.getElementById('set-attack-mode').value = cfg.attack_mode;
+        if (cfg.engine) this.engine = cfg.engine;
+        if (cfg.engine_hint) this.engineHint = cfg.engine_hint;
+        if (cfg.jtr_format) document.getElementById('jtr-format').value = cfg.jtr_format;
+        if (cfg.attack_mode) {
+            document.getElementById('set-attack-mode').value = cfg.attack_mode;
+            updatePayloadVisibility(cfg.attack_mode);
+        }
         if (cfg.workload_profile) document.getElementById('set-workload').value = cfg.workload_profile;
         if (cfg.optimized_kernel) document.getElementById('set-opt-kernel').checked = cfg.optimized_kernel;
         if (cfg.session_name) document.getElementById('set-session').value = cfg.session_name;
@@ -485,13 +516,16 @@ class SettingsStore {
     /** Update the rule count/name label. */
     updateRuleLabel() {
         const lbl = document.getElementById('rule-paths');
-        if (this.rulePaths.length === 0) {
-            lbl.innerText = 'No rules';
-        } else if (this.rulePaths.length === 1) {
-            lbl.innerText = this.rulePaths[0].split(/[\\/]/).pop();
+        const n = this.rulePaths.length;
+        lbl.classList.toggle('is-empty', n === 0);
+        if (n === 0) {
+            lbl.textContent = 'No rules';
+        } else if (n === 1) {
+            lbl.textContent = this.rulePaths[0].split(/[\\/]/).pop();
         } else {
-            lbl.innerText = `${this.rulePaths.length} rules loaded`;
+            lbl.textContent = `${n} rules: ` + this.rulePaths.map((r) => r.split(/[\\/]/).pop()).join(', ');
         }
+        lbl.title = this.rulePaths.join('\n');
     }
 
     /** Attach auto-save listeners to all form elements. */
@@ -519,8 +553,10 @@ const terminal = new TerminalManager(
             if (d.error) {
                 showToast(d.error, 'error');
             } else if (d.hash) {
+                store.engineHint = d.engine === 'jtr' ? 'jtr' : null;
                 document.getElementById('hash-input').value = d.hash;
                 document.getElementById('hash-input').dispatchEvent(new Event('input'));
+                updateEngineUI();
             }
         },
         onStatusDone: (status) => {
@@ -538,6 +574,14 @@ const bridge = new HashcatBridge();
 const store = new SettingsStore(bridge);
 
 let isCracking = false;
+let pendingStart = null;
+
+// Info tips: the markup carries a text fallback; swap in the drawn icon.
+document.querySelectorAll('.info-tip').forEach((el) => {
+    el.innerHTML = '<svg><use href="#i-info"/></svg>';
+    el.setAttribute('role', 'note');
+    el.setAttribute('aria-label', el.dataset.tip);
+});
 
 // ── Expose callbacks for backend → JS ──
 
@@ -551,87 +595,80 @@ window.clearHashcatOutput = function () {
 
 // ── Toast Notifications ──
 
+const ICON_X = '<svg><use href="#i-x"/></svg>';
+
 function showToast(message, type = 'info', duration = 4000) {
     const container = document.getElementById('toast-container');
-    const icons = { success: '✅', error: '❌', warning: '⚠️', info: 'ℹ️' };
 
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
-    toast.style.pointerEvents = 'auto';
 
-    const iconSpan = document.createElement('span');
-    iconSpan.textContent = icons[type] || 'ℹ️';
+    const marker = document.createElement('span');
+    marker.className = 'toast-marker';
 
     const msgSpan = document.createElement('span');
-    msgSpan.style.flex = '1';
+    msgSpan.className = 'toast-msg';
     msgSpan.textContent = message;
 
     const closeBtn = document.createElement('button');
     closeBtn.className = 'toast-close';
-    closeBtn.textContent = '×';
+    closeBtn.setAttribute('aria-label', 'Dismiss');
+    closeBtn.innerHTML = ICON_X;
     closeBtn.onclick = () => toast.remove();
 
-    toast.appendChild(iconSpan);
-    toast.appendChild(msgSpan);
-    toast.appendChild(closeBtn);
+    toast.append(marker, msgSpan, closeBtn);
     container.appendChild(toast);
 
     setTimeout(() => {
-        toast.style.animation = 'toastOut 0.3s ease-in forwards';
-        setTimeout(() => toast.remove(), 300);
+        toast.classList.add('is-leaving');
+        setTimeout(() => toast.remove(), 200);
     }, duration);
 }
 
-function showConfirm(message, onConfirm) {
-    // Remove any existing modal
-    const existing = document.getElementById('confirm-modal');
-    if (existing) existing.remove();
+function showConfirm(message, onConfirm, { title = 'Are you sure?', confirmLabel = 'Confirm' } = {}) {
+    document.getElementById('confirm-modal')?.remove();
 
     const overlay = document.createElement('div');
     overlay.id = 'confirm-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:10000;backdrop-filter:blur(4px);';
+    overlay.className = 'dialog-backdrop';
 
-    const modal = document.createElement('div');
-    modal.style.cssText = 'background:#171717;border:1px solid rgba(255,255,255,0.1);border-radius:0.75rem;padding:1.5rem;min-width:340px;max-width:420px;box-shadow:0 25px 50px rgba(0,0,0,0.5);';
+    const dialog = document.createElement('div');
+    dialog.className = 'dialog';
+    dialog.setAttribute('role', 'alertdialog');
+    dialog.setAttribute('aria-modal', 'true');
 
-    const icon = document.createElement('div');
-    icon.style.cssText = 'font-size:1.5rem;margin-bottom:0.75rem;';
-    icon.textContent = '\u26A0\uFE0F';
+    const h = document.createElement('h2');
+    h.className = 'dialog-title';
+    h.textContent = title;
 
     const msg = document.createElement('p');
-    msg.style.cssText = 'color:#e2e8f0;font-size:0.875rem;margin-bottom:1.25rem;line-height:1.5;';
+    msg.className = 'dialog-msg';
     msg.textContent = message;
 
-    const btnRow = document.createElement('div');
-    btnRow.style.cssText = 'display:flex;gap:0.75rem;justify-content:flex-end;';
+    const actions = document.createElement('div');
+    actions.className = 'dialog-actions';
+
+    const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
 
     const cancelBtn = document.createElement('button');
+    cancelBtn.className = 'btn';
     cancelBtn.textContent = 'Cancel';
-    cancelBtn.style.cssText = 'padding:0.5rem 1.25rem;border-radius:0.5rem;font-size:0.8rem;font-weight:500;background:#262626;border:1px solid rgba(255,255,255,0.1);color:#a1a1aa;cursor:pointer;transition:all 0.15s;';
-    cancelBtn.onmouseenter = () => { cancelBtn.style.borderColor = '#737373'; cancelBtn.style.color = '#e2e8f0'; };
-    cancelBtn.onmouseleave = () => { cancelBtn.style.borderColor = 'rgba(255,255,255,0.1)'; cancelBtn.style.color = '#a1a1aa'; };
-    cancelBtn.onclick = () => overlay.remove();
+    cancelBtn.onclick = close;
 
     const confirmBtn = document.createElement('button');
-    confirmBtn.textContent = 'Confirm';
-    confirmBtn.style.cssText = 'padding:0.5rem 1.25rem;border-radius:0.5rem;font-size:0.8rem;font-weight:600;background:rgba(239,68,68,0.2);border:1px solid rgba(239,68,68,0.5);color:#ef4444;cursor:pointer;transition:all 0.15s;';
-    confirmBtn.onmouseenter = () => { confirmBtn.style.background = 'rgba(239,68,68,0.3)'; };
-    confirmBtn.onmouseleave = () => { confirmBtn.style.background = 'rgba(239,68,68,0.2)'; };
-    confirmBtn.onclick = () => { overlay.remove(); onConfirm(); };
+    confirmBtn.className = 'btn btn-danger';
+    confirmBtn.textContent = confirmLabel;
+    confirmBtn.onclick = () => { close(); onConfirm(); };
 
-    btnRow.appendChild(cancelBtn);
-    btnRow.appendChild(confirmBtn);
-    modal.appendChild(icon);
-    modal.appendChild(msg);
-    modal.appendChild(btnRow);
-    overlay.appendChild(modal);
+    actions.append(cancelBtn, confirmBtn);
+    dialog.append(h, msg, actions);
+    overlay.appendChild(dialog);
     document.body.appendChild(overlay);
 
-    // Close on overlay click (outside modal)
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
-    // Close on Escape
-    const onKey = (e) => { if (e.key === 'Escape') { overlay.remove(); document.removeEventListener('keydown', onKey); } };
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
     document.addEventListener('keydown', onKey);
+    cancelBtn.focus();
 }
 
 // ── Download Callbacks (called from Python backend) ──
@@ -642,12 +679,13 @@ window.onDownloadProgress = function (tool, percent, downloaded, total) {
     const container = document.getElementById(`dl-progress-${tool}`);
 
     if (container) container.classList.remove('hidden');
+    status?.parentElement.classList.remove('is-error');
     if (bar) bar.style.width = `${percent}%`;
 
     if (status) {
         const dlMB = (downloaded / 1024 / 1024).toFixed(1);
         const totalMB = (total / 1024 / 1024).toFixed(1);
-        status.textContent = `Downloading... ${dlMB} / ${totalMB} MB (${percent}%)`;
+        status.textContent = `Downloading… ${dlMB} / ${totalMB} MB (${percent}%)`;
     }
 };
 
@@ -675,7 +713,7 @@ window.onDownloadDone = function (tool, success, detail) {
             if (btn) btn.innerHTML = btn.innerHTML.replace('Download', 'Reinstall');
         }
         store.save();
-        showToast(`${tool === 'hashcat' ? 'Hashcat' : 'John the Ripper'} installed successfully!`, 'success', 5000);
+        showToast(`${tool === 'hashcat' ? 'Hashcat' : 'John the Ripper'} installed.`, 'success', 5000);
         if (container) container.classList.add('hidden');
     } else {
         if (detail === 'Download cancelled.') {
@@ -687,7 +725,7 @@ window.onDownloadDone = function (tool, success, detail) {
             const status = document.getElementById(`dl-status-${tool}`);
             if (status) {
                 status.textContent = 'Download failed. Check your internet connection.';
-                status.style.color = '#ef4444';
+                status.parentElement.classList.add('is-error');
             }
         }
     }
@@ -700,22 +738,11 @@ function nav(viewId) {
     document.getElementById('view-potfile').classList.add('hidden');
     document.getElementById('view-settings').classList.add('hidden');
 
-    document.querySelectorAll('.nav-btn').forEach((btn) => {
-        btn.classList.remove(
-            'bg-bgCard', 'border', 'border-borderSubtle', 'text-accent',
-            'shadow-[0_0_15px_rgba(249,115,22,0.2)]'
-        );
-        btn.classList.add('text-textDim');
-    });
+    document.querySelectorAll('.nav-btn').forEach((btn) => btn.removeAttribute('aria-current'));
 
     document.getElementById(`view-${viewId}`).classList.remove('hidden');
-
-    const btn = document.getElementById(`nav-${viewId}`);
-    btn.classList.remove('text-textDim');
-    btn.classList.add(
-        'bg-bgCard', 'border', 'border-borderSubtle', 'text-accent',
-        'shadow-[0_0_15px_rgba(249,115,22,0.2)]'
-    );
+    document.getElementById(`nav-${viewId}`).setAttribute('aria-current', 'page');
+    document.getElementById('main-scroll-area').scrollTop = 0;
 
     if (viewId === 'potfile') refreshPotfile();
 }
@@ -724,14 +751,15 @@ function nav(viewId) {
 
 function updateProgress(percent) {
     document.getElementById('progress-bar').style.width = `${percent}%`;
-    document.getElementById('progress-text').children[0].innerText = `${percent.toFixed(2)}%`;
+    document.getElementById('run-percent').textContent = `${percent.toFixed(2)}%`;
 }
 
 // ── Form Locking (Disabled State during crack) ──
 
 const _LOCKABLE_IDS = [
-    'hash-input', 'hash-mode', 'mask-input',
+    'hash-input', 'hash-mode', 'mask-input', 'jtr-format',
     'device-select', 'set-attack-mode',
+    'btn-extract', 'btn-load-hashfile', 'btn-clear-hash', 'btn-speedtest',
 ];
 
 function setFormLocked(locked) {
@@ -740,6 +768,8 @@ function setFormLocked(locked) {
         const el = document.getElementById(id);
         if (el) el.disabled = locked;
     });
+
+    document.querySelectorAll('#engine-seg button').forEach((b) => { b.disabled = locked; });
 
     // Lock interactive button groups
     const lockTargets = document.querySelectorAll('[data-lock-group]');
@@ -761,9 +791,10 @@ function setButtonLoading(btn, isLoading) {
         btn.dataset.originalHtml = btn.innerHTML;
         // Replace content with spinner
         const text = btn.textContent.trim();
-        btn.innerHTML = `<svg class="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="31.4 31.4" stroke-linecap="round"/>
-        </svg> ${text}`;
+        btn.innerHTML = `<svg class="spin" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" stroke-dasharray="28 100" stroke-linecap="round"/>
+        </svg>`;
+        btn.append(text);
     } else {
         btn.disabled = false;
         if (btn.dataset.originalHtml) {
@@ -778,12 +809,24 @@ function setButtonLoading(btn, isLoading) {
 let _hashDetectTimer = null;
 let _lastManualWarningShown = false;
 
+const ALGO_EMPTY = 'Paste a hash to detect it';
+
+function setAlgo(text, unknown = false) {
+    const el = document.getElementById('algo-name');
+    el.textContent = text;
+    el.title = text;
+    el.classList.toggle('is-unknown', unknown);
+}
+
 document.getElementById('hash-input').addEventListener('input', (e) => {
+    // Typing replaces an extracted hash, so its engine hint no longer applies.
+    if (e.isTrusted && store.engineHint) {
+        store.engineHint = null;
+        updateEngineUI();
+    }
     const val = e.target.value.trim();
     if (!val) {
-        document.getElementById('algo-name').innerText = 'None';
-        document.getElementById('algo-name').classList.remove('text-danger', 'text-accent');
-        document.getElementById('algo-name').classList.add('text-white');
+        setAlgo(ALGO_EMPTY);
         if (_hashDetectTimer) clearTimeout(_hashDetectTimer);
         _lastManualWarningShown = false;
         return;
@@ -795,37 +838,54 @@ document.getElementById('hash-input').addEventListener('input', (e) => {
         if (!res) return;
 
         if (res.needs_manual_selection) {
-            document.getElementById('algo-name').innerText = 'Unknown - Manual Selection Required';
-            document.getElementById('algo-name').className = 'text- font-mono font-semibold text-xs ml-1';
             document.getElementById('hash-mode').value = '';
-            if (!_lastManualWarningShown) {
-                showToast('Hash type could not be detected. Please select or enter the mode manually.', 'warning');
+            if (effectiveEngine() === 'jtr') {
+                setAlgo('Unknown to hashcat · John detects it');
+            } else {
+                setAlgo('Not recognised: enter the hashcat mode', true);
+            }
+            if (!_lastManualWarningShown && store.engine === 'hashcat') {
+                showToast('Hash type not recognised. Enter the hashcat mode, or switch the engine to Auto or John.', 'warning');
                 _lastManualWarningShown = true;
             }
         } else {
-            document.getElementById('algo-name').innerText = res.algo;
-            if (res.algo.includes('Unknown') || res.algo.includes('Failed')) {
-                document.getElementById('algo-name').className = 'text- font-mono font-semibold text-xs ml-1';
-            } else {
-                document.getElementById('algo-name').className = 'text- font-mono font-semibold text-xs ml-1';
-            }
+            const unknown = res.algo.includes('Unknown') || res.algo.includes('Failed');
+            setAlgo(res.algo, unknown);
             document.getElementById('hash-mode').value = res.m_value || '0';
             _lastManualWarningShown = false;
         }
 
         store.hashFilePath = null;
         document.getElementById('hashfile-label').classList.add('hidden');
+        updateEngineUI();
         store.save();
     }, 300);
 });
 
+function showHashFile(path) {
+    const lbl = document.getElementById('hashfile-label');
+    lbl.replaceChildren();
+    lbl.insertAdjacentHTML('afterbegin', '<svg><use href="#i-file"/></svg>');
+    lbl.append(`Hash list: ${path.split(/[\\/]/).pop()}`);
+    lbl.title = path;
+    lbl.classList.remove('hidden');
+}
+
+function setPayloadValue(id, path) {
+    const el = document.getElementById(id);
+    el.textContent = path ? path.split(/[\\/]/).pop() : 'No wordlist selected';
+    el.title = path || '';
+    el.classList.toggle('is-empty', !path);
+}
+
 function clearHash() {
     document.getElementById('hash-input').value = '';
-    document.getElementById('algo-name').innerText = 'None';
-    document.getElementById('algo-name').className = 'text- font-mono font-semibold text-xs ml-1';
+    setAlgo(ALGO_EMPTY);
     document.getElementById('hash-mode').value = '0';
     store.hashFilePath = null;
+    store.engineHint = null;
     document.getElementById('hashfile-label').classList.add('hidden');
+    updateEngineUI();
     store.save();
 }
 
@@ -846,13 +906,11 @@ async function loadHashFile() {
     setButtonLoading(btn, false);
     if (res && res.path) {
         store.hashFilePath = res.path;
+        store.engineHint = null;
         document.getElementById('hash-input').value = '';
-        const name = store.hashFilePath.split(/[\\/]/).pop();
-        const lbl = document.getElementById('hashfile-label');
-        lbl.innerText = `📋 Loaded File: ${name}`;
-        lbl.classList.remove('hidden');
-        document.getElementById('algo-name').innerText = 'File provided (manual mode needed)';
-        document.getElementById('algo-name').className = 'text- font-mono font-semibold text-xs ml-1';
+        showHashFile(res.path);
+        setAlgo('Hash list: set the mode to match its hashes', true);
+        updateEngineUI();
         store.save();
     }
 }
@@ -864,7 +922,19 @@ async function selectWordlist() {
     setButtonLoading(btn, false);
     if (res && res.path) {
         store.wordlistPath = res.path;
-        document.getElementById('wordlist-path').innerText = res.path.split(/[\\/]/).pop();
+        setPayloadValue('wordlist-path', res.path);
+        store.save();
+    }
+}
+
+async function selectWordlist2() {
+    const btn = document.getElementById('btn-wordlist2');
+    setButtonLoading(btn, true);
+    const res = await bridge.selectWordlist();
+    setButtonLoading(btn, false);
+    if (res && res.path) {
+        store.wordlist2Path = res.path;
+        setPayloadValue('wordlist2-path', res.path);
         store.save();
     }
 }
@@ -887,92 +957,200 @@ function clearRules() {
     store.save();
 }
 
-document.getElementById('set-attack-mode').addEventListener('change', (e) => {
-    const mode = e.target.value;
-    const wlBtn = document.getElementById('wordlist-path').parentElement;
-    const ruleSec = document.getElementById('rule-section');
-    const maskInp = document.getElementById('mask-input');
+/**
+ * Show/hide payload inputs based on the selected attack mode.
+ *
+ * Mode 0 (Straight):   Wordlist + Rules
+ * Mode 1 (Combinator): Left Wordlist + Right Wordlist
+ * Mode 3 (Mask):       Mask only
+ * Mode 6 (Hybrid W+M): Wordlist + Mask
+ * Mode 7 (Hybrid M+W): Wordlist + Mask
+ */
+function updatePayloadVisibility(mode) {
+    const show = (id, on) => document.getElementById(id).classList.toggle('hidden', !on);
+    const wordlist = ['0', '9', '1', '6', '7'].includes(mode);
+    show('wordlist-row', wordlist);
+    show('wordlist2-row', mode === '1');
+    show('rule-section', mode === '0' || mode === '9');
+    show('mask-row', ['3', '6', '7'].includes(mode));
+    document.getElementById('wordlist-btn-label').textContent = mode === '1' ? 'Left wordlist' : 'Wordlist';
+}
 
-    if (mode === '3') {
-        wlBtn.style.display = 'none';
-        ruleSec.style.display = 'none';
-        maskInp.style.display = 'block';
-    } else if (mode === '6' || mode === '7') {
-        wlBtn.style.display = 'flex';
-        ruleSec.style.display = 'none';
-        maskInp.style.display = 'block';
-    } else {
-        wlBtn.style.display = 'flex';
-        ruleSec.style.display = 'flex';
-        maskInp.style.display = 'none';
-    }
+document.getElementById('set-attack-mode').addEventListener('change', (e) => {
+    updatePayloadVisibility(e.target.value);
+    updateEngineUI();
     store.save();
 });
 
+// ── Engine choice ──
+
+/** Whether the backend can run each engine. It reports this from
+ *  set_tool_paths (john may be on PATH with no folder saved); until then
+ *  fall back to the saved paths. */
+function hcAvailable() { return store.hcAvailable ?? !!store.hcPath; }
+function jtrAvailable() { return store.jtrAvailable ?? !!store.jtrPath; }
+
+/** The engine a run would use: the preview of CrackManager.resolve_engine,
+ *  fed with the backend's availability facts. The backend decides at Start. */
+function effectiveEngine() {
+    if (store.engine !== 'auto') return store.engine;
+    if (!jtrAvailable()) return 'hashcat';
+    const mode = document.getElementById('hash-mode').value.trim();
+    if (store.engineHint === 'jtr' || !mode || !hcAvailable()) return 'jtr';
+    return 'hashcat';
+}
+
+function updateEngineUI() {
+    document.querySelectorAll('#engine-seg button').forEach((b) => {
+        b.setAttribute('aria-checked', String(b.dataset.engine === store.engine));
+    });
+    const eff = effectiveEngine();
+    document.getElementById('mode-field').classList.toggle('hidden', eff === 'jtr');
+    document.getElementById('format-field').classList.toggle('hidden', eff !== 'jtr');
+
+    const note = document.getElementById('engine-note');
+    let text = '';
+    if (store.engine === 'auto' && eff === 'jtr') {
+        if (store.engineHint === 'jtr') text = 'Auto: John the Ripper, because this hash came from a *2john extractor.';
+        else if (!hcAvailable()) text = 'Auto: John the Ripper, because hashcat is not set up.';
+        else text = 'Auto: John the Ripper, because no hashcat mode is known. John detects the format itself.';
+    }
+    const attack = document.getElementById('set-attack-mode').value;
+    if (eff === 'jtr' && !['0', '3'].includes(attack)) {
+        text = (text ? text + ' ' : '') + 'John runs wordlist and mask attacks only; switch the engine to Hashcat for this attack mode.';
+    }
+    note.textContent = text;
+    note.classList.toggle('hidden', !text);
+}
+
+document.getElementById('engine-seg').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-engine]');
+    if (!btn || btn.disabled) return;
+    store.engine = btn.dataset.engine;
+    updateEngineUI();
+    store.save();
+});
+
+document.getElementById('engine-seg').addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    const buttons = [...document.querySelectorAll('#engine-seg button')];
+    const i = buttons.findIndex((b) => b.dataset.engine === store.engine);
+    const next = buttons[(i + (e.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length];
+    next.click();
+    next.focus();
+    e.preventDefault();
+});
+
+document.getElementById('hash-mode').addEventListener('input', updateEngineUI);
+
 // ── Cracked Reveal ──
 
+/** Switch the dashboard between idle (start buttons), running (run panel)
+ *  and result (password panel). */
+function setRunUI(state) {
+    document.querySelector('.actions').classList.toggle('hidden', state !== 'idle');
+    document.getElementById('process-controls').classList.toggle('hidden', state !== 'running');
+    document.getElementById('cracked-reveal').classList.toggle('hidden', state !== 'result');
+    updateLogsActivity();
+}
+
+function updateLogsActivity() {
+    const open = document.getElementById('logs-panel').classList.contains('open');
+    document.getElementById('logs-activity').classList.toggle('hidden', open || !(isCracking || isBenchmarking));
+}
+
+function showResult(password) {
+    document.getElementById('cracked-password-display').textContent = password;
+    document.getElementById('copy-label').textContent = 'Copy';
+    setRunUI('result');
+}
+
+async function copyPassword() {
+    const pw = document.getElementById('cracked-password-display').textContent;
+    try {
+        await navigator.clipboard.writeText(pw);
+    } catch (e) {
+        // WebKitGTK may refuse the async clipboard; fall back to a selection copy.
+        const ta = document.createElement('textarea');
+        ta.value = pw;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+    }
+    document.getElementById('copy-label').textContent = 'Copied';
+}
+
 function dismissReveal() {
-    document.getElementById('cracked-reveal').classList.add('hidden');
-    document.getElementById('btn-crack').style.display = 'flex';
-    document.getElementById('btn-restore').style.display = 'flex';
+    setRunUI('idle');
 }
 
 window.onCrackDone = async function () {
     isCracking = false;
     setFormLocked(false);
-    document.getElementById('process-controls').style.display = 'none';
 
     // Check if we captured any cracked passwords during this session directly from the terminal
     if (terminal._crackedPasswords && terminal._crackedPasswords.size > 0) {
         const pwArray = Array.from(terminal._crackedPasswords);
-        const lastPw = pwArray[pwArray.length - 1];
-        
-        document.getElementById('cracked-password-display').innerText = lastPw;
-        document.getElementById('btn-crack').style.display = 'none';
-        document.getElementById('btn-restore').style.display = 'none';
-        document.getElementById('cracked-reveal').classList.remove('hidden');
+        showResult(pwArray[pwArray.length - 1]);
         return;
     }
 
-    // Check potfile for the big reveal!
+    // Check potfile for the big reveal, unless the run was told not to use it:
+    // an older entry would look like this run's result.
     const targetHash = document.getElementById('hash-input').value.trim();
-    if (targetHash) {
+    const potfileOff = document.getElementById('set-disable-potfile').checked;
+    if (targetHash && !potfileOff) {
         const entries = await bridge.getPotfile();
         if (entries) {
             const found = entries.find(
-                (e) => e.hash.includes(targetHash) || targetHash.includes(e.hash)
+                (e) => e.hash.toLowerCase() === targetHash.toLowerCase()
             );
             if (found) {
-                document.getElementById('cracked-password-display').innerText = found.password;
-                document.getElementById('btn-crack').style.display = 'none';
-                document.getElementById('btn-restore').style.display = 'none';
-                document.getElementById('cracked-reveal').classList.remove('hidden');
+                showResult(found.password);
                 return;
             }
         }
     }
 
-    document.getElementById('btn-crack').style.display = 'flex';
-    document.getElementById('btn-restore').style.display = 'flex';
+    setRunUI('idle');
 };
 
 // ── Execution ──
 
 function resetPauseButton() {
+    setPausedUI(false);
+}
+
+function setPausedUI(paused) {
     const btn = document.getElementById('btn-pause');
-    btn.innerText = 'Pause';
-    btn.classList.remove('bg-accent/20', 'text-accent', 'border-accent/50');
+    btn.textContent = paused ? 'Resume' : 'Pause';
+    btn.classList.toggle('is-active', paused);
+    document.getElementById('process-controls').classList.toggle('is-paused', paused);
+    document.getElementById('run-status').textContent = paused ? 'Paused' : 'Running';
 }
 
 async function startCrack() {
-    if (!store.hcPath) {
-        showToast('Hashcat path not set! Please configure it in Settings.', 'warning');
+    const engine = effectiveEngine();
+    if (engine === 'hashcat' && !hcAvailable()) {
+        showToast('Hashcat is not set up. Pick its folder in Settings, or install John the Ripper.', 'warning');
+        nav('settings');
+        return;
+    }
+    if (engine === 'jtr' && !jtrAvailable()) {
+        showToast('John the Ripper is not set up. Pick its folder in Settings.', 'warning');
         nav('settings');
         return;
     }
     const settings = store.getSettingsObject();
     if (!settings.hash && !settings.hash_file_path) {
-        showToast('Please provide a target hash or hash file.', 'warning');
+        showToast('Paste a hash or load a hash list first.', 'warning');
+        document.getElementById('hash-input').focus();
+        return;
+    }
+    if (engine === 'hashcat' && !settings.m_value) {
+        showToast('Enter the hashcat mode (-m), or set the engine to Auto so John can detect it.', 'warning');
+        document.getElementById('hash-mode').focus();
         return;
     }
 
@@ -981,24 +1159,35 @@ async function startCrack() {
     const needsWordlist = ['0', '1', '6', '7'].includes(mode);
     const needsMask = ['3', '6', '7'].includes(mode);
 
-    if (needsWordlist && !settings.wordlist && !settings.hash_file_path) {
-        showToast('Please select a wordlist for this attack mode.', 'warning');
+    if (engine === 'jtr' && !['0', '3'].includes(mode)) {
+        showToast('John runs wordlist and mask attacks only. Switch the engine to Hashcat for this attack mode.', 'warning');
+        return;
+    }
+    // John without a wordlist runs its own default modes, so only hashcat needs one.
+    if (needsWordlist && !settings.wordlist && engine === 'hashcat') {
+        showToast('Choose a wordlist for this attack mode.', 'warning');
+        return;
+    }
+    if (mode === '1' && !settings.wordlist2) {
+        showToast('Combinator attacks need a second (right) wordlist.', 'warning');
         return;
     }
     if (needsMask && !settings.mask) {
-        showToast('Please enter a mask pattern for this attack mode.', 'warning');
+        showToast('Enter a mask, for example ?u?l?l?l?d?d.', 'warning');
+        document.getElementById('mask-input').focus();
         return;
     }
 
     isCracking = true;
     setFormLocked(true);
-    document.getElementById('btn-crack').style.display = 'none';
-    document.getElementById('btn-restore').style.display = 'none';
-    document.getElementById('process-controls').style.display = 'flex';
     resetPauseButton();
-    terminal.open();
+    setRunUI('running');
 
-    const res = await bridge.startCrack(settings);
+    // Kept so stopCrack() can wait for it: pywebview runs each JS call on its
+    // own thread, so a Stop sent right after Start could reach the backend first.
+    pendingStart = bridge.startCrack(settings);
+    const res = await pendingStart;
+    pendingStart = null;
     if (!res) {
         window.onCrackDone();
         return;
@@ -1015,13 +1204,12 @@ async function restoreCrack() {
 
     isCracking = true;
     setFormLocked(true);
-    document.getElementById('btn-crack').style.display = 'none';
-    document.getElementById('btn-restore').style.display = 'none';
-    document.getElementById('process-controls').style.display = 'flex';
     resetPauseButton();
-    terminal.open();
+    setRunUI('running');
 
-    const res = await bridge.restoreCrack(restorePath);
+    pendingStart = bridge.restoreCrack(restorePath);
+    const res = await pendingStart;
+    pendingStart = null;
     if (!res) {
         window.onCrackDone();
         return;
@@ -1030,7 +1218,9 @@ async function restoreCrack() {
 
 async function stopCrack() {
     try {
-        await bridge.stopCrack();
+        if (pendingStart) await pendingStart;
+        // Visible even with the event log closed.
+        if (await bridge.stopCrack() !== null) showToast('Cracking stopped.', 'info');
     } catch (e) {
         console.error('stopCrack failed:', e);
     }
@@ -1064,16 +1254,10 @@ async function pauseCrack() {
     const isPaused = btn.innerText.trim() === 'Resume';
     if (isPaused) {
         const res = await bridge.resumeCrack();
-        if (res && res.resumed) {
-            btn.innerText = 'Pause';
-            btn.classList.remove('bg-accent/20', 'text-accent', 'border-accent/50');
-        }
+        if (res && res.resumed) setPausedUI(false);
     } else {
         const res = await bridge.pauseCrack();
-        if (res && res.paused) {
-            btn.innerText = 'Resume';
-            btn.classList.add('bg-accent/20', 'text-accent', 'border-accent/50');
-        }
+        if (res && res.paused) setPausedUI(true);
     }
 }
 
@@ -1094,19 +1278,23 @@ async function runBenchmark() {
     // Switch button to cancel mode
     if (btn) {
         btn.dataset.originalHtml = btn.innerHTML;
-        btn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-        </svg> Cancel`;
+        btn.innerHTML = `${ICON_X} Stop speed test`;
         btn.onclick = stopBenchmark;
-        btn.classList.add('border-danger', 'text-danger');
+        btn.disabled = false;
+        btn.classList.add('btn-danger');
     }
 
-    await bridge.runBenchmark(device);
+    // Same race as startCrack: stopBenchmark waits for this call.
+    pendingStart = bridge.runBenchmark(device);
+    await pendingStart;
+    pendingStart = null;
 }
 
 async function stopBenchmark() {
     try {
-        await bridge.stopCrack();
+        if (pendingStart) await pendingStart;
+        // Visible even with the event log closed.
+        if (await bridge.stopCrack() !== null) showToast('Speed test stopped.', 'info');
     } catch (e) {
         console.error('stopBenchmark failed:', e);
     }
@@ -1122,11 +1310,26 @@ function resetBenchmarkButton() {
             delete btn.dataset.originalHtml;
         }
         btn.onclick = runBenchmark;
-        btn.classList.remove('border-danger', 'text-danger');
+        btn.classList.remove('btn-danger');
     }
 }
 
 // ── Settings ──
+
+/** Apply tool paths in the backend and keep the paths it actually uses
+ *  (it falls back to auto-discovery when a saved path is invalid). */
+async function applyToolPaths() {
+    const res = await bridge.setToolPaths(store.hcPath || '', store.jtrPath || '');
+    if (!res) return;
+    store.hcPath = res.hc_path || null;
+    store.jtrPath = res.jtr_path || null;
+    store.hcAvailable = !!res.hashcat_available;
+    store.jtrAvailable = !!res.jtr_available;
+    updateEngineUI();
+    document.getElementById('set-hc-path').value = res.hc_path || '';
+    document.getElementById('set-jtr-path').value = res.jtr_path || '';
+    store.save();
+}
 
 async function browseFolder(type) {
     const res = await bridge.browseFolder();
@@ -1138,29 +1341,40 @@ async function browseFolder(type) {
             store.jtrPath = res.path;
             document.getElementById('set-jtr-path').value = store.jtrPath;
         }
-        await bridge.setToolPaths(store.hcPath || '', store.jtrPath || '');
-        store.save();
+        await applyToolPaths();
         if (type === 'hc') loadDevices();
     }
 }
 
 async function downloadTool(tool) {
     const btn = document.getElementById(`btn-dl-${tool}`);
+    const container = document.getElementById(`dl-progress-${tool}`);
+    const status = document.getElementById(`dl-status-${tool}`);
+    const bar = document.getElementById(`dl-bar-${tool}`);
     setButtonLoading(btn, true);
-
-    if (tool === 'hashcat') {
-        await bridge.downloadHashcat();
-    } else {
-        await bridge.downloadJtr();
+    // Show the row (and its Cancel button) at once: looking up the release
+    // can take a few seconds before the first progress event arrives.
+    if (status) {
+        status.textContent = 'Preparing download…';
+        status.parentElement.classList.remove('is-error');
     }
-    // Button stays in loading state until onDownloadDone callback fires
+    if (bar) bar.style.width = '0%';
+    if (container) container.classList.remove('hidden');
+
+    const res = tool === 'hashcat' ? await bridge.downloadHashcat() : await bridge.downloadJtr();
+    if (res === null) {
+        // Refused (the error toast is already shown): no callback will come.
+        setButtonLoading(btn, false);
+        if (container) container.classList.add('hidden');
+    }
+    // Otherwise the button stays in loading state until onDownloadDone fires.
 }
 
 async function cancelDownload(tool) {
     const btn = document.getElementById(`btn-dl-${tool}`);
     const status = document.getElementById(`dl-status-${tool}`);
     if (status) status.textContent = 'Cancelling...';
-    await bridge.cancelDownload();
+    await bridge.cancelDownload(tool);
 }
 
 // ── Potfile ──
@@ -1169,8 +1383,7 @@ async function refreshPotfile() {
     const tbody = document.getElementById('potfile-tbody');
     const emptyState = document.getElementById('potfile-empty-state');
 
-    tbody.innerHTML =
-        '<tr><td colspan="2" class="p-6 text-center text-textDim">Loading...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="2" class="dim">Loading…</td></tr>';
     if (emptyState) emptyState.classList.add('hidden');
 
     const entries = await bridge.getPotfile();
@@ -1186,20 +1399,15 @@ async function refreshPotfile() {
 
     entries.forEach((e) => {
         const tr = document.createElement('tr');
-        tr.className = 'hover:bg-bgCardHover transition-colors';
 
         const tdHash = document.createElement('td');
-        tdHash.className = 'px-6 py-3 text-textDim truncate max-w-xs';
+        tdHash.className = 'dim';
         tdHash.title = e.hash;
         tdHash.textContent = e.hash;
 
         const tdPass = document.createElement('td');
-        tdPass.className = 'px-6 py-3';
-        const pwSpan = document.createElement('span');
-        pwSpan.className =
-            'select-text bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-1 rounded-md font-mono font-bold tracking-wide';
-        pwSpan.textContent = e.password;
-        tdPass.appendChild(pwSpan);
+        tdPass.title = e.password;
+        tdPass.textContent = e.password;
 
         tr.appendChild(tdHash);
         tr.appendChild(tdPass);
@@ -1208,11 +1416,15 @@ async function refreshPotfile() {
 }
 
 async function clearPotfile() {
-    showConfirm('Are you sure you want to clear the potfile? This cannot be undone.', async () => {
-        await bridge.clearPotfile();
-        refreshPotfile();
-        showToast('Potfile cleared.', 'success');
-    });
+    showConfirm(
+        'This deletes the hashcat and John potfiles listed here. Hashcat and John will crack these hashes again from scratch.',
+        async () => {
+            await bridge.clearPotfile();
+            refreshPotfile();
+            showToast('Potfiles cleared.', 'success');
+        },
+        { title: 'Clear potfiles?', confirmLabel: 'Clear potfiles' },
+    );
 }
 
 // ── Terminal Shortcuts ──
@@ -1235,15 +1447,18 @@ async function loadDevices() {
         const devices = await bridge.getDevices();
 
         if (!devices || devices.length === 0) {
-            sel.innerHTML = '<option value="" disabled selected>No devices detected</option>';
+            sel.innerHTML = '<option value="" disabled selected>No devices found</option>';
             sel.disabled = true;
             return;
         }
 
         sel.disabled = false;
-        sel.innerHTML = devices
-            .map(d => `<option value="${d.id}">${d.name}</option>`)
-            .join('');
+        sel.replaceChildren(...devices.map((d) => {
+            const opt = document.createElement('option');
+            opt.value = d.id;
+            opt.textContent = d.name;
+            return opt;
+        }));
     } catch (e) {
         console.error('Failed to load devices:', e);
         sel.innerHTML = '<option value="" disabled selected>Failed to load devices</option>';
@@ -1251,14 +1466,27 @@ async function loadDevices() {
     }
 }
 
+// ── Safe localStorage ──
+// WebKitGTK (pywebview on Linux, private_mode) throws on localStorage access.
+// Storage is only a crash-recovery backup, so failures must never block the UI.
+function safeStorageGet(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+function safeStorageSet(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) { /* storage unavailable */ }
+}
+function safeStorageRemove(key) {
+    try { localStorage.removeItem(key); } catch (e) { /* storage unavailable */ }
+}
+
 // ── Initialization ──
 
 window.addEventListener('pywebviewready', async function () {
-    const backup = localStorage.getItem('shatter_settings_backup');
+    const backup = safeStorageGet('shatter_settings_backup');
     if (backup) {
         try {
             await bridge.saveConfig(JSON.parse(backup));
-            localStorage.removeItem('shatter_settings_backup');
+            safeStorageRemove('shatter_settings_backup');
         } catch (e) {
             console.warn('Failed to recover settings backup:', e);
         }
@@ -1266,7 +1494,7 @@ window.addEventListener('pywebviewready', async function () {
 
     const cfg = await store.restore();
     if (cfg) {
-        await bridge.setToolPaths(store.hcPath || '', store.jtrPath || '');
+        await applyToolPaths();
 
         // Trigger mode UI update
         document.getElementById('set-attack-mode').dispatchEvent(new Event('change'));
@@ -1287,6 +1515,11 @@ window.addEventListener('pywebviewready', async function () {
     }
 
     store.attachAutoSave();
+    updatePayloadVisibility(document.getElementById('set-attack-mode').value);
+    updateEngineUI();
+    if (!store.hcPath) {
+        document.getElementById('device-select').innerHTML = '<option value="1">Hashcat not set up</option>';
+    }
 
     // Auto-redirect to settings if Hashcat not configured
     if (!store.hcPath) {
