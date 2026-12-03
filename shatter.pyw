@@ -35,7 +35,22 @@ def _use_host_gtk() -> None:
         os.environ.pop("LD_LIBRARY_PATH", None)
 
 
+def _set_program_name() -> None:
+    """Linux: name the program "shatter" before GTK starts, so the window's
+    WM class matches the .desktop file (StartupWMClass) and docks show
+    Shatter's icon. GDK reads the name once, when it initialises."""
+    if not sys.platform.startswith("linux"):
+        return
+    try:
+        from gi.repository import GLib
+        GLib.set_prgname("shatter")
+        GLib.set_application_name("Shatter")
+    except Exception:
+        pass
+
+
 _use_host_gtk()
+_set_program_name()
 
 import webview  # noqa: E402  (after the environment is set up)
 
@@ -94,15 +109,6 @@ def main() -> None:
     api.set_window(window)
 
     icon = BUNDLE_DIR / "assets" / "Shatter.png"
-    if sys.platform.startswith("linux"):
-        # The window's WM class matches the .desktop file (StartupWMClass),
-        # so docks and task bars show Shatter's icon, not Python's.
-        try:
-            from gi.repository import GLib
-            GLib.set_prgname("shatter")
-            GLib.set_application_name("Shatter")
-        except Exception as e:
-            log.debug("Could not set the program name: %s", e)
 
     # Start webview loop (blocks until closed). The icon applies to the
     # GTK window; the Windows build takes it from Shatter.exe.

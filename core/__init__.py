@@ -22,8 +22,10 @@ def data_root(frozen: bool, platform: str, executable: str, env: dict) -> Path:
         return Path(__file__).resolve().parent.parent
     if platform == "win32":
         return Path(executable).resolve().parent
-    base = env.get("XDG_DATA_HOME") or str(Path(env.get("HOME") or Path.home()) / ".local" / "share")
-    return Path(base) / "shatter"
+    xdg = env.get("XDG_DATA_HOME") or ""
+    if not Path(xdg).is_absolute():   # the XDG spec: ignore unset or relative values
+        xdg = str(Path(env.get("HOME") or Path.home()) / ".local" / "share")
+    return Path(xdg) / "shatter"
 
 
 # APP_ROOT   → user data (temp/, sessions, downloaded hashcat/John)

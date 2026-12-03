@@ -124,18 +124,28 @@ def write_checksums(files: list[Path]) -> Path:
             for chunk in iter(lambda: fh.read(1 << 20), b""):
                 h.update(chunk)
         lines.append(f"{h.hexdigest()}  {f.name}\n")
-    sums.write_text("".join(lines))
+    sums.write_bytes("".join(lines).encode())   # LF on every platform
     return sums
 
 
+def check_tag() -> None:
+    """In a tag build (GitHub Actions), the tag must name pyproject's version,
+    or the release would carry files with another version in their names."""
+    if os.environ.get("GITHUB_REF_TYPE") == "tag":
+        tag = os.environ.get("GITHUB_REF_NAME", "")
+        if tag != f"v{version()}":
+            sys.exit(f"[!] Tag {tag} does not match pyproject.toml version {version()}.")
+
+
 def main() -> None:
+    if "--appimage" in sys.argv and IS_WIN:
+        sys.exit("[!] --appimage is for Linux builds.")
+    check_tag()
     app_dir = build()
     packages: list[Path] = []
     if "--package" in sys.argv or "--appimage" in sys.argv:
         packages.append(pack_zip(app_dir) if IS_WIN else pack_tar(app_dir))
     if "--appimage" in sys.argv:
-        if IS_WIN:
-            sys.exit("[!] --appimage is for Linux builds.")
         packages.append(pack_appimage(app_dir))
     for p in packages:
         print(f"[+] {p.name}")

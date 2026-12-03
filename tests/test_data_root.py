@@ -23,6 +23,11 @@ def test_linux_build_uses_xdg_data_home(tmp_path):
     assert data_root(True, "linux", "/tmp/.mount_x/Shatter", env) == tmp_path / "data" / "shatter"
 
 
+def test_relative_xdg_data_home_is_ignored(tmp_path):
+    env = {"XDG_DATA_HOME": "data", "HOME": str(tmp_path)}
+    assert data_root(True, "linux", "/opt/Shatter/Shatter", env) == tmp_path / ".local" / "share" / "shatter"
+
+
 def test_linux_build_falls_back_to_home(tmp_path):
     env = {"HOME": str(tmp_path)}
     assert data_root(True, "linux", "/opt/Shatter/Shatter", env) == tmp_path / ".local" / "share" / "shatter"

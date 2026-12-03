@@ -58,7 +58,7 @@ def _download_file(
     dest: Path,
     on_progress: Callable[[int, int], None] | None = None,
     is_cancelled: Callable[[], bool] | None = None,
-) -> None:
+) -> str:
     """Download a file from url to dest, calling on_progress(downloaded, total) periodically."""
     req = Request(url, headers={"User-Agent": "Shatter/1.0"})
     with urlopen(req, timeout=600) as resp:
@@ -79,7 +79,9 @@ def _download_file(
                 if on_progress:
                     on_progress(downloaded, total)
 
-    log.info("Downloaded %s (%d bytes, sha256 %s)", dest.name, downloaded, _sha256(dest))
+    digest = _sha256(dest)
+    log.info("Downloaded %s (%d bytes, sha256 %s)", dest.name, downloaded, digest)
+    return digest
 
 
 def published_sha256(asset: dict) -> str | None:
@@ -93,7 +95,7 @@ def published_sha256(asset: dict) -> str | None:
     return None
 
 
-def verify_download(path: Path, asset: dict) -> None:
+def verify_download(path: Path, asset: dict, actual: str | None = None) -> None:
     """Check a downloaded asset against its published SHA-256.
 
     A mismatch deletes the file and raises ValueError. Without a published
@@ -103,7 +105,7 @@ def verify_download(path: Path, asset: dict) -> None:
     if expected is None:
         log.warning("%s: the release publishes no checksum; not verified.", path.name)
         return
-    actual = _sha256(path)
+    actual = actual or _sha256(path)
     if actual != expected:
         path.unlink(missing_ok=True)
         raise ValueError(
@@ -283,8 +285,8 @@ def download_hashcat(
     dest_dir.mkdir(parents=True, exist_ok=True)
     archive_path = dest_dir / filename
 
-    _download_file(url, archive_path, on_progress, is_cancelled)
-    verify_download(archive_path, asset)
+    digest = _download_file(url, archive_path, on_progress, is_cancelled)
+    verify_download(archive_path, asset, digest)
 
     # Extract
     log.info("Extracting %s...", filename)
@@ -367,8 +369,8 @@ def download_jtr(
     dest_dir.mkdir(parents=True, exist_ok=True)
     archive_path = dest_dir / filename
 
-    _download_file(url, archive_path, on_progress, is_cancelled)
-    verify_download(archive_path, asset)
+    digest = _download_file(url, archive_path, on_progress, is_cancelled)
+    verify_download(archive_path, asset, digest)
 
     log.info("Extracting %s...", filename)
     _safe_extract_zip(archive_path, dest_dir)

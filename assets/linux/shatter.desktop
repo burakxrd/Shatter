@@ -8,4 +8,4 @@ Icon=shatter
 Terminal=false
 Categories=System;Security;
 Keywords=hashcat;john;password;hash;crack;
-StartupWMClass=shatter
+StartupWMClass=Shatter
