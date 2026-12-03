@@ -183,8 +183,6 @@ class CrackMixin:
         self._emit_event({"type": "separator"})
         self._emit_event({"type": "session_start", "data": {"version": "Restore Mode"}})
         self._emit_event({"type": "status", "data": {"status": "Starting..."}})
-        self._emit_event({"type": "info", "data": {"message": f"Restoring session: {session_name}"}})
-        self._emit_event({"type": "info", "data": {"message": f"Restore file: {restore_file_path}"}})
         self._crack_manager.mark_starting()
 
         done = self._make_done_callback()

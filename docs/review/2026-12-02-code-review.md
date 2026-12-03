@@ -232,3 +232,20 @@ Open (not fixed in this PR, noted for the roadmap):
     the raw exit code. Unnamed runs pass `--restore-disable`, so a Stop no
     longer leaves `hashcat.restore.<date>` files in the hashcat folder.
     Tests: `tests/test_restore_hc8.py`.
+55. **Save & exit from the GUI read as "EXHAUSTED".** `os.kill(pid,
+    CTRL_BREAK_EVENT)` needs a console; `Shatter.exe` and `pythonw` have
+    none, so it failed with WinError 6, the fallback kill made hashcat exit
+    1, and the log said the password was not found. The position hashcat had
+    written was still kept and Restore resumed from it. The process now
+    remembers a checkpoint request, so the exit reads "interrupted for Save
+    & exit". The event log also showed "Restoring session" and "Restore
+    file" twice (API and engine both printed them); the API copy is gone.
+
+Open (noted during the [build] run):
+
+- No elapsed-time display while cracking (only hashcat's ETA).
+- The "Cracking stopped." toast appears only after hashcat has exited,
+  which can take a moment.
+- Rebuilding with `build.py` resets `dist/Shatter/temp/` (PyInstaller
+  cleans the output folder), so tool paths are lost on every rebuild.
+  Users who run the exe once are not affected.

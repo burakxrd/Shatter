@@ -65,6 +65,9 @@ class HashcatEngine(BaseEngine):
     def checkpoint(self) -> None:
         self.process.checkpoint()
 
+    def _checkpointed(self) -> bool:
+        return getattr(self.process, "checkpoint_requested", False) is True
+
     @property
     def is_running(self) -> bool:
         return self.process.is_running
@@ -360,15 +363,20 @@ class HashcatEngine(BaseEngine):
         )
 
     @staticmethod
-    def _hashcat_exit_message(rc: int, stopped: bool = False) -> str | None:
+    def _hashcat_exit_message(rc: int, stopped: bool = False,
+                              checkpointed: bool = False) -> str | None:
         """Return a human-readable summary for a hashcat exit code, or None for rc==0.
 
         stopped says the user pressed Stop: a killed process exits with a
         negative code on POSIX but with 1 on Windows, which would read as
-        "exhausted".
+        "exhausted". checkpointed says the same for Save & exit.
         """
         if stopped:
             return "[*] Hashcat was stopped.\n"
+        if checkpointed and rc != 0:
+            # On Windows hashcat cannot save on a signal: Save & exit ends it,
+            # and the position it last wrote (about once a minute) is kept.
+            return "[*] Hashcat was interrupted for Save & exit.\n"
         if rc == 1:
             return "\n    ❌  EXHAUSTED — Password not found in wordlist/mask.\n\n"
         if rc == 2:
@@ -443,7 +451,7 @@ class HashcatEngine(BaseEngine):
             self._last_restore_file = None
 
         self._on_output(f"\n{'─' * 60}\n")
-        if msg := self._hashcat_exit_message(rc, stopped):
+        if msg := self._hashcat_exit_message(rc, stopped, self._checkpointed()):
             self._on_output(msg)
         else:
             self._on_output("[+] Hashcat finished successfully.\n")
@@ -554,7 +562,8 @@ class HashcatEngine(BaseEngine):
         self._on_output(f"\n{'─' * 60}\n")
         if rc == 0:
             self._on_output("[+] Restored session finished successfully.\n")
-        elif msg := self._hashcat_exit_message(rc, self.process.stop_requested):
+        elif msg := self._hashcat_exit_message(
+                rc, self.process.stop_requested, self._checkpointed()):
             self._on_output(msg)
 
         self._on_done()

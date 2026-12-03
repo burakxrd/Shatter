@@ -124,3 +124,46 @@ def test_saved_report_warns_when_no_position_yet(tmp_path):
     assert not [e for e in m.emitted if e["type"] == "success"]
     warn = [e for e in m.emitted if e["type"] == "warning"]
     assert warn and "beginning" in warn[0]["data"]["message"]
+
+
+# ── Save & exit from the GUI (no console) ──
+# os.kill(pid, CTRL_BREAK_EVENT) needs a console; Shatter.exe and pythonw have
+# none, so it failed with WinError 6, the fallback kill made hashcat exit 1,
+# and the event log said "EXHAUSTED" (Windows test, [build] step 10).
+
+from core.process import ManagedProcess
+
+
+def test_checkpoint_is_remembered_until_next_run(monkeypatch):
+    p = ManagedProcess()
+    proc = MagicMock()
+    proc.poll.return_value = None
+    monkeypatch.setattr(p, "_current_proc", lambda: proc)
+    monkeypatch.setattr("core.process.os.kill", MagicMock(side_effect=OSError(6, "invalid handle")))
+    p.checkpoint()
+    assert p.checkpoint_requested
+    p.arm()
+    assert not p.checkpoint_requested
+
+
+@pytest.mark.parametrize("rc", [1, 0xC000013A])
+def test_checkpoint_exit_is_not_reported_as_exhausted(engine, tmp_path, rc):
+    f = make_restore(tmp_path / "job.restore", ARGV, words_cur=99)
+    engine.process.stream_process.return_value = rc
+    engine.process.checkpoint_requested = True
+    _, out = _restore(engine, f)
+    assert "EXHAUSTED" not in out
+    assert "interrupted" in out.lower() or "saved" in out.lower()
+
+
+def test_restore_announced_once(tmp_path):
+    # The engine prints "Restoring session" / "Restore file"; the API also
+    # emitted both, so the event log showed each line twice.
+    restore = tmp_path / "job.restore"
+    restore.write_text("dummy")
+    m = _Mixin(restore)
+    m._crack_manager.is_running = False
+    m._crack_manager.run_restore = MagicMock()
+    m.run_restore(str(restore))
+    msgs = [e["data"]["message"] for e in m.emitted if e["type"] == "info"]
+    assert not any(x.startswith(("Restoring session", "Restore file")) for x in msgs)

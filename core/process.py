@@ -22,11 +22,21 @@ class ManagedProcess:
         # Set by stop(); a process spawned while it is set is killed at once,
         # so a Stop pressed during "Starting..." is not lost.
         self._stop_requested: bool = False
+        # Set by checkpoint(), so the caller can tell Save & exit from a
+        # failure or exhaustion by the exit code alone.
+        self._checkpoint_requested: bool = False
 
     def arm(self) -> None:
-        """Clear an earlier stop request before a new run starts."""
+        """Clear an earlier stop or checkpoint request before a new run starts."""
         with self._proc_lock:
             self._stop_requested = False
+            self._checkpoint_requested = False
+
+    @property
+    def checkpoint_requested(self) -> bool:
+        """True once checkpoint() was called and before the next arm()."""
+        with self._proc_lock:
+            return self._checkpoint_requested
 
     @property
     def stop_requested(self) -> bool:
@@ -185,6 +195,8 @@ class ManagedProcess:
         proc = self._current_proc()
         if proc is None or proc.poll() is not None:
             return
+        with self._proc_lock:
+            self._checkpoint_requested = True
         try:
             if self._paused:
                 psutil.Process(proc.pid).resume()
