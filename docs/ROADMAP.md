@@ -39,24 +39,31 @@ practical, so GPU checks belong to stage 2.
 
 Run from source (`python shatter.pyw`) and from the PyInstaller build.
 
-- [ ] First start without tools: Settings opens, Download installs hashcat and
+- [x] First start without tools: Settings opens, Download installs hashcat and
       John, the SHA-256 lines appear in `temp/shatter.log`.
-- [ ] Download cancel mid-way leaves no half-extracted folder.
-- [ ] Crack MD5 of `password` with a small wordlist: password shown, Copy works.
-- [ ] Same crack with "Don't use the potfile": password shown again.
-- [ ] Stop within the first second: no `hashcat.exe` left in Task Manager,
+- [x] Download cancel mid-way leaves no half-extracted folder.
+- [x] Crack MD5 of `password` with a small wordlist: password shown, Copy works.
+- [x] Same crack with "Don't use the potfile": password shown again.
+- [x] Stop within the first second: no `hashcat.exe` left in Task Manager,
       message says "stopped" (not "EXHAUSTED"), Start works again at once.
-- [ ] Pause / Resume during a mask run.
-- [ ] Save & exit with session name `job`: `.restore` file kept;
+- [x] Pause / Resume during a mask run.
+- [x] Save & exit with session name `job`: `.restore` file kept;
       Restore session… resumes it and shows the password when found.
-- [ ] Stop on a named session: its new checkpoint is removed, same name
+- [x] Stop on a named session: its new checkpoint is removed, same name
       starts again without the "already has a checkpoint" error.
-- [ ] Speed test, and Stop during the speed test.
-- [ ] Extract from a `.zip` and a `.docx`: Auto picks John, crack works.
-- [ ] Potfile view lists hashcat and John entries; Clear removes only those.
+- [x] Speed test, and Stop during the speed test.
+- [x] Extract from a `.zip` and a `.docx`: Auto picks John, crack works.
+- [x] Potfile view lists hashcat and John entries; Clear removes only those.
 - [ ] Window: drag, resize from edges, maximize, close while a run is going
-      (no orphan process).
-- [ ] Paths with spaces and non-ASCII letters (`C:\Users\Çağrı\Word lists\`).
+      (no orphan process). Drag, maximize and close pass (no orphan);
+      resizing works only from the right and bottom edges, Snap Layouts do
+      not appear, and the content stays 880 px wide when maximized.
+- [x] Paths with spaces and non-ASCII letters (`C:\Users\Çağrı\Word lists\`).
+
+Run on 2026-12-02/03 (Windows 11, RTX 5060, hashcat 8.1.0, JtR 1.9.0-jumbo),
+from source and from the build. Findings 49–55 and the open items are in
+`docs/review/2026-12-02-code-review.md` under "Windows test". The "stage 2"
+checks below passed on the same machine.
 
 Stage 2 adds: device list shows the RTX GPU, speed test numbers look sane,
 temperature abort at a low value (for example 50 °C) stops the run.
