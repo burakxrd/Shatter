@@ -92,3 +92,8 @@ Sessions                                             [Open file…] [Refresh]
   from them) are estimated and marked "≈".
 - Rows whose file name Shatter would not write cannot be deleted from the
   view; a failed delete resets its button.
+- A name with a saved queue belongs to that queue: a single run refuses it
+  (a custom name) or skips it (the default name), so a queue's row never
+  picks up another run's `.restore`.
+- A queue whose hash file is missing shows the problem; a queue file with a
+  non-text list path is a damaged row.

@@ -205,3 +205,46 @@ def test_big_files_are_estimated_not_read(env, monkeypatch):
     make_restore(sd / "b.restore", ["/hc", "-a", "0", "-m", "0", str(target), str(big)], 500)
     (row,) = ss.list_sessions()
     assert row["progress_approx"] is True and 45 <= row["progress"] <= 55
+
+
+def test_run_refuses_a_name_with_a_saved_queue(env):
+    tmp, sd, wl, target = env
+    QueueFile(session="q1", steps=[{"attack_mode": "3", "mask": "?d"}], states=["waiting"],
+              cracked=[0], current=0, hash_value=MD5, m_value="0",
+              settings={}).save(queue_file_path("q1"))
+    eng = hc.HashcatEngine(Path("/hc"), None)
+    with pytest.raises(ValueError, match="saved queue"):
+        eng._build_hashcat_cmd("0", {"session_name": "q1", "attack_mode": "3", "mask": "?d"}, None)
+    # The queue's own steps may use it.
+    eng._build_hashcat_cmd("0", {"session_name": "q1", "attack_mode": "3", "mask": "?d",
+                                 "outfile_suffix": "_s1"}, None)
+
+
+def test_default_name_skips_names_with_a_saved_queue(env):
+    tmp, sd, wl, target = env
+    QueueFile(session="shatter", steps=[{"attack_mode": "3", "mask": "?d"}], states=["waiting"],
+              cracked=[0], current=0, hash_value=MD5, m_value="0",
+              settings={}).save(queue_file_path("shatter"))
+    eng = hc.HashcatEngine(Path("/hc"), None)
+    argv = eng._build_hashcat_cmd("0", {"session_name": "shatter", "attack_mode": "3",
+                                        "mask": "?d"}, None)
+    assert argv[argv.index("--session") + 1] == "shatter1"
+
+
+def test_queue_with_missing_list_file(env):
+    tmp, sd, wl, target = env
+    QueueFile(session="q2", steps=[{"attack_mode": "3", "mask": "?d"}], states=["waiting"],
+              cracked=[0], current=0, hash_value="", m_value="0",
+              settings={"hash_file_path": str(tmp / "moved.txt")}).save(queue_file_path("q2"))
+    (row,) = ss.list_sessions()
+    assert row["target"] == "moved.txt" and "missing" in row["problem"]
+
+
+def test_queue_with_bad_list_field_is_damaged(env):
+    tmp, sd, wl, target = env
+    (sd / "q3.queue.json").write_text(
+        '{"shatter_queue": 1, "session": "q3", "steps": [{"attack_mode": "3", "mask": "?d"}], '
+        '"states": ["waiting"], "cracked": [0], "current": 0, "hash_value": "", "m_value": "0", '
+        '"settings": {"hash_file_path": 5}}')
+    (row,) = ss.list_sessions()
+    assert row["damaged"]

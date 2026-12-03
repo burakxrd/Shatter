@@ -196,16 +196,21 @@ class HashcatEngine(BaseEngine):
     DEFAULT_SESSION = "shatter"
 
     @classmethod
-    def _pick_restore_file(cls, session: str) -> tuple[str, Path]:
+    def _pick_restore_file(cls, session: str, queue_step: bool = False) -> tuple[str, Path]:
         """Choose the session name and restore file for a new run.
 
         Existing checkpoints are never deleted. The default name takes the first
         free slot (shatter, shatter1, shatter2, ...); a custom name that already
-        has a checkpoint is refused.
+        has a checkpoint is refused. A name with a saved queue belongs to that
+        queue: only the queue's own steps (queue_step) may use it, or its
+        Restore would pick up this run's checkpoint.
         """
+        def queue_owned(name: str) -> bool:
+            return not queue_step and (SESSIONS_DIR / f"{name}.queue.json").exists()
+
         if session == cls.DEFAULT_SESSION:
             name, counter = session, 1
-            while (SESSIONS_DIR / f"{name}.restore").exists():
+            while (SESSIONS_DIR / f"{name}.restore").exists() or queue_owned(name):
                 name = f"{session}{counter}"
                 counter += 1
             return name, SESSIONS_DIR / f"{name}.restore"
@@ -215,6 +220,11 @@ class HashcatEngine(BaseEngine):
             raise ValueError(
                 f'Session "{session}" already has a saved checkpoint. '
                 "Restore it or choose another session name."
+            )
+        if queue_owned(session):
+            raise ValueError(
+                f'"{session}" already has a saved queue. Restore it, '
+                "or choose another session name."
             )
         return session, restore_file
 
@@ -247,7 +257,8 @@ class HashcatEngine(BaseEngine):
         self.last_outfile = None
         session = settings.get("session_name")
         if session:
-            session, restore_file = self._pick_restore_file(require("session_name", session))
+            session, restore_file = self._pick_restore_file(
+                require("session_name", session), queue_step=bool(settings.get("outfile_suffix")))
             cmd += ["--session", session]
             cmd += ["--restore-file-path", str(restore_file)]
             # Track for checkpoint/UI feedback

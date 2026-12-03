@@ -162,7 +162,8 @@ def _queue_row(path: Path) -> dict:
         q = QueueFile.load(path)
         step = q.steps[q.current]
         if not isinstance(step, dict) or not isinstance(q.settings, dict) \
-                or not isinstance(q.hash_value, str):
+                or not isinstance(q.hash_value, str) \
+                or not isinstance(q.settings.get("hash_file_path") or "", str):
             raise ValueError("bad shape")
         attack = step_label(step)
     except Exception:   # a hand-edited or damaged file: one damaged row, not a broken list
@@ -172,14 +173,17 @@ def _queue_row(path: Path) -> dict:
     if restore.is_file() and (parsed := _restore_info(restore)) is not None:
         progress, approx = _progress(step, parsed[1])
     list_file = q.settings.get("hash_file_path")
+    problem = None
     if list_file:
         target, hashes = Path(list_file).name, _lines(list_file)[0]
+        if not Path(list_file).is_file():
+            problem = f"The hash file {target} is missing: Resume will fail."
     else:
         target = "pasted"
         hashes = sum(1 for line in q.hash_value.splitlines() if line.strip())
     row.update(mode=q.m_value, attack=attack, target=target, hashes=hashes,
                progress=progress, progress_approx=approx, step=q.current + 1,
-               steps=len(q.steps))
+               steps=len(q.steps), problem=problem)
     return row
 
 
