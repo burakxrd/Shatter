@@ -87,10 +87,15 @@ every step.
 
 Mask steps gain increment support (`--increment`, `--increment-min`,
 `--increment-max`); the attack form gets the same option for mask and hybrid
-modes, since a single run benefits from it too.
+modes, since a single run benefits from it too. *(Builder-check call)*
+Increment follows hashcat's own model: the step stores the full mask
+(`?a?a?a?a?a?a`) and the min/max lengths, and hashcat tries the mask's
+prefixes. Shatter does not invent a "unit × length" format; stored queues
+stay plain hashcat settings, and §5 can ask hashcat for their keyspace.
 
 Each step shows a one-line label built from its fields ("Wordlist
-rockyou.txt + best66.rule", "Mask ?a ×1–6", "Hybrid rockyou.txt + ?d?d").
+rockyou.txt + best66.rule", "Mask ?a?a?a?a?a?a, lengths 1–6", "Hybrid
+rockyou.txt + ?d?d").
 
 ### Running a queue
 
@@ -112,7 +117,11 @@ UI only sends the queue at Start and shows events.
   - hashcat failed (could not run, bad argument, missing file) → the queue
     ends with the error, remaining steps stay "waiting".
 - Each result row records the step number that produced it; rows from the
-  potfile check before step 1 have no step.
+  potfile check before step 1 have no step. *(Builder-check call)* The
+  rows found so far are saved in the queue file, so after Restore the table
+  shows earlier steps' rows with their step numbers again. Each step has
+  its own outfile (`cracked_<session>_s<N>.txt`), so a step never deletes
+  another step's results.
 - Events to the UI: `queue_step` with the step index and its new state
   (running, done with cracked count, skipped, failed) and the existing
   status/progress/result_rows events per step.
@@ -139,6 +148,11 @@ UI only sends the queue at Start and shows events.
   with the saved settings, and the queue panel shows the saved queue.
 - When the queue ends in any way other than Save & exit, its queue file is
   removed, like a finished session's restore file.
+- *(Builder-check call)* The Restore file dialog accepts a `.queue.json` as
+  well as a `.restore`. Save & exit between two steps, or before hashcat has
+  written a `.restore` for the running step, still saves the queue file; its
+  Restore then starts that step from the beginning (the message says so).
+  Picking a `.restore` that has a queue file next to it restores the queue.
 
 ### Ladders
 
@@ -152,6 +166,9 @@ UI only sends the queue at Start and shows events.
   - Short brute force: mask `?a` with increment 1–6.
   - Thorough: wordlist, wordlist + best66, wordlist + a larger shipped rule
     set, hybrid wordlist + `?d?d?d?d`, mask `?a` 1–7.
+- *(Builder-check call)* Loading a ladder or a saved queue replaces the
+  queue (a toast says how many steps were replaced, if any); to combine,
+  load first and then Add to queue.
 - Saved queues: stored in Shatter's config under a name; Load ladder lists
   built-ins first, then saved ones; a saved one can be deleted from that
   menu. Saving under an existing name asks before replacing.
