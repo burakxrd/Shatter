@@ -113,3 +113,64 @@ def test_queue_for_plain_restore_is_none(env):
     saved()
     assert mgr.queue_for(str(tmp / "s" / "q1.restore")).session == "q1"
     assert mgr.queue_for(str(queue_file_path("q1"))).current == 1
+
+
+def test_failed_restore_keeps_queue_and_checkpoint(env):
+    """A restored queue whose resumed step fails keeps its files for a retry."""
+    mgr, calls, saved, restore, tmp = env
+    saved()
+    rf = tmp / "s" / "q1.restore"
+    rf.write_text("x")
+    eng = mgr.hc_engine
+
+    def broken_restore(session, restore_file):
+        raise OSError("hashcat not found")
+    eng.run_restore = broken_restore
+    out = restore(rf)
+    assert out["done"] == 1 and not mgr.is_running
+    assert rf.exists()
+    q = QueueFile.load(queue_file_path("q1"))
+    assert q.current == 1
+    assert any("Queue kept" in t for t in out["text"])
+    # The retry resumes the same step.
+    eng.run_restore = lambda s, f: (calls.append(("restore", s)),
+                                    setattr(eng, "last_outcome", "exhausted"), eng._on_done())
+    calls.clear()
+    restore(rf)
+    assert calls == [("restore", "q1"), ("crack", "_s3")]
+    assert not queue_file_path("q1").exists() and not rf.exists()
+
+
+def test_failed_later_step_of_restore_saves_that_step(env):
+    """Step 3 fails after the restored step 2 finished: the kept queue resumes at step 3."""
+    mgr, calls, saved, restore, tmp = env
+    saved()
+    eng = mgr.hc_engine
+
+    def crack(hash_value, m_value, settings):
+        calls.append(("crack", settings["outfile_suffix"]))
+        if settings["outfile_suffix"] == "_s3":
+            eng.last_outcome = "failed"
+        else:
+            eng.last_outcome = "exhausted"
+        eng._on_done()
+    eng.run_crack = crack
+    restore(queue_file_path("q1"))
+    q = QueueFile.load(queue_file_path("q1"))
+    assert q.current == 2
+    assert q.states[1] == "done"
+
+
+def test_failed_fresh_queue_still_cleans_up(env):
+    mgr, calls, saved, restore, tmp = env
+    eng = mgr.hc_engine
+
+    def crack(hash_value, m_value, settings):
+        eng.prepare_input(hash_value, m_value, settings)
+        eng.last_outcome = "failed"
+        eng._on_done()
+    eng.run_crack = crack
+    mgr.mark_starting()
+    mgr.run_queue(f"{A}\n{B}", "0", {"session_name": "fresh", "device": "1"}, STEPS,
+                  lambda t: None, lambda: None)
+    assert not queue_file_path("fresh").exists()

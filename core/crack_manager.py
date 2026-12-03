@@ -499,7 +499,8 @@ class CrackManager:
         else:
             on_output(f"[*] Step {i + 1} had not saved a position yet: "
                       "it starts from the beginning.\n")
-        self._queue_loop(queue, i, on_output, on_done, on_step, first_run=first_run)
+        self._queue_loop(queue, i, on_output, on_done, on_step, first_run=first_run,
+                         restored=True)
 
     def _save_queue(self, queue: QueueFile, on_output, where: str) -> bool:
         """Write the queue file. True also when writing failed: the step's
@@ -511,6 +512,19 @@ class CrackManager:
                       f"{queue.session}.restore is kept.\n")
             return True
         on_output(f"[*] Queue saved: {where}. Restore it with {queue.session}.queue.json.\n")
+        return True
+
+    def _keep_failed_queue(self, queue: QueueFile, i: int, on_output) -> bool:
+        """A restored queue's step failed: save the queue at that step and keep
+        its .restore and potfile, so Restore can retry it."""
+        queue.current = i
+        try:
+            queue.save(queue_file_path(queue.session))
+        except OSError as e:
+            on_output(f"[!] Could not update the queue: {e}. Its files are kept.\n")
+            return True
+        on_output(f"[*] Queue kept at step {i + 1}: fix the cause, then restore "
+                  f"{queue.session}.queue.json again.\n")
         return True
 
     def _new_queue(self, hash_value: str, m_value: str, settings: dict,
@@ -553,11 +567,14 @@ class CrackManager:
                          settings=run_settings, rows=[], potfile=potfile)
 
     def _queue_loop(self, queue: QueueFile, start: int, on_output, on_done, on_step,
-                    pre_check: bool = False, first_run: Callable[[], None] | None = None) -> None:
+                    pre_check: bool = False, first_run: Callable[[], None] | None = None,
+                    restored: bool = False) -> None:
         """Run queue.steps from start; the collector is already set up.
 
         first_run, when given, runs the first step instead of a fresh
-        run_crack (Restore resumes it from hashcat's .restore).
+        run_crack (Restore resumes it from hashcat's .restore). restored marks
+        a queue brought back by Restore: a failed step then keeps its files,
+        so the user can retry once the cause is fixed.
         """
         eng = self.hc_engine
         saved = False
@@ -626,6 +643,8 @@ class CrackManager:
                     step_state(i, outcome if outcome == "failed" else "waiting")
                     if outcome == "failed":
                         on_output(f"[!] Step {i + 1} failed: the queue stops here.\n")
+                        if restored:
+                            saved = self._keep_failed_queue(queue, i, on_output)
                     return
                 step_state(i, "done")
                 if self._collector.all_cracked:
