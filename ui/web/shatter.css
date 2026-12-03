@@ -17,7 +17,7 @@
  * default margins or list bullets, form controls that inherit the font,
  * and images/SVGs as blocks. */
 
-*, ::before, ::after { box-sizing: border-box; border: 0 solid currentColor; }
+*, ::before, ::after { box-sizing: border-box; border: 0 solid var(--line); }
 html { line-height: 1.5; -webkit-text-size-adjust: 100%; tab-size: 4; -webkit-tap-highlight-color: transparent; }
 body { margin: 0; line-height: inherit; }
 h1, h2, h3, h4, h5, h6 { font-size: inherit; font-weight: inherit; }
@@ -41,6 +41,9 @@ button, [role=button] { cursor: pointer; }
 textarea { resize: vertical; }
 input::placeholder, textarea::placeholder { opacity: 1; color: var(--text-faint); }
 ::-webkit-inner-spin-button, ::-webkit-outer-spin-button { height: auto; }
+[type=search] { -webkit-appearance: textfield; outline-offset: -2px; }
+::-webkit-search-decoration { -webkit-appearance: none; }
+hr { height: 0; color: inherit; border-top-width: 1px; }
 img, svg, video, canvas { display: block; vertical-align: middle; }
 img, video { max-width: 100%; height: auto; }
 [hidden]:where(:not([hidden=until-found])) { display: none; }

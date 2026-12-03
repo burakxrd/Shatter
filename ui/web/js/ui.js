@@ -44,8 +44,14 @@ function showToast(message, type = 'info', duration = 4000) {
     }, duration);
 }
 
+// Closes the open confirm dialog (listener included); null when none is open.
+let _closeConfirm = null;
+
 function showConfirm(message, onConfirm, { title = 'Are you sure?', confirmLabel = 'Confirm' } = {}) {
-    document.getElementById('confirm-modal')?.remove();
+    // A second confirm replaces the first: close it properly, but keep the
+    // first one's opener as the place focus returns to.
+    let opener = document.activeElement;
+    if (_closeConfirm) opener = _closeConfirm({ restoreFocus: false });
 
     const overlay = document.createElement('div');
     overlay.id = 'confirm-modal';
@@ -72,12 +78,14 @@ function showConfirm(message, onConfirm, { title = 'Are you sure?', confirmLabel
     actions.className = 'dialog-actions';
 
     // Focus goes back where it was; Tab stays inside the dialog.
-    const opener = document.activeElement;
-    const close = () => {
+    const close = ({ restoreFocus = true } = {}) => {
         overlay.remove();
         document.removeEventListener('keydown', onKey);
-        if (opener && opener.focus) opener.focus();
+        _closeConfirm = null;
+        if (restoreFocus && opener && opener.focus) opener.focus();
+        return opener;
     };
+    _closeConfirm = close;
     const onKey = (e) => {
         if (e.key === 'Escape') close();
         if (e.key === 'Tab') {

@@ -108,7 +108,7 @@ class SettingsStore {
         document.getElementById('set-increment').checked = !!cfg.increment;
         if (cfg.increment_min) document.getElementById('increment-min').value = cfg.increment_min;
         if (cfg.increment_max) document.getElementById('increment-max').value = cfg.increment_max;
-        if (cfg.engine) this.engine = cfg.engine;
+        if (['auto', 'hashcat', 'jtr'].includes(cfg.engine)) this.engine = cfg.engine;
         if (cfg.engine_hint) this.engineHint = cfg.engine_hint;
         if (cfg.jtr_format) document.getElementById('jtr-format').value = cfg.jtr_format;
         if (cfg.attack_mode) {

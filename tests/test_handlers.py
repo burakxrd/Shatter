@@ -13,7 +13,7 @@ import re
 import pytest
 
 
-# These patterns mirror what app.js uses for parsing hashcat output
+# These patterns mirror what the page scripts (ui/web/js/) use for parsing hashcat output
 _RE_PROGRESS = re.compile(r'\(([\d.]+)%\)')
 _RE_ETA = re.compile(r'Time\.Estimated\.\.\.:.*\((.+)\)')
 

@@ -119,11 +119,16 @@ function autoGrowHash() {
 /** Mark the checked option of a segmented radio group; only it takes Tab
  * (arrow keys move within the group). */
 function setRadioChecked(groupId, isChecked) {
-    document.querySelectorAll(`#${groupId} button`).forEach((b) => {
+    const buttons = [...document.querySelectorAll(`#${groupId} button`)];
+    let any = false;
+    buttons.forEach((b) => {
         const on = isChecked(b);
+        any = any || on;
         b.setAttribute('aria-checked', String(on));
         b.tabIndex = on ? 0 : -1;
     });
+    // Nothing checked (a stale saved value): the group must still take Tab.
+    if (!any && buttons.length) buttons[0].tabIndex = 0;
 }
 
 /** Arrow keys, Home and End pick the next option, as in a native radio group. */
@@ -131,13 +136,24 @@ function radioGroupKeys(groupId) {
     document.getElementById(groupId).addEventListener('keydown', (e) => {
         const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
         if (step === undefined && e.key !== 'Home' && e.key !== 'End') return;
-        const buttons = [...document.querySelectorAll(`#${groupId} button:not(:disabled)`)];
-        if (!buttons.length) return;
-        const i = buttons.findIndex((b) => b.getAttribute('aria-checked') === 'true');
+        const all = [...document.querySelectorAll(`#${groupId} button`)];
+        const enabled = all.filter((b) => !b.disabled);
+        if (!enabled.length) return;
         let next;
-        if (e.key === 'Home') next = buttons[0];
-        else if (e.key === 'End') next = buttons[buttons.length - 1];
-        else next = buttons[(Math.max(i, 0) + step + buttons.length) % buttons.length];
+        if (e.key === 'Home') next = enabled[0];
+        else if (e.key === 'End') next = enabled[enabled.length - 1];
+        else {
+            const i = all.findIndex((b) => b.getAttribute('aria-checked') === 'true');
+            if (i < 0) {
+                next = step > 0 ? enabled[0] : enabled[enabled.length - 1];
+            } else {
+                // Step through the whole group, skipping disabled options.
+                for (let k = 1; k <= all.length && !next; k++) {
+                    const b = all[(i + step * k + all.length * k) % all.length];
+                    if (!b.disabled) next = b;
+                }
+            }
+        }
         next.click();
         next.focus();
         e.preventDefault();

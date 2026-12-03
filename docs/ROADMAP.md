@@ -175,8 +175,8 @@ Implemented on `feat/frontend-cleanup`:
 - Line endings were already LF with a `.gitattributes`.
 - An impeccable audit (17/20) found and fixed a reduced-motion flicker, the
   confirm dialog's focus handling and the radio groups' keyboard support.
-  Report: `.impeccable/audit/`. Left for later (visual changes): control
-  border contrast, WOFF2 fonts.
+  Left for later (visual changes): control border contrast (1.5:1, WCAG
+  wants 3:1), WOFF2 fonts, 22px candidate chips.
 - `DESIGN.md` records the design system ("The Night Shift Console").
 
 ## 10. Packaging and distribution (~1–2 days)
