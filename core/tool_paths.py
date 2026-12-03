@@ -9,6 +9,7 @@ First-run flow:
 """
 
 import logging
+import re
 import shutil
 import subprocess
 import sys
@@ -38,6 +39,10 @@ _JTR_SEARCH = [
     Path("C:/Program Files/john/run"),
     Path("C:/Program Files (x86)/john/run"),
 ]
+
+# download_jtr() unpacks the release archive here, keeping its top folder
+# (e.g. johntheripper/JtR/run), so its run dir is one level down.
+_JTR_DOWNLOAD_ROOTS = [APP_ROOT / "johntheripper"]
 
 if sys.platform == "win32":
     _home = Path.home()
@@ -83,6 +88,27 @@ def _find_hashcat_exe(directory: Path) -> Path | None:
     return None
 
 
+_VERSION_TIMEOUT = 120  # seconds
+
+
+def _version_key(path: Path) -> tuple[int, ...]:
+    return tuple(int(n) for n in re.findall(r"\d+", path.name))
+
+
+def _with_versioned_subdirs(search_dir: Path) -> list[Path]:
+    """search_dir itself, then its hashcat-<version> subfolders, newest first.
+
+    download_hashcat() extracts the release into <APP_ROOT>/hashcat/hashcat-<ver>/.
+    """
+    dirs = [search_dir]
+    try:
+        subs = [p for p in search_dir.iterdir()
+                if p.is_dir() and p.name.lower().startswith("hashcat")]
+    except OSError:
+        subs = []
+    return dirs + sorted(subs, key=_version_key, reverse=True)
+
+
 def validate_hashcat(directory: str | Path) -> Path | None:
     d = Path(directory)
     if not d.is_dir():
@@ -93,7 +119,10 @@ def validate_hashcat(directory: str | Path) -> Path | None:
     try:
         r = subprocess.run(
             [str(exe), "--version"],
-            capture_output=True, text=True, timeout=10, cwd=str(d),
+            # hashcat 8.x builds cache/module_options.dll.cache on its first
+            # run (~30 s on Windows). A shorter timeout kills it before the
+            # cache is written, so every later validation would time out too.
+            capture_output=True, text=True, timeout=_VERSION_TIMEOUT, cwd=str(d),
             # CREATE_NO_WINDOW is safe here: this is --version only, no CTRL_BREAK needed.
             # (stream_process uses SW_HIDE instead for actual cracking sessions.)
             creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
@@ -123,9 +152,10 @@ def validate_jtr(run_dir: str | Path) -> Path | None:
 
 def find_hashcat() -> Path | None:
     for search_dir in _HASHCAT_SEARCH:
-        exe = validate_hashcat(search_dir)
-        if exe:
-            return exe
+        for candidate in _with_versioned_subdirs(search_dir):
+            exe = validate_hashcat(candidate)
+            if exe:
+                return exe
     which = shutil.which("hashcat") or shutil.which("hashcat.exe")
     if which:
         exe_path = Path(which)
@@ -140,6 +170,15 @@ def find_jtr() -> Path | None:
         result = validate_jtr(search_dir)
         if result:
             return result
+    for root in _JTR_DOWNLOAD_ROOTS:
+        try:
+            runs = sorted(root.glob("*/run"))
+        except OSError:
+            runs = []
+        for run_dir in runs:
+            result = validate_jtr(run_dir)
+            if result:
+                return result
     which = shutil.which("john") or shutil.which("john.exe")
     if which:
         run_dir = Path(which).parent
