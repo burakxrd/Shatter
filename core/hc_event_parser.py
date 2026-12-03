@@ -66,14 +66,6 @@ def _h_success(s, m):
 def _h_info(s, m):
     return {"type": "info", "data": {"message": s[3:].strip()}}
 
-def _h_password_found(s, m):
-    from core.potfile_parser import decode_hex_password
-    parts = s.split(":", 1)
-    if len(parts) == 2 and parts[1].strip():
-        password = decode_hex_password(parts[1].strip())
-        return {"type": "hash_cracked", "data": {"hash": "Session Result", "password": password}}
-    return {"type": "success", "data": {"message": s[1:].strip()}}
-
 def _h_checkmark(s, m):
     return {"type": "success", "data": {"message": s[1:].strip()}}
 
@@ -148,8 +140,6 @@ _RULES: list[tuple] = [
     ("[*]",                                                                  _h_info),
 
     # ── Emoji-prefixed (cracked password / error) ──
-    ("✅  PASSWORD:",                                                        _h_password_found),
-    ("✅  PASSWORD FOUND:",                                                  _h_password_found),
     ("✅",                                                                   _h_checkmark),
     (("contains", "❌"),                                                     _h_cross),
 

@@ -159,7 +159,7 @@ class TestEndToEndCrack:
         final_status = status_events[-1]["data"]["status"]
         assert final_status == "Stopped", f"Expected final status 'Stopped', got '{final_status}'"
 
-    def test_md5_crack_emits_hash_cracked_or_password(self, dummy_wordlist):
+    def test_md5_crack_emits_result_row(self, dummy_wordlist):
         """Verify the cracked password surfaces in the event stream."""
         api, _, events = _make_api_with_capture()
 
@@ -178,24 +178,10 @@ class TestEndToEndCrack:
         api.start_crack(settings)
         _wait_until_stopped(api)
 
-        # Look for the cracked password either via hash_cracked event
-        # or via success event containing the password
-        cracked = [e for e in events if e["type"] == "hash_cracked"]
-        success_with_pw = [
-            e for e in events
-            if e["type"] == "success"
-            and "password" in e.get("data", {}).get("message", "").lower()
-        ]
-
-        found = len(cracked) > 0 or len(success_with_pw) > 0
-        assert found, (
-            f"Password not found in events.  "
-            f"Event types: {_event_types(events)}"
+        rows = [r for e in events if e["type"] == "result_rows" for r in e["data"]["rows"]]
+        assert [r["password"] for r in rows] == ["password"], (
+            f"Password not found in result rows.  Event types: {_event_types(events)}"
         )
-
-        if cracked:
-            pw = cracked[0]["data"].get("password", "")
-            assert "password" in pw.lower(), f"Unexpected password value: {pw}"
 
     def test_event_ordering(self, dummy_wordlist):
         """separator must come before session_start, which must come before Stopped."""
@@ -479,3 +465,139 @@ class TestEngineGuard:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])
+
+
+# ---------------------------------------------------------------------------
+#  Results table for hash lists (real hashcat / john)
+# ---------------------------------------------------------------------------
+
+NT_PASSWORD = "8846f7eaee8fb117ad06bdd830b7586c"   # NTLM("password")
+NT_EMPTY = "31d6cfe0d16ae931b73c59d7e0c089c0"      # NTLM("")
+PWDUMP = (f"admin:500:aad3b435b51404eeaad3b435b51404ee:{NT_PASSWORD}:::\n"
+          f"bob:1001:aad3b435b51404eeaad3b435b51404ee:{NT_PASSWORD}:::\n"
+          f"eve:1002:aad3b435b51404eeaad3b435b51404ee:{NT_EMPTY}:::\n")
+
+
+def _rows(events):
+    return [r for e in events if e["type"] == "result_rows" for r in e["data"]["rows"]]
+
+
+def _last_count(events):
+    ev = [e for e in events if e["type"] == "result_rows"]
+    return (ev[-1]["data"]["cracked"], ev[-1]["data"]["total"]) if ev else None
+
+
+class TestResultsTable:
+
+    @pytest.fixture
+    def wordlist(self, tmp_path):
+        wl = tmp_path / "wl.txt"
+        wl.write_text("wrong\npassword\n\n")   # the empty line cracks the empty password
+        return wl
+
+    @pytest.fixture
+    def dump(self, tmp_path):
+        f = tmp_path / "dump file.txt"
+        f.write_text(PWDUMP)
+        return f
+
+    def _settings(self, wordlist, tmp_path, **kw):
+        s = {
+            "hash": "", "m_value": "1000", "attack_mode": "0",
+            "wordlist": str(wordlist), "device": "1", "disable_self_test": True,
+            "potfile_path": str(tmp_path / "test.potfile"),
+        }
+        s.update(kw)
+        return s
+
+    def test_pwdump_list_rows_with_accounts(self, wordlist, dump, tmp_path):
+        api, _, events = _make_api_with_capture()
+        api.start_crack(self._settings(wordlist, tmp_path, hash_file_path=str(dump)))
+        _wait_until_stopped(api)
+        got = sorted((r["account"], r["password"], r["source"]) for r in _rows(events))
+        assert got == [("admin", "password", "run"), ("bob", "password", "run"),
+                       ("eve", "", "run")], _event_types(events)
+        assert _last_count(events) == (3, 3)
+        assert all(e["data"]["accounts"] for e in events if e["type"] == "result_rows")
+
+    def test_user_hash_list_md5(self, wordlist, tmp_path):
+        api, _, events = _make_api_with_capture()
+        api.start_crack(self._settings(wordlist, tmp_path, m_value="0",
+                        hash="alice:5f4dcc3b5aa765d61d8327deb882cf99"))
+        _wait_until_stopped(api)
+        assert [(r["account"], r["password"]) for r in _rows(events)] == [("alice", "password")]
+
+    def test_second_run_reports_potfile_rows(self, wordlist, dump, tmp_path):
+        settings = self._settings(wordlist, tmp_path, hash_file_path=str(dump))
+        api, _, events = _make_api_with_capture()
+        api.start_crack(settings)
+        _wait_until_stopped(api)
+        api2, _, events2 = _make_api_with_capture()
+        api2.start_crack(settings)
+        _wait_until_stopped(api2)
+        got = sorted((r["account"], r["source"]) for r in _rows(events2))
+        assert got == [("admin", "potfile"), ("bob", "potfile"), ("eve", "potfile")]
+        messages = [e.get("data", {}).get("message", "") for e in events2]
+        assert any("All 3 already cracked" in m for m in messages), _event_types(events2)
+        assert api2._crack_manager.hc_engine.last_outfile is None  # hashcat never ran
+
+    def test_disabled_potfile_cracks_again(self, wordlist, dump, tmp_path):
+        settings = self._settings(wordlist, tmp_path, hash_file_path=str(dump))
+        api, _, _ = _make_api_with_capture()
+        api.start_crack(settings)
+        _wait_until_stopped(api)
+        api2, _, events2 = _make_api_with_capture()
+        api2.start_crack({**settings, "disable_potfile": True})
+        _wait_until_stopped(api2)
+        assert sorted(r["source"] for r in _rows(events2)) == ["run", "run", "run"]
+
+    def test_pasted_list_reports_each_hash(self, wordlist, tmp_path):
+        api, _, events = _make_api_with_capture()
+        api.start_crack(self._settings(wordlist, tmp_path, m_value="0",
+                        hash="5f4dcc3b5aa765d61d8327deb882cf99\n098f6bcd4621d373cade4e832627b4f6"))
+        _wait_until_stopped(api)
+        assert [r["hash"] for r in _rows(events)] == ["5f4dcc3b5aa765d61d8327deb882cf99"]
+        assert _last_count(events) == (1, 2)
+
+
+@pytest.mark.skipif(__import__("shutil").which("john") is None, reason="john not installed")
+def test_john_plain_list_rows_have_hashes(tmp_path, monkeypatch):
+    # A distro john keeps john.log and session files in ~/.john: use a temp HOME.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    api, _, events = _make_api_with_capture()
+    john = Path(__import__("shutil").which("john"))
+    api._crack_manager.jtr_engine.jtr_dir = None
+    api._crack_manager.jtr_engine.jtr_exe = john
+    wl = tmp_path / "wl.txt"
+    wl.write_text("password\ntest\n")
+    api.start_crack({
+        "hash": "5f4dcc3b5aa765d61d8327deb882cf99\n098f6bcd4621d373cade4e832627b4f6",
+        "m_value": "", "engine": "jtr", "jtr_format": "raw-md5", "attack_mode": "0",
+        "wordlist": str(wl), "disable_potfile": True,
+    })
+    _wait_until_stopped(api, timeout=60)
+    got = sorted((r["hash"], r["password"]) for r in _rows(events))
+    assert got == [("098f6bcd4621d373cade4e832627b4f6", "test"),
+                   ("5f4dcc3b5aa765d61d8327deb882cf99", "password")], _event_types(events)
+
+
+@pytest.mark.skipif(__import__("shutil").which("john") is None, reason="john not installed")
+def test_john_password_with_colon_and_space(tmp_path, monkeypatch):
+    import hashlib
+    monkeypatch.setenv("HOME", str(tmp_path))
+    api, _, events = _make_api_with_capture()
+    api._crack_manager.jtr_engine.jtr_dir = None
+    api._crack_manager.jtr_engine.jtr_exe = Path(__import__("shutil").which("john"))
+    wl = tmp_path / "wl.txt"
+    wl.write_text("pa:ss\n lead\n")
+    md5 = lambda p: hashlib.md5(p.encode()).hexdigest()
+    api.start_crack({
+        "hash": f"bob:{md5('pa:ss')}\neve:{md5(' lead')}",
+        "m_value": "", "engine": "jtr", "jtr_format": "raw-md5", "attack_mode": "0",
+        "wordlist": str(wl), "disable_potfile": True,
+    })
+    _wait_until_stopped(api, timeout=60)
+    final = {}
+    for r in _rows(events):
+        final[r["key"]] = (r["account"], r["password"])
+    assert sorted(final.values()) == [("bob", "pa:ss"), ("eve", " lead")], _rows(events)

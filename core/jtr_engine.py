@@ -14,6 +14,7 @@ import re
 _JTR_SUMMARY = re.compile(r"^\d+ password hash(es)? cracked")
 
 from core.engine_base import BaseEngine
+from core.hashlist import HashList, load_hashlist, write_john_input
 from core.sanitizer import require
 
 class JtrEngine(BaseEngine):
@@ -24,6 +25,9 @@ class JtrEngine(BaseEngine):
         self.jtr_dir = jtr_dir
         self.jtr_exe: Path | None = None
         self.process = ManagedProcess()
+        self.last_hashlist: HashList | None = None
+        self.last_input: Path | None = None
+        self._list_original: Path | None = None
 
     def _get_jtr_exe(self) -> Path:
         if self.jtr_exe and self.jtr_exe.is_file():
@@ -105,6 +109,47 @@ class JtrEngine(BaseEngine):
             pass
         return None
 
+    # ------------------------------------------------------------------ #
+    # Hash lists                                                           #
+    # ------------------------------------------------------------------ #
+
+    def prepare_input(self, hash_value: str, jtr_format: str | None, settings: dict) -> HashList:
+        """Load the run's target (pasted text or list file) as a HashList."""
+        path = settings.get("hash_file_path")
+        if path:
+            self._list_original = Path(require("path", path))
+            # utf-8-sig: lists saved by Notepad start with a BOM
+            text = self._list_original.read_text(encoding="utf-8-sig", errors="replace")
+        else:
+            self._list_original = None
+            text = hash_value
+        # John has no hashcat mode; detection only needs to know it is not 22000.
+        self.last_hashlist = load_hashlist(text, None, settings.get("usernames") or "auto")
+        return self.last_hashlist
+
+    def write_input(self, settings: dict) -> Path:
+        """Write (or pick) the file John reads: a '#<line>'-labelled copy for
+        lists without usernames, so each crack names its line."""
+        dest = TEMP_DIR / f"jtr_list_{self._session_id(settings)}.txt"
+        self.last_input = write_john_input(self.last_hashlist, self._list_original, dest)
+        return self.last_input
+
+    def show_lines(self, hash_file: Path, jtr_format: str | None, settings: dict) -> list[str]:
+        """`label:plain` lines of `john --show` (summary line dropped)."""
+        try:
+            cmd = [str(self._get_jtr_exe()), "--show"]
+            if jtr_format:
+                cmd.append(f"--format={require('jtr_format', jtr_format)}")
+            if settings.get("disable_potfile"):
+                cmd.append(f"--pot={TEMP_DIR / f'jtr_{self._session_id(settings)}.pot'}")
+            cmd.append(str(hash_file))
+            result = self.process.run_quiet(cmd, cwd=self._get_jtr_cwd(), timeout=120)
+        except Exception as e:
+            log.warning("john --show failed: %s", e)
+            return []
+        return [line for line in result.stdout.splitlines()
+                if line.strip() and ":" in line and not _JTR_SUMMARY.match(line)]
+
     def check_potfile(self, hash_value: str, mode: str | None, settings: dict) -> str | None:
         """Implements BaseEngine.check_potfile for JtR."""
         if settings.get("disable_potfile") or settings.get("hash_file_path"):
@@ -174,19 +219,15 @@ class JtrEngine(BaseEngine):
         """Run a JtR crack. Callbacks must be set via set_callbacks() first."""
         self._ensure_callbacks()
 
-        hash_file = self._target_hash_file(self._session_id(settings))
+        try:
+            self.prepare_input(hash_value, jtr_format, settings)
+            input_file = self.write_input(settings)
+        except OSError as e:
+            self._on_output(f"[!] Failed to prepare the hash list: {e}\n")
+            self._on_done()
+            return
 
-        hash_file_path = settings.get("hash_file_path")
-        if not hash_file_path:
-            try:
-                hash_file.write_text(hash_value, encoding="utf-8")
-            except OSError as e:
-                self._on_output(f"[!] Failed to write hash file: {e}\n")
-                self._on_done()
-                return
-
-        actual_hash_file = hash_file_path or str(hash_file)
-        cmd = self._build_jtr_cmd(jtr_format, settings, Path(actual_hash_file))
+        cmd = self._build_jtr_cmd(jtr_format, settings, input_file)
         self._on_output("─" * 60 + "\n")
         
         cflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if sys.platform == "win32" else 0

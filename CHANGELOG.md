@@ -4,6 +4,18 @@ All notable changes to Shatter will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- **Results table for hash lists** — every cracked account appears while the run goes, with account, hash, password and source (this run / potfile); "N of M cracked", filter, Copy all, export as text or CSV
+- **Username-aware lists** — `user:hash`, pwdump and `/etc/shadow` lists are recognised and passed to hashcat with `--username` (a normalised copy; the user's file is never changed); Auto / Yes / No override
+- **Multi-line hash field** — one line for one hash, grows when a list is pasted
+- Potfile hits for a whole list are shown before and after the run; a list that is already fully cracked is not run again
+
+### Changed
+- hashcat outfile format is now `1,2` (`hash:plain`), so each password is tied to its hash
+- John gets a line-labelled copy of lists without usernames, so its results name the hash
+
 ## [1.1.0] — 2026-07-24
 
 ### Fixed

@@ -1,22 +1,45 @@
 import logging
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from core.hc_engine import HashcatEngine
+from core.hashlist import JOHN_LABEL, HashList, load_hashlist
 from core.jtr_engine import JtrEngine
+from core.jtr_event_parser import parse_jtr_line
+from core.results import ResultCollector, ResultRow
 
 log = logging.getLogger(__name__)
 
-def password_found_line(plain: str) -> str:
-    """The output line that reports a cracked plain to the event parsers.
+_RECOVERED = re.compile(r"^Recovered\.*:\s*(\d+)/")
 
-    Parsers strip each line, so a plain with surrounding whitespace (or an
-    empty one) is sent $HEX-encoded and decoded again by the parser.
+
+# A live John crack line: the plain, padding spaces, then "(label)".
+_JOHN_CRACK = re.compile(r"^(.*?) +\(([^)]{1,64})\)$")
+
+
+def _john_show_pairs(lines: list[str], hl: HashList | None = None) -> list[tuple[str, str]]:
+    """(label, plain) from `john --show` lines.
+
+    John prints ``label:plain`` followed by the fields that came after the
+    hash on the input line. '#<n>' and '?' labels and two-field user:hash
+    lines have none, so the whole rest is the plain (it may contain ':').
+    For pwdump and shadow the known number of trailing fields is cut from
+    the end. A login the list does not know falls back to the first field.
     """
-    if plain != plain.strip() or not plain:
-        plain = f"$HEX[{plain.encode('utf-8').hex()}]"
-    return f"\n    ✅  PASSWORD FOUND:  {plain}\n\n"
+    pairs = []
+    for line in lines:
+        label, rest = line.split(":", 1)
+        if label != "?" and not JOHN_LABEL.match(label):
+            entries = hl.by_account(label) if hl is not None else []
+            if entries:
+                if entries[0].trailing:
+                    rest = rest.rsplit(":", entries[0].trailing)[0]
+            else:
+                rest = rest.split(":", 1)[0]
+        pairs.append((label, rest))
+    return pairs
 
 
 class CrackManager:
@@ -28,11 +51,113 @@ class CrackManager:
         self.active_engine_name = "hashcat"
         self._active_engine = self.hc_engine
         self._starting = False
-        self._cracked_live = False
+        # Results of the current (or last) run
+        self._collector: ResultCollector | None = None
+        self._on_results: Callable[[list[ResultRow], tuple[int, int]], None] | None = None
+        self._outfile_override: Path | None = None
+        self._tail_path: Path | None = None
+        self._tail_pos = 0
 
-    def mark_cracked(self) -> None:
-        """Called by the API/Parser when a cracked password is caught live."""
-        self._cracked_live = True
+    # ── results ──
+
+    @property
+    def last_results(self) -> list[ResultRow]:
+        return self._collector.rows if self._collector else []
+
+    @property
+    def results_have_accounts(self) -> bool:
+        return bool(self._collector and self._collector.has_accounts)
+
+    def _start_results(self, hl, on_results, outfile: Path | None = None) -> None:
+        self._collector = ResultCollector(hl)
+        self._on_results = on_results
+        self._outfile_override = outfile
+        self._tail_path = None
+        self._tail_pos = 0
+
+    def _emit_rows(self, rows: list[ResultRow]) -> None:
+        if rows and self._on_results and self._collector:
+            try:
+                self._on_results(rows, self._collector.summary())
+            except Exception as e:
+                log.error("on_results callback raised: %s", e)
+
+    def tail_outfile(self) -> None:
+        """Feed new complete lines of the hashcat outfile to the collector.
+
+        A line hashcat is still writing (no newline yet) waits for the next call.
+        """
+        path = self._outfile_override or self.hc_engine.last_outfile
+        if self._collector is None or path is None:
+            return
+        if path != self._tail_path:
+            self._tail_path, self._tail_pos = path, 0
+        try:
+            with open(path, "rb") as f:
+                f.seek(self._tail_pos)
+                data = f.read()
+        except OSError:
+            return  # not written yet, or briefly locked; next tick retries
+        end = data.rfind(b"\n")
+        if end < 0:
+            return
+        self._tail_pos += end + 1
+        lines = data[:end].decode("utf-8", errors="replace").split("\n")
+        self._emit_rows(self._collector.add_outfile_lines(lines))
+
+    def _potfile_check(self, engine, mode: str | None, settings: dict,
+                       post_run: bool = False) -> None:
+        """Rows for list entries the potfile already has (skipped when disabled).
+
+        After a John run it also runs with the potfile disabled (John then
+        reads this run's scratch pot): `john --show` is the exact source of
+        each password, the live lines lose ':' prefixes and edge spaces.
+        """
+        if self._collector is None:
+            return
+        john_post = post_run and engine is self.jtr_engine
+        if settings.get("disable_potfile") and not john_post:
+            return
+        try:
+            if engine is self.hc_engine:
+                hl = self.hc_engine.last_hashlist
+                with_user = hl.kind in ("user", "shadow", "pwdump")
+                lines = self.hc_engine.show_lines(
+                    self.hc_engine.show_input_file(settings), mode or "",
+                    with_user, settings.get("potfile_path"))
+                rows = self._collector.add_show_lines(lines, with_user)
+            else:
+                lines = self.jtr_engine.show_lines(
+                    self.jtr_engine.write_input(settings), mode, settings)
+                source = "run" if settings.get("disable_potfile") else "potfile"
+                rows = []
+                for label, plain in _john_show_pairs(lines, self.jtr_engine.last_hashlist):
+                    rows += self._collector.add_john(label, plain, source, authoritative=john_post)
+        except Exception as e:
+            log.warning("Potfile check failed: %s", e)
+            return
+        self._emit_rows(rows)
+
+    def _wrap_output(self, on_output: Callable[[str], None], engine_choice: str):
+        """Watch the engine's lines for results, then pass them on."""
+        def _out(line: str) -> None:
+            try:
+                if engine_choice == "jtr":
+                    # The event parser decides what is a crack line (it knows
+                    # John's status lines); the plain is read here without
+                    # its strip, so ':' and leading spaces survive.
+                    ev = parse_jtr_line(line)
+                    m = _JOHN_CRACK.match(line.rstrip("\r\n"))
+                    if ev and ev.get("type") == "hash_cracked" and m and self._collector:
+                        self._emit_rows(self._collector.add_john(m.group(2), m.group(1), "run"))
+                elif m := _RECOVERED.match(line.strip()):
+                    if self._collector:
+                        self._collector.set_recovered(int(m.group(1)))
+                    self.tail_outfile()
+            except Exception as e:
+                log.warning("Result tracking failed: %s", e)
+            on_output(line)
+        return _out
 
     ENGINES = ("hashcat", "jtr")
 
@@ -121,21 +246,35 @@ class CrackManager:
         self.hc_engine.set_callbacks(on_output, lambda: self._on_engine_done(on_done))
         self.hc_engine.run_benchmark(device_id)
 
-    def run_restore(self, session_name: str, restore_file_path: str, on_output: Callable[[str], None], on_done: Callable[[], None]) -> None:
+    def run_restore(self, session_name: str, restore_file_path: str,
+                    on_output: Callable[[str], None], on_done: Callable[[], None],
+                    on_results: Callable[[list[ResultRow], tuple[int, int]], None] | None = None) -> None:
         # Currently only supporting hashcat restore
         self._starting = True
         self._activate_engine("hashcat")
         self.hc_engine.forget_session()
-        outfile = self.hc_engine.restore_outfile(Path(restore_file_path))
+        restore = Path(restore_file_path)
+        outfile = self.hc_engine.restore_outfile(restore)
+        info = self.hc_engine.read_restore_file(restore) or {"argv": []}
+        argv = info["argv"]
+        mode = argv[argv.index("-m") + 1] if "-m" in argv[:-1] else None
+        list_file = self.hc_engine.restore_hash_file(restore)
+        try:
+            text = list_file.read_text(encoding="utf-8", errors="replace") if list_file else ""
+        except OSError:
+            text = ""  # list gone: rows show hashes without accounts
+        hl = load_hashlist(text, mode, "yes" if "--username" in argv else "auto")
+        self._start_results(hl, on_results, outfile)
+        if outfile is not None:
+            # Rows found before the checkpoint are already in the outfile.
+            self.tail_outfile()
 
         def done():
-            # A restored run writes plains to the outfile of the original run
-            # and prints nothing on stdout, so report them here.
-            for plain in self.hc_engine.read_plains(outfile):
-                on_output(password_found_line(plain))
+            # A restored run writes to the original run's outfile.
+            self.tail_outfile()
             self._on_engine_done(on_done)
 
-        self.hc_engine.set_callbacks(on_output, done)
+        self.hc_engine.set_callbacks(self._wrap_output(on_output, "hashcat"), done)
         self.hc_engine.run_restore(session_name, restore_file_path)
 
     def stop(self) -> None:
@@ -192,31 +331,41 @@ class CrackManager:
         settings: dict,
         on_output: Callable[[str], None],
         on_done: Callable[[], None],
+        on_results: Callable[[list[ResultRow], tuple[int, int]], None] | None = None,
     ) -> None:
         engine_choice = settings.get("engine", "hashcat")
         self._activate_engine(engine_choice)
         engine = self._active_engine
         self.hc_engine.forget_session()
         self.hc_engine.last_outfile = None
-        
+
         mode = settings.get("jtr_format") if engine_choice == "jtr" else m_value
-        
-        # 1. Register callbacks (with double-check in on_done)
-        self._cracked_live = False
+
+        # 1. The list and its collector; callbacks watch the output for rows.
+        try:
+            hl = engine.prepare_input(hash_value, mode, settings)
+        except (OSError, ValueError) as e:
+            on_output(f"[!] Could not read the hash list: {e}\n")
+            self._starting = False
+            on_done()
+            return
+        self._start_results(hl, on_results)
         engine.set_callbacks(
-            on_output, 
-            lambda: self._on_engine_done(on_done, engine, hash_value, mode, settings, on_output)
+            self._wrap_output(on_output, engine_choice),
+            lambda: self._on_engine_done(on_done, engine, mode, settings),
         )
 
-        # 2. Pre-run check (Early Exit)
-        cracked_pw = engine.check_potfile(hash_value, mode, settings)
-        if cracked_pw:
+        # 2. Pre-run potfile check: skip the run when every entry is cracked.
+        self._potfile_check(engine, mode, settings)
+        if self._collector.all_cracked:
+            total = self._collector.total
             on_output("─" * 60 + "\n")
-            on_output("[+] Password already cracked (from potfile)!\n\n")
-            on_output(password_found_line(cracked_pw))
+            if total == 1:
+                on_output("[+] Already cracked (from the potfile).\n")
+            else:
+                on_output(f"[+] All {total} already cracked (from the potfile).\n")
             on_output("─" * 60 + "\n")
-            on_output("[*] To crack it again, turn on \"Don't use the potfile\" in Settings.\n")
-            # Call on_done directly, we didn't start the engine
+            on_output("[*] To crack again, turn on \"Don't use the potfile\" in Settings.\n")
             self._starting = False
             on_done()
             return
@@ -228,32 +377,22 @@ class CrackManager:
             self.hc_engine.run_crack(hash_value, m_value, settings)
 
     def _on_engine_done(
-        self, 
+        self,
         user_callback: Callable[[], None],
         engine=None,
-        hash_value: str | None = None,
         mode: str | None = None,
         settings: dict | None = None,
-        on_output: Callable[[str], None] | None = None,
     ) -> None:
-        """Clean up state when the engine finishes.
-        Optionally double-checks the potfile to ensure cracked passwords aren't missed
-        if the event parser drops a log line.
+        """Clean up state when the engine finishes, after the final result rows.
+
+        The app stays "running" until the rows are in, so a new Start cannot
+        race this run's --show check.
         """
         try:
-            # Post-run report (only for run_crack, not benchmark/restore).
-            # The app stays "running" until it is done, so a new Start cannot
-            # race the --show check of this run.
-            if engine is not None and settings is not None and on_output is not None:
-                plains: list[str] = []
+            if engine is not None and settings is not None:
                 if engine is self.hc_engine:
-                    plains = self.hc_engine.read_plains(self.hc_engine.last_outfile)
-                if not plains and not self._cracked_live and hash_value and mode:
-                    cracked_pw = engine.check_potfile(hash_value, mode, settings)
-                    if cracked_pw:
-                        plains = [cracked_pw]
-                for plain in plains:
-                    on_output(password_found_line(plain))
+                    self.tail_outfile()
+                self._potfile_check(engine, mode, settings, post_run=True)
         finally:
             self._starting = False
         user_callback()

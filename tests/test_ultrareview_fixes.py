@@ -148,13 +148,11 @@ def test_running_until_report_finishes(monkeypatch):
     mgr = CrackManager()
     seen = {}
 
-    def slow_check(*a):
+    def slow_check(*a, **kw):
         seen["running_during_report"] = mgr.is_running
-        return None
-    monkeypatch.setattr(mgr.hc_engine, "check_potfile", slow_check)
-    monkeypatch.setattr(mgr.hc_engine, "read_plains", staticmethod(lambda p: []))
+    monkeypatch.setattr(mgr, "_potfile_check", slow_check)
     mgr.mark_starting()
-    mgr._on_engine_done(lambda: None, mgr.hc_engine, "abc", "0", {}, lambda s: None)
+    mgr._on_engine_done(lambda: None, mgr.hc_engine, "0", {})
     assert seen["running_during_report"] is True
     assert mgr.is_running is False
 

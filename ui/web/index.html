@@ -143,7 +143,7 @@
                             </div>
                         </div>
 
-                        <input type="text" id="hash-input" class="input hash-input" placeholder="5f4dcc3b5aa765d61d8327deb882cf99" spellcheck="false" autocomplete="off">
+                        <textarea id="hash-input" class="input hash-input" rows="1" wrap="off" placeholder="5f4dcc3b5aa765d61d8327deb882cf99 — or paste a list, one hash per line" spellcheck="false" autocomplete="off"></textarea>
                         <div id="hashfile-label" class="file-chip hidden"></div>
 
                         <div class="detect-row">
@@ -163,6 +163,14 @@
                             <div class="meta-field" id="mode-field">
                                 <label for="hash-mode">Mode -m</label>
                                 <input type="text" id="hash-mode" class="input mono mode-input" value="0" inputmode="numeric" autocomplete="off">
+                            </div>
+                            <div class="meta-field hidden" id="usernames-field">
+                                <span>Usernames <span class="info-tip" tabindex="0" data-tip="Auto recognises user:hash lines, pwdump dumps and /etc/shadow. Choose Yes or No if a list is read the wrong way.">i</span></span>
+                                <div id="usernames-seg" class="seg" role="radiogroup" aria-label="Usernames in list">
+                                    <button type="button" role="radio" data-usernames="auto" aria-checked="true">Auto</button>
+                                    <button type="button" role="radio" data-usernames="yes" aria-checked="false">Yes</button>
+                                    <button type="button" role="radio" data-usernames="no" aria-checked="false">No</button>
+                                </div>
                             </div>
                             <div class="meta-field hidden" id="format-field">
                                 <label for="jtr-format">Format</label>
@@ -247,6 +255,26 @@
                             <div class="grow"></div>
                             <button class="btn btn-danger" onclick="stopCrack()">Stop</button>
                         </div>
+                    </div>
+
+                    <!-- Results (two or more accounts) -->
+                    <div id="results-panel" class="panel results-panel hidden" aria-live="polite">
+                        <div class="panel-head">
+                            <h2 class="panel-title">Results <span id="results-count" class="results-count"></span></h2>
+                            <div class="row">
+                                <input type="search" id="results-filter" class="input results-filter" placeholder="Filter" aria-label="Filter results" spellcheck="false" autocomplete="off" oninput="renderResultRows()">
+                                <button class="btn btn-sm" onclick="copyAllResults()"><svg><use href="#i-copy"/></svg>Copy all</button>
+                                <button class="btn btn-sm" onclick="exportResults('text')" title="account:password lines">Export text</button>
+                                <button class="btn btn-sm" onclick="exportResults('csv')" title="account, hash, password, source">Export CSV</button>
+                            </div>
+                        </div>
+                        <div class="results-scroll">
+                            <table id="results-table" class="results-table">
+                                <thead><tr><th class="col-account">Account</th><th>Hash</th><th>Password</th><th class="col-source">Source</th><th class="col-act"><span class="sr-only">Copy</span></th></tr></thead>
+                                <tbody id="results-body"></tbody>
+                            </table>
+                        </div>
+                        <p id="results-more" class="results-more hidden"></p>
                     </div>
 
                     <!-- Result -->

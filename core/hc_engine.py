@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from core import TEMP_DIR
+from core.hashlist import HashList, load_hashlist, write_hashcat_input
 from core.process import ManagedProcess
 
 log = logging.getLogger(__name__)
@@ -36,6 +37,9 @@ class HashcatEngine(BaseEngine):
         self._last_restore_file: Path | None = None
         self.last_outfile: Path | None = None
         self.last_hash_file: Path | None = None
+        # The list model of the current run and the file hashcat reads.
+        self.last_hashlist = None
+        self.last_input: Path | None = None
 
     def forget_session(self) -> None:
         """Drop the last run's session so a later John run or benchmark does
@@ -273,12 +277,19 @@ class HashcatEngine(BaseEngine):
         # (referenced by its .restore argv) are never shared or overwritten.
         file_id = self._last_session or self.UNNAMED_ID
         self.last_outfile = self.outfile_path(file_id)
-        cmd += ["--outfile", str(self.last_outfile), "--outfile-format", "2"]
+        cmd += ["--outfile", str(self.last_outfile), "--outfile-format", "1,2"]
 
-        if hash_file is None:
-            hash_file = self._target_hash_file(file_id)
-        self.last_hash_file = Path(hash_file)
-        cmd.append(require("path", str(hash_file)))
+        # The user's list file goes to hashcat as is when hashcat can read it
+        # (plain hashes, pwdump); otherwise Shatter writes a normalised copy.
+        hl = self.last_hashlist
+        if hash_file is not None and (hl is None or hl.kind in ("plain", "pwdump")):
+            self.last_input = Path(hash_file)
+        else:
+            self.last_input = self._target_hash_file(file_id)
+        self.last_hash_file = self.last_input
+        if hl is not None and hl.needs_username:
+            cmd.append("--username")
+        cmd.append(require("path", str(self.last_input)))
 
         def wl(key: str) -> str | None:
             value = settings.get(key)
@@ -394,6 +405,71 @@ class HashcatEngine(BaseEngine):
             return "[!] Hashcat could not run (see the message above).\n"
         return f"[*] Hashcat exited with code {rc}.\n"
 
+    # ------------------------------------------------------------------ #
+    # Hash lists                                                           #
+    # ------------------------------------------------------------------ #
+
+    def prepare_input(self, hash_value: str, m_value: str | None, settings: dict) -> HashList:
+        """Load the run's target (pasted text or list file) as a HashList."""
+        from core.sanitizer import require
+        path = settings.get("hash_file_path")
+        if path:
+            self._list_original = Path(require("path", path))
+            # utf-8-sig: lists saved by Notepad start with a BOM
+            text = self._list_original.read_text(encoding="utf-8-sig", errors="replace")
+        else:
+            self._list_original = None
+            text = hash_value
+        self.last_hashlist = load_hashlist(text, m_value, settings.get("usernames") or "auto")
+        return self.last_hashlist
+
+    def show_input_file(self, settings: dict) -> Path:
+        """Write the prepared list for a --show check (its own scratch file:
+        the run's target file may belong to a checkpoint)."""
+        dest = TEMP_DIR / f"show_{self._session_id(settings)}.txt"
+        return write_hashcat_input(self.last_hashlist, getattr(self, "_list_original", None), dest)
+
+    def show_lines(self, hash_file: Path, mode: str, with_username: bool,
+                   potfile_path: str | None) -> list[str]:
+        """Raw non-empty lines of `hashcat --show` for a list file."""
+        from core.sanitizer import require
+        cmd = [str(self._get_hashcat_exe()), "-m", require("m_value", mode), "--show"]
+        if with_username:
+            cmd.append("--username")
+        if potfile_path:
+            cmd += ["--potfile-path", require("path", potfile_path)]
+        cmd.append(str(hash_file))
+        try:
+            result = self.process.run_quiet(cmd, cwd=self._get_hashcat_cwd(), timeout=120)
+        except Exception as e:
+            log.warning("hashcat --show failed: %s", e)
+            return []
+        return [line for line in result.stdout.splitlines() if line.strip()]
+
+    # Options in Shatter's hashcat argv that take a separate value.
+    _VALUE_OPTS = {
+        "-m", "-a", "-d", "-w", "-r", "-s", "-l", "-1", "-2", "-3", "-4",
+        "--session", "--outfile", "--outfile-format", "--potfile-path",
+        "--restore-file-path", "--hwmon-temp-abort", "--limit", "--skip",
+        "--custom-charset1", "--custom-charset2", "--custom-charset3",
+        "--custom-charset4", "--status-timer",
+    }
+
+    @staticmethod
+    def restore_hash_file(restore_file: Path) -> Path | None:
+        """The hash list a saved session cracks: the first positional argument
+        of its argv (the ones after it are wordlists or masks)."""
+        info = HashcatEngine.read_restore_file(restore_file)
+        if info is None:
+            return None
+        args = iter(info["argv"][1:])
+        for arg in args:
+            if arg in HashcatEngine._VALUE_OPTS:
+                next(args, None)
+            elif not arg.startswith("-"):
+                return Path(arg)
+        return None
+
     def check_potfile(self, hash_value: str, mode: str, settings: dict) -> str | None:
         """Implements BaseEngine.check_potfile."""
         if settings.get("disable_potfile") or settings.get("hash_file_path"):
@@ -424,13 +500,19 @@ class HashcatEngine(BaseEngine):
         self._ensure_callbacks()
 
         hash_file_path = settings.get("hash_file_path")
+        original = Path(require("path", hash_file_path)) if hash_file_path else None
+        try:
+            hl = self.prepare_input(hash_value, m_value, settings)
+        except OSError as e:
+            self._on_output(f"[!] Failed to read the hash list: {e}\n")
+            self._on_done()
+            return
         # Building the argv picks (or refuses) the session first, so a refused
         # run leaves a saved checkpoint's temp files untouched.
-        cmd = self._build_hashcat_cmd(
-            m_value, settings, Path(require("path", hash_file_path)) if hash_file_path else None)
-        if not hash_file_path:
+        cmd = self._build_hashcat_cmd(m_value, settings, original)
+        if self.last_input != original:
             try:
-                self.last_hash_file.write_text(hash_value, encoding="utf-8")
+                write_hashcat_input(hl, None, self.last_input)
             except OSError as e:
                 self._on_output(f"[!] Failed to write hash file: {e}\n")
                 self._on_done()
