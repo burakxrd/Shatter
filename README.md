@@ -39,6 +39,9 @@ All 5 Hashcat modes (Wordlist, Combinator, Mask, Hybrid ×2) with multi-rule sta
 **Engine Choice**
 Auto picks John the Ripper for hashes pulled by `*2john` tools, for hashes hashcat has no mode for, or when hashcat is missing; otherwise Hashcat. Either engine can be forced.
 
+**Results for Hash Lists**
+Paste a list or load a list file: cracked accounts appear in a results table while the run goes (account, hash, password, and whether it came from this run or the potfile), with "N of M cracked", a filter, Copy all and export as text or CSV. Lists with usernames work without extra options: plain `user:hash` lines, pwdump dumps (`user:rid:lm:nt:::`) and `/etc/shadow` are recognised automatically (Auto / Yes / No to override). Empty passwords are reported. A single hash keeps the big password reveal.
+
 **Process Control**
 Pause, Resume, Checkpoint (Save & Exit), Restore, Kill — all wired to the actual hashcat/john process via `psutil` and `CTRL_BREAK` / `SIGINT`
 

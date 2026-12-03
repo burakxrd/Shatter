@@ -106,26 +106,18 @@ Not fixed in PR #1. Details are in the review notes, findings 49–55.
 
 ---
 
-## 2. Results for hash lists (high value, ~1 day)
+## 2. Results for hash lists — done (2026-12-03)
 
-Today the outfile uses format 2 (plain only): equal plains collapse, the
-hash↔password pairing is lost, and the result panel shows only the last plain.
-For pentest work (hundreds of NTLM hashes) this is the biggest gap.
+Implemented on `feat/results-table`: results table with accounts, potfile
+rows, empty passwords, Copy all and text/CSV export; username detection for
+`user:hash`, pwdump and shadow lists. Design:
+`docs/superpowers/specs/2026-12-03-results-table-design.md`. Note: hashcat 8
+uses `--outfile-format 1,2` for `hash:plain` (format 3 is `hex_plain`).
 
-- Switch to `--outfile-format 3` (`hash:plain`), parse with the existing
-  `$HEX` decoding; report each pair as a `hash_cracked` event with its hash.
-- Result panel becomes a table when more than one hash is cracked:
-  hash, password, Copy, and "Copy all as hash:password".
-- Show "N of M cracked" from the `recovered` event.
-- Report empty passwords (currently skipped).
-- Export results to CSV / text.
+## 3. Live results — done (2026-12-03)
 
-## 3. Live results (~0.5 day)
-
-With `--outfile`, hashcat prints no cracks on stdout, so passwords appear only
-when the run ends. Tail the outfile during the run (poll every status tick)
-and emit each new line as it arrives. A long run that cracks one hash early
-should say so at once.
+The outfile is read on every status block (every 2 s); rows appear while the
+run goes.
 
 ## 4. Attack queue (high value, ~2–3 days)
 
