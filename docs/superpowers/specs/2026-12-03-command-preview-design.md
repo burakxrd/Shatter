@@ -14,8 +14,8 @@ it in a terminal.
 
 - A "Command" panel above Start with the command for the current form (or
   one per queue step), updated as the form changes.
-- Copy: the command quoted for the platform's shell (POSIX `shlex.join`,
-  Windows `subprocess.list2cmdline`).
+- Copy: the command quoted for the platform's shell (POSIX `shlex.join`;
+  on Windows a PowerShell line: single quotes, `&` before a quoted program).
 - Explain: each option with one plain line on what it does.
 - Problems Start would hit while building the command (a session that
   already has a checkpoint, a John run with a hybrid attack, hashcat not set
@@ -78,3 +78,14 @@ Shatter writes the pasted hash to target_shatter.txt when you press Start.
   session name is fixed when the queue starts.
 - The panel's hidden state is saved with the other UI settings; it starts
   shown. Explain starts closed.
+
+## Changes after the code review
+
+- The John preview uses the live engine's `jtr_exe` (the `run/` layout).
+- The panel refreshes when a run ends (Save & exit may leave a checkpoint).
+- The list file is read once per preview, not once per queue step.
+- The page's Start checks (mode, wordlist, mask) are mirrored, so the panel
+  never shows a command Start refuses.
+- Windows Copy gives a PowerShell command (Windows Terminal's default).
+- The list path goes through the same validator as Start; notes are dropped
+  when the preview fails.

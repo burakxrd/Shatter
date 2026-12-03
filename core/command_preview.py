@@ -7,8 +7,8 @@ outfile and input file) are never touched. Nothing is written or deleted.
 
 from __future__ import annotations
 
+import re
 import shlex
-import subprocess
 import sys
 from pathlib import Path
 
@@ -65,8 +65,26 @@ _MASK_HELP = "Mask: ?l lower, ?u upper, ?d digit, ?s symbol, ?a all of them; oth
 _TARGET_HELP = "The hashes to crack."
 
 
+_PS_SAFE = re.compile(r"^[A-Za-z0-9_\-./:\\=]+$")
+
+
+def ps_join(argv: list[str]) -> str:
+    """A PowerShell command line (Windows Terminal's default shell).
+
+    Anything but plain characters goes in single quotes, where PowerShell
+    expands nothing ($, backtick) and a comma does not make an array. A
+    quoted program path needs the call operator &.
+    """
+    def q(tok: str) -> str:
+        return tok if _PS_SAFE.match(tok) else "'" + tok.replace("'", "''") + "'"
+    parts = [q(t) for t in argv]
+    if parts and parts[0] != argv[0]:
+        parts[0] = "& " + parts[0]
+    return " ".join(parts)
+
+
 def _quote(argv: list[str]) -> str:
-    return subprocess.list2cmdline(argv) if _WINDOWS else shlex.join(argv)
+    return ps_join(argv) if _WINDOWS else shlex.join(argv)
 
 
 def _hashcat_parts(argv: list[str], settings: dict, target: Path) -> list[dict]:
@@ -130,7 +148,8 @@ def _load_target(hash_value: str, mode: str | None, settings: dict,
     path = settings.get("hash_file_path")
     if not path:
         return load_hashlist(hash_value, mode, settings.get("usernames") or "auto"), None
-    original = Path(path)
+    from core.sanitizer import require
+    original = Path(require("path", path))
     if original.stat().st_size <= _FULL_READ_LIMIT:
         text = original.read_text(encoding="utf-8-sig", errors="replace")
     else:
@@ -147,12 +166,12 @@ def _pasted(hl: HashList) -> str:
     return "the pasted hash" if len(hl.entries) == 1 else "the pasted hashes"
 
 
-def _hashcat_command(mgr, hash_value: str, m_value: str, settings: dict,
-                     label: str, notes: list[str]) -> dict:
+def _hashcat_command(mgr, target_list: tuple[HashList, Path | None], m_value: str,
+                     settings: dict, label: str, notes: list[str]) -> dict:
     from core.hc_engine import HashcatEngine
     live = mgr.hc_engine
     eng = HashcatEngine(live.hashcat_exe, live.hashcat_dir)
-    hl, original = _load_target(hash_value, m_value, settings, notes)
+    hl, original = target_list
     eng.last_hashlist = hl
     argv = eng._build_hashcat_cmd(m_value, settings, original)
     target = eng.last_input
@@ -165,10 +184,12 @@ def _hashcat_command(mgr, hash_value: str, m_value: str, settings: dict,
             "parts": _hashcat_parts(argv, settings, target)}
 
 
-def _john_command(mgr, hash_value: str, settings: dict, notes: list[str]) -> dict:
+def _john_command(mgr, target_list: tuple[HashList, Path | None], settings: dict,
+                  notes: list[str]) -> dict:
     import core.jtr_engine as je
     eng = je.JtrEngine(mgr.jtr_engine.jtr_dir)
-    hl, original = _load_target(hash_value, None, settings, notes)
+    eng.jtr_exe = mgr.jtr_engine.jtr_exe   # set_tool_paths may point into run/
+    hl, original = target_list
     dest = je.TEMP_DIR / f"jtr_list_{eng._session_id(settings)}.txt"
     target = john_input_path(hl, original, dest)
     argv = eng._build_jtr_cmd(settings.get("jtr_format") or None, settings, target)
@@ -178,6 +199,31 @@ def _john_command(mgr, hash_value: str, settings: dict, notes: list[str]) -> dic
     if (settings.get("attack_mode") or "0") == "0" and not settings.get("wordlist"):
         notes.append("Without a wordlist John runs its default modes: single, wordlist, then incremental.")
     return {"label": "", "argv": argv, "text": _quote(argv), "parts": _john_parts(argv, target)}
+
+
+def _start_problem(engine: str, m_value: str, settings: dict,
+                   steps: list[dict] | None) -> str | None:
+    """The checks the page makes at Start (app.js startCrack), so the panel
+    never shows a command Start would refuse. A queue's steps are checked by
+    _new_queue."""
+    if engine == "hashcat" and not (m_value or "").strip():
+        return "Enter the hashcat mode (-m), or set the engine to Auto so John can detect it."
+    if steps:
+        return None
+    mode = settings.get("attack_mode") or "0"
+    if engine == "jtr":
+        if mode not in ("0", "3"):
+            return "John runs wordlist and mask attacks only; hybrid and combinator attacks need hashcat."
+        if mode == "3" and not settings.get("mask"):
+            return "Enter a mask, for example ?u?l?l?l?d?d."
+        return None
+    if mode in ("0", "1", "6", "7") and not settings.get("wordlist"):
+        return "Choose a wordlist for this attack mode."
+    if mode == "1" and not settings.get("wordlist2"):
+        return "Combinator attacks need a second (right) wordlist."
+    if mode in ("3", "6", "7") and not settings.get("mask"):
+        return "Enter a mask, for example ?u?l?l?l?d?d."
+    return None
 
 
 def preview(mgr, hash_value: str, m_value: str, settings: dict,
@@ -195,7 +241,12 @@ def preview(mgr, hash_value: str, m_value: str, settings: dict,
         engine = mgr.resolve_engine(settings, m_value)
         out["engine"] = engine
         settings = {**settings, "engine": engine}
+        if problem := _start_problem(engine, m_value, settings, steps):
+            out["error"] = problem
+            return out
         notes = out["notes"]
+        target_list = _load_target(hash_value, None if engine == "jtr" else m_value,
+                                   settings, notes)
         if steps:
             messages: list[str] = []
             queue = mgr._new_queue(hash_value, m_value, settings, steps, messages.append)
@@ -208,11 +259,14 @@ def preview(mgr, hash_value: str, m_value: str, settings: dict,
             for i, step in enumerate(queue.steps):
                 s = {**queue.settings, **step, "outfile_suffix": f"_s{i + 1}"}
                 out["commands"].append(
-                    _hashcat_command(mgr, hash_value, m_value, s, f"Step {i + 1}", notes))
+                    _hashcat_command(mgr, target_list, m_value, s, f"Step {i + 1}", notes))
         elif engine == "jtr":
-            out["commands"].append(_john_command(mgr, hash_value, settings, notes))
+            out["commands"].append(_john_command(mgr, target_list, settings, notes))
         else:
-            out["commands"].append(_hashcat_command(mgr, hash_value, m_value, settings, "", notes))
+            out["commands"].append(
+                _hashcat_command(mgr, target_list, m_value, settings, "", notes))
+        if _WINDOWS:
+            notes.append("Copy gives a PowerShell command.")
     except (OSError, ValueError) as e:
-        out["commands"], out["error"] = [], str(e)
+        out["commands"], out["notes"], out["error"] = [], [], str(e)
     return out

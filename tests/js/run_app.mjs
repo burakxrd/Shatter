@@ -517,6 +517,16 @@ const scenarios = {
         await frame();
         assert(calls === 1, `preview not asked when shown again: ${calls}`);
     },
+    // After a run (Save & exit may have made a checkpoint) the command is asked again.
+    async command_refreshes_after_run() {
+        let calls = 0;
+        api.preview_command = async () => { calls++; return { success: true, error: null,
+            data: { engine: 'hashcat', error: null, notes: [], commands: [] } }; };
+        api.get_potfile = async () => ({ success: true, error: null, data: [] });
+        await sandbox.onCrackDone();
+        await new Promise((r) => setTimeout(r, 400));
+        assert(calls >= 1, 'preview not refreshed after the run');
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
         api.stop_crack = async () => ({ success: true, data: {}, error: null });

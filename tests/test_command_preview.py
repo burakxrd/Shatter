@@ -130,8 +130,70 @@ def test_list_file_is_given_as_is(mgr, tmp_path):
     assert not any("pasted" in n for n in r["notes"])
 
 
-def test_windows_quoting(mgr, monkeypatch):
+def test_windows_text_is_powershell(mgr, monkeypatch):
     import core.command_preview as cp
     monkeypatch.setattr(cp, "_WINDOWS", True)
-    (c,) = preview(mgr, MD5, "0", S())["commands"]
-    assert '"/w/rock you.txt"' in c["text"]
+    r = preview(mgr, MD5, "0", S(mask="pa$s?d", attack_mode="6"))
+    t = r["commands"][0]["text"]
+    assert "'/w/rock you.txt'" in t and "'1,2'" in t and "'pa$s?d'" in t
+    assert any("PowerShell" in n for n in r["notes"])
+
+
+def test_powershell_quoting():
+    from core.command_preview import ps_join
+    assert ps_join([r"C:\Program Files\hc.exe", "-a", "0"]) == r"& 'C:\Program Files\hc.exe' -a 0"
+    assert ps_join([r"C:\hc\hashcat.exe", "it's"]) == r"C:\hc\hashcat.exe 'it''s'"
+
+
+def test_john_uses_the_live_exe(mgr, tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    exe = run / "john"
+    exe.write_text("")
+    (tmp_path / "john").unlink()
+    mgr.jtr_engine.jtr_exe = exe
+    (c,) = preview(mgr, MD5, "", S(engine="jtr"))["commands"]
+    assert c["argv"][0] == str(exe)
+
+
+@pytest.mark.parametrize("kw,needle", [
+    ({"wordlist": None}, "wordlist"),
+    ({"attack_mode": "1", "wordlist2": None}, "second"),
+    ({"attack_mode": "3", "wordlist": None}, "mask"),
+])
+def test_start_checks_are_mirrored(mgr, kw, needle):
+    r = preview(mgr, MD5, "0", S(**kw))
+    assert r["commands"] == [] and needle in r["error"].lower()
+
+
+def test_hashcat_needs_a_mode(mgr):
+    r = preview(mgr, MD5, "", S())
+    assert r["commands"] == [] and "-m" in r["error"]
+
+
+def test_john_mask_needed(mgr):
+    r = preview(mgr, MD5, "", S(engine="jtr", attack_mode="3"))
+    assert r["commands"] == [] and "mask" in r["error"].lower()
+
+
+def test_list_read_once_for_a_queue(mgr, tmp_path, monkeypatch):
+    import core.command_preview as cp
+    lst = tmp_path / "list.txt"
+    lst.write_text(f"{MD5}\n")
+    calls = []
+    real = cp._load_target
+    monkeypatch.setattr(cp, "_load_target", lambda *a: calls.append(1) or real(*a))
+    steps = [{"attack_mode": "0", "wordlist": "/w/a"}, {"attack_mode": "3", "mask": "?d"}]
+    preview(mgr, "", "0", S(hash_file_path=str(lst)), steps)
+    assert len(calls) == 1
+
+
+def test_bad_list_path_is_refused(mgr):
+    r = preview(mgr, "", "0", S(hash_file_path="/nope/\x00bad.txt"))
+    assert r["commands"] == [] and r["error"]
+
+
+def test_failure_drops_notes(mgr):
+    steps = [{"attack_mode": "0", "wordlist": "/w/a"}, {"attack_mode": "0", "wordlist": "/w/\x00bad"}]
+    r = preview(mgr, MD5, "0", S(), steps)
+    assert r["commands"] == [] and r["error"] and r["notes"] == []

@@ -1833,6 +1833,8 @@ window.onCrackDone = async function () {
     isCracking = false;
     queueRunning = false;
     setFormLocked(false);
+    // Save & exit may have left a checkpoint: the command and its session change.
+    scheduleEstimates();
 
     // The backend's result rows are the only source: one account gets the
     // big reveal, a list keeps its table.
