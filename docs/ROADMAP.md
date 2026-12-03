@@ -119,15 +119,14 @@ uses `--outfile-format 1,2` for `hash:plain` (format 3 is `hex_plain`).
 The outfile is read on every status block (every 2 s); rows appear while the
 run goes.
 
-## 4. Attack queue (high value, ~2–3 days)
+## 4. Attack queue — done (2026-12-03)
 
-Professionals run the same ladder every time: wordlist, then wordlist + rules,
-then masks of growing length. Today each step is set up by hand.
-
-- A queue of attack steps run one after another on the same hash; the queue
-  stops when everything is cracked.
-- Built-in ladders as starting points (see 5), editable and saveable.
-- Queue state survives Save & exit: the restore records which step was running.
+Implemented on `feat/attack-queue`: queue of hashcat steps under the attack
+form, built-in ladders (Quick check, Common passwords with variations, Short
+brute force, Thorough), saved queues, rows tagged with their step, Save & exit
+and Restore across steps (`<session>.queue.json`), a queue potfile when the
+user's potfile is off, and increment for masks. Design:
+`docs/superpowers/specs/2026-12-03-attack-queue-design.md`.
 
 ## 5. Attack profiles for learners (~1 day)
 

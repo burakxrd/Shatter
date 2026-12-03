@@ -601,3 +601,61 @@ def test_john_password_with_colon_and_space(tmp_path, monkeypatch):
     for r in _rows(events):
         final[r["key"]] = (r["account"], r["password"])
     assert sorted(final.values()) == [("bob", "pa:ss"), ("eve", " lead")], _rows(events)
+
+
+# ---------------------------------------------------------------------------
+#  Attack queue (real hashcat)
+# ---------------------------------------------------------------------------
+
+class TestAttackQueue:
+    MD5_PW = "5f4dcc3b5aa765d61d8327deb882cf99"     # password
+    MD5_PIN = "81dc9bdb52d04dc20036dbd8313ed055"    # 1234
+
+    @pytest.fixture
+    def sessions(self, tmp_path, monkeypatch):
+        import core.hc_engine as hc
+        d = tmp_path / "sessions"
+        d.mkdir()
+        monkeypatch.setattr(hc, "SESSIONS_DIR", d)
+        return d
+
+    def _run(self, tmp_path, steps, **kw):
+        api, _, events = _make_api_with_capture()
+        settings = {"hash": f"{self.MD5_PW}\n{self.MD5_PIN}", "m_value": "0", "device": "1",
+                    "disable_self_test": True, "session_name": "qtest",
+                    "potfile_path": str(tmp_path / "test.potfile")}
+        settings.update(kw)
+        assert api.start_queue(settings, steps)["success"]
+        _wait_until_stopped(api, timeout=120)
+        return events
+
+    def _steps(self, tmp_path):
+        wl = tmp_path / "wl.txt"
+        wl.write_text("wrong\npassword\n")
+        return [{"attack_mode": "0", "wordlist": str(wl)},
+                {"attack_mode": "3", "mask": "?d?d?d?d"}]
+
+    def test_queue_two_steps_real(self, tmp_path, sessions):
+        events = self._run(tmp_path, self._steps(tmp_path))
+        rows = sorted((r["hash"], r["password"], r["step"]) for r in _rows(events))
+        assert rows == [(self.MD5_PW, "password", 1), (self.MD5_PIN, "1234", 2)], _event_types(events)
+        assert _last_count(events) == (2, 2)
+        states = [(e["data"]["index"], e["data"]["state"]) for e in events if e["type"] == "queue_step"]
+        assert (0, "done") in states and (1, "done") in states
+        assert not list(sessions.glob("qtest*"))
+
+    def test_queue_potfile_off_real(self, tmp_path, sessions):
+        user_pot = tmp_path / "test.potfile"
+        user_pot.write_text("")
+        events = self._run(tmp_path, self._steps(tmp_path), disable_potfile=True)
+        assert len(_rows(events)) == 2
+        assert user_pot.read_text() == ""
+        assert not list(sessions.glob("qtest*"))
+
+    def test_queue_missing_wordlist_real(self, tmp_path, sessions):
+        steps = self._steps(tmp_path)
+        Path(steps[0]["wordlist"]).unlink()
+        events = self._run(tmp_path, steps)
+        states = [(e["data"]["index"], e["data"]["state"]) for e in events if e["type"] == "queue_step"]
+        assert (0, "failed") in states
+        assert all(i == 0 for i, _ in states), states
