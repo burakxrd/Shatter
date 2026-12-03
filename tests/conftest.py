@@ -38,3 +38,10 @@ def jtr_engine() -> JtrEngine:
 def engine(hc_engine: HashcatEngine) -> HashcatEngine:
     """Geriye uyumlu: Eski testler için HashcatEngine döndürür."""
     return hc_engine
+
+
+@pytest.fixture(autouse=True)
+def _isolated_speed_cache(tmp_path, monkeypatch):
+    """Speed tests in the suite must not write the user's temp/speeds.json."""
+    import core.estimate as est
+    monkeypatch.setattr(est, "SPEEDS_FILE", tmp_path / "speeds.json")

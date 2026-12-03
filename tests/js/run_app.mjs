@@ -85,6 +85,24 @@ function row(account, password, key) {
 // The table renders on the next animation frame (setTimeout 0 here).
 const frame = () => new Promise((res) => setTimeout(res, 5));
 
+
+// Profiles and estimates: hashcat, mode 1000 on device 2, two built-in ladders.
+function setupProfiles(estimate) {
+    vm.runInContext("store.hcAvailable = true; store.engine = 'hashcat'", sandbox);
+    byId('hash-mode').value = '1000';
+    byId('device-select').value = '2';
+    api.get_ladders = async () => ({ success: true, error: null, data: { ladders: [
+        { name: 'Quick check', builtin: true, description: 'Once.', steps: [{ attack_mode: '0' }],
+          labels: ['Wordlist (no wordlist)'], problems: ['needs a wordlist'] },
+        { name: 'Short brute force', builtin: true, description: 'Every mix.',
+          steps: [{ attack_mode: '3', mask: '?a?a' }], labels: ['Mask ?a?a'], problems: [null] },
+        { name: 'Mine', builtin: false, steps: [{ attack_mode: '3', mask: '?d' }],
+          labels: ['Mask ?d'], problems: [null] }] } });
+    api.estimate_steps = async (steps) => ({ success: true, error: null, data: {
+        hps: estimate.hps, total: estimate.total_phrase ? 1 : null, total_phrase: estimate.total_phrase,
+        steps: estimate.steps || steps.map(() => ({ candidates: 1, seconds: null, phrase: null })) } });
+}
+
 const scenarios = {
     // The backend refuses a second download while one is running. The button
     // must come back instead of spinning forever (Windows test, step 2).
@@ -333,6 +351,68 @@ const scenarios = {
         assert(vm.runInContext('isCracking', sandbox) === true, 'run ended on a step\'s Exhausted');
         sandbox.onHashcatEvent({ type: 'status', data: { status: 'Stopped' } });
         assert(vm.runInContext('isCracking', sandbox) === false, 'run did not end on Stopped');
+    },
+    // Attack profiles: a card per built-in ladder with its estimate.
+    async profiles_show_estimates() {
+        setupProfiles({ hps: 1e9, total_phrase: 'about 3 hours' });
+        await sandbox.refreshProfiles();
+        const cards = byId('profiles-grid').children;
+        assert(cards.length === 2, `cards: ${cards.length}`);
+        const est = cards[1].children[2].textContent;
+        assert(est === '≈ about 3 hours', est);
+        assert(cards[1].children[1].textContent === 'Every mix.', 'description missing');
+        assert(cards[0].children[2].textContent === 'Needs a wordlist: choose one under Attack.',
+            cards[0].children[2].textContent);
+        assert(/1\.0 GH\/s/.test(byId('profiles-note').textContent), byId('profiles-note').textContent);
+    },
+    async profiles_speed_unknown_offers_measure() {
+        setupProfiles({ hps: null, total_phrase: null });
+        await sandbox.refreshProfiles();
+        assert(!byId('btn-measure-speed').classList.contains('hidden'), 'measure button hidden');
+        assert(byId('btn-measure-speed').textContent === 'Measure speed', byId('btn-measure-speed').textContent);
+        assert(/speed/.test(byId('profiles-grid').children[1].children[2].textContent), 'no hint on card');
+    },
+    async profiles_need_hashcat() {
+        setupProfiles({ hps: 1e9, total_phrase: 'x' });
+        vm.runInContext("store.engine = 'jtr'", sandbox);
+        await sandbox.refreshProfiles();
+        assert(/hashcat/i.test(byId('profiles-note').textContent), byId('profiles-note').textContent);
+        assert(byId('btn-measure-speed').classList.contains('hidden'), 'measure shown for John');
+    },
+    async profile_use_loads_queue() {
+        setupProfiles({ hps: 1e9, total_phrase: 'x' });
+        await sandbox.refreshProfiles();
+        await sandbox.useProfile('Short brute force');
+        assert(vm.runInContext('queue.steps.length', sandbox) === 1, 'not loaded');
+        assert(vm.runInContext('queue.steps[0].mask', sandbox) === '?a?a', 'wrong step');
+    },
+    async measure_speed_flow() {
+        setupProfiles({ hps: null, total_phrase: null });
+        let args;
+        api.measure_speed = async (m, d) => { args = [m, d]; return { success: true, data: {}, error: null }; };
+        await sandbox.measureSpeed();
+        assert(args && args[0] === '1000' && args[1] === '2', JSON.stringify(args));
+        assert(byId('btn-measure-speed').disabled, 'button not disabled while measuring');
+        sandbox.onHashcatEvent({ type: 'speed_measured', data: { mode: '1000', device: '2', hps: 2.5e6 } });
+        assert(!byId('btn-measure-speed').disabled, 'button stays disabled');
+        assert(toasts.some(([m]) => /2\.5 MH\/s/.test(m)), JSON.stringify(toasts));
+        sandbox.onHashcatEvent({ type: 'speed_measured', data: { mode: '1000', device: '2', hps: null } });
+        assert(toasts.some(([m, k]) => k === 'error'), 'no error toast on failure');
+    },
+    async queue_steps_show_estimates() {
+        vm.runInContext("store.wordlistPath = '/w/r.txt'", sandbox);
+        byId('set-attack-mode').value = '0';
+        sandbox.addToQueue();
+        byId('set-attack-mode').value = '3';
+        byId('mask-input').value = '?d?d';
+        sandbox.addToQueue();
+        setupProfiles({ hps: 1e9, total_phrase: 'about 2 days', steps: [
+            { candidates: 10, seconds: 1, phrase: 'under a minute' },
+            { candidates: 1e15, seconds: 172800, phrase: 'about 2 days' }] });
+        await sandbox.refreshEstimates();
+        const st = byId('queue-list').children[1].children[2].textContent;
+        assert(st === 'waiting · ≈ about 2 days', st);
+        assert(byId('queue-count').textContent === '2 steps · ≈ about 2 days', byId('queue-count').textContent);
     },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {

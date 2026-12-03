@@ -113,11 +113,19 @@ def builtin_ladders(wordlist: str | None, rules: Path | None) -> list[dict]:
 
     best = ("best66.rule", "best64.rule")
     return [
-        {"name": "Quick check", "builtin": True, "steps": [wl()]},
+        {"name": "Quick check", "builtin": True, "steps": [wl()],
+         "description": "Tries each password in your wordlist once. "
+                        "Finds the passwords people use most."},
         {"name": "Common passwords with variations", "builtin": True,
-         "steps": [wl(), wl(*best)]},
-        {"name": "Short brute force", "builtin": True, "steps": [mask("?a" * 6, 6)]},
-        {"name": "Thorough", "builtin": True, "steps": [
+         "steps": [wl(), wl(*best)],
+         "description": "Your wordlist, then each word with common changes "
+                        "such as Password1 or p@ssword."},
+        {"name": "Short brute force", "builtin": True, "steps": [mask("?a" * 6, 6)],
+         "description": "Every mix of letters, digits and symbols, up to 6 characters."},
+        {"name": "Thorough", "builtin": True,
+         "description": "All of the above, a bigger set of changes, words with 4 digits "
+                        "added, then everything up to 7 characters. Can take days.",
+         "steps": [
             wl(), wl(*best), wl("rockyou-30000.rule"),
             mask("?d" * 4, 4, mode="6"), mask("?a" * 7, 7)]},
     ]

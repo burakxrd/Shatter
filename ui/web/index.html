@@ -180,6 +180,23 @@
                         <p id="engine-note" class="engine-note hidden"></p>
                     </div>
 
+                    <!-- Attack profiles -->
+                    <div id="profiles-panel" class="panel">
+                        <div class="panel-head">
+                            <h2 class="panel-title">Attack profiles
+                                <span class="info-tip" tabindex="0" data-tip="Ready-made attack plans. Use loads one into the queue below; Start queue runs it. Times come from this device's measured speed for the hash mode.">i</span>
+                            </h2>
+                            <button id="btn-profiles-toggle" class="btn btn-sm btn-ghost" onclick="toggleProfiles()" aria-expanded="true" aria-controls="profiles-body">Hide</button>
+                        </div>
+                        <div id="profiles-body">
+                            <div class="profiles-note-row">
+                                <p id="profiles-note" class="profiles-note" aria-live="polite"></p>
+                                <button id="btn-measure-speed" class="btn btn-sm hidden" onclick="measureSpeed()" title="Benchmark this hash mode on the selected device (a few seconds)">Measure speed</button>
+                            </div>
+                            <div id="profiles-grid" class="profiles-grid"></div>
+                        </div>
+                    </div>
+
                     <!-- Attack -->
                     <div class="panel">
                         <div class="panel-head"><h2 class="panel-title">Attack</h2></div>

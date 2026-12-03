@@ -253,6 +253,16 @@ class CrackManager:
         self.hc_engine.set_callbacks(on_output, lambda: self._on_engine_done(on_done))
         self.hc_engine.run_benchmark(device_id)
 
+    def run_speed_probe(self, mode: str, device_id: str, on_output: Callable[[str], None],
+                        on_done: Callable[[float | None], None]) -> None:
+        """Benchmark one hash mode for time estimates; on_done gets the H/s or None."""
+        self._activate_engine("hashcat")
+        self.hc_engine.forget_session()
+        eng = self.hc_engine
+        self.hc_engine.set_callbacks(
+            on_output, lambda: self._on_engine_done(lambda: on_done(eng.last_speed)))
+        self.hc_engine.measure_speed(mode, device_id)
+
     def run_restore(self, session_name: str, restore_file_path: str,
                     on_output: Callable[[str], None], on_done: Callable[[], None],
                     on_results: Callable[[list[ResultRow], tuple[int, int]], None] | None = None) -> None:

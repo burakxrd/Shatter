@@ -133,3 +133,9 @@ def test_default_session_name():
     name = aq.default_session_name(datetime(2026, 12, 3, 14, 5, 9))
     assert name == "queue-20261203-140509"
     assert require("session_name", name) == name
+
+
+def test_builtin_ladders_have_plain_descriptions():
+    for l in aq.builtin_ladders(None, None):
+        d = l["description"]
+        assert d and d.endswith(".") and len(d) < 140, l["name"]

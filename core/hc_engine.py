@@ -38,6 +38,8 @@ class HashcatEngine(BaseEngine):
         self._last_restore_file: Path | None = None
         self.last_outfile: Path | None = None
         self.last_hash_file: Path | None = None
+        # H/s from the last measure_speed run.
+        self.last_speed: float | None = None
         # The list model of the current run and the file hashcat reads.
         self.last_hashlist = None
         self.last_input: Path | None = None
@@ -615,6 +617,35 @@ class HashcatEngine(BaseEngine):
         else:
             self._on_output(f"[*] Benchmark exited with code {rc}.\n")
         self._on_done()
+
+    def measure_speed(self, mode: str, device_id: str) -> float | None:
+        """Benchmark one hash mode on one device; H/s, or None if hashcat gave none.
+
+        The result is also kept in last_speed. Callbacks must be set first:
+        lines other than the machine-readable result go to the output.
+        """
+        from core.estimate import parse_benchmark_lines
+        from core.sanitizer import require
+        self._ensure_callbacks()
+        cmd = [str(self._get_hashcat_exe()), "-b", "-m", require("m_value", mode),
+               "-d", require("device", device_id), "--machine-readable"]
+        lines: list[str] = []
+        show = self._on_output
+
+        def capture(line: str) -> None:
+            if parse_benchmark_lines([line]) is not None:
+                lines.append(line)
+            elif line.strip() and not line.startswith("#"):
+                show(line)
+        self.last_speed = None
+        self._on_output = capture
+        try:
+            self._run_hashcat(cmd)
+        finally:
+            self._on_output = show
+        self.last_speed = parse_benchmark_lines(lines)
+        self._on_done()
+        return self.last_speed
 
     def run_restore(
         self,
