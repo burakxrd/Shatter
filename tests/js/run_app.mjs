@@ -658,6 +658,34 @@ const scenarios = {
         assert(byId('hash-mode').value === '1000', `mode ${byId('hash-mode').value}`);
         assert(/NTLM \(m=1000\) · from the first lines/.test(byId('algo-name').textContent), byId('algo-name').textContent);
     },
+    async stale_paste_detection_is_dropped() {
+        let release;
+        api.detect_hash = () => new Promise((r) => { release = () => r({ success: true, error: null, data: {
+            needs_manual_selection: false, m_value: '0', signature: 'hex32', source: 'hash',
+            candidates: [{ mode: '0', name: 'MD5' }] } }); });
+        api.load_hash_file = async () => ({ success: true, error: null, data: { path: '/l/ntlm.txt' } });
+        api.detect_hash_file = async () => ({ success: true, error: null, data: {
+            needs_manual_selection: false, m_value: '1000', signature: 'pwdump', source: 'list',
+            candidates: [{ mode: '1000', name: 'NTLM' }, { mode: '3000', name: 'LM' }] } });
+        const pending = sandbox.detectPasted('5f4dcc3b5aa765d61d8327deb882cf99');
+        await sandbox.loadHashFile();
+        release();
+        await pending;
+        assert(byId('hash-mode').value === '1000', `mode ${byId('hash-mode').value}`);
+        assert(!byId('hashfile-label').classList.contains('hidden'), 'loaded list dropped by a late paste result');
+    },
+    async empty_mode_label_asks() {
+        sandbox.applyDetection({ needs_manual_selection: false, m_value: '0', signature: 'hex32', source: 'hash',
+            candidates: [{ mode: '0', name: 'MD5' }, { mode: '1000', name: 'NTLM' }] });
+        byId('hash-mode').value = '';
+        sandbox.renderCandidates();
+        assert(/Enter the mode/.test(byId('algo-name').textContent), byId('algo-name').textContent);
+    },
+    async paste_label_has_no_list_suffix() {
+        sandbox.applyDetection({ needs_manual_selection: false, m_value: '0', signature: 'hex32', source: 'hash',
+            candidates: [{ mode: '0', name: 'MD5' }, { mode: '1000', name: 'NTLM' }] });
+        assert(byId('algo-name').textContent === 'MD5 (m=0)', byId('algo-name').textContent);
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
         api.stop_crack = async () => ({ success: true, data: {}, error: null });

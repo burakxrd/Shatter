@@ -58,3 +58,15 @@ that finds nothing, with no hint why.
 - Only a chip click is remembered; typing a mode by hand is not (it may be
   a one-off).
 - A list's label adds "· from the first lines".
+
+## Changes after the code review
+
+- A saved mode survives a restart: the saved target is detected with the
+  mode kept, not raced against a timer.
+- A paste detection that finishes after a list was loaded (or the hash
+  cleared) is dropped.
+- pwdump picks are remembered under their own key, not "hex32".
+- A list stops being sampled at the first line that differs.
+- Changing Usernames detects again without clearing a typed mode.
+- Chips are disabled during a run and hidden for John; an empty mode asks
+  for one; "· from the first lines" only for lists.

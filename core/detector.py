@@ -276,13 +276,17 @@ def detect_target(text: str, usernames: str = "auto", remembered: dict | None = 
                 c = candidates(ln)
             found.append(c)
             parts.append(part)
+            if not _same(found[0], c):
+                break   # mixed already: no need to look at the rest
     if any(not _same(found[0], c) for c in found[1:]):
         result["mixed"] = True
         return result
     cands = found[0]
     if not cands:
         return result
-    sig = signature(parts[0])
+    # pwdump picks get their own key: a 32-hex NT field must not decide how
+    # later plain 32-hex hashes are read.
+    sig = "pwdump" if kind == "pwdump" else signature(parts[0])
     result["signature"] = sig
     choice = (remembered or {}).get(sig) if sig else None
     if choice and any(c["mode"] == choice for c in cands):

@@ -101,6 +101,9 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
             r = detector.detect_target(head, str(usernames or "auto"), detector.load_choices())
         except OSError as e:
             return _err(f"Could not read the hash list: {e}")
+        except Exception as e:
+            log.exception("detect_hash_file failed")
+            return _err(f"Detection failed: {e}")
         r = detector.describe(r)
         if r["source"] == "hash":
             r["source"] = "list"   # a one-line file is still a list

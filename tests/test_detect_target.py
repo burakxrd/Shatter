@@ -106,3 +106,21 @@ def test_one_candidate_per_mode():
     c = candidates("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy")
     modes = [x["mode"] for x in c]
     assert modes == sorted(set(modes), key=modes.index) and modes[0] == "3200"
+
+
+def test_pwdump_choice_does_not_touch_plain_hashes():
+    r = detect_target(f"{PW}\n{PW.replace('admin', 'bob')}", "auto")
+    assert r["signature"] == "pwdump"
+    det.remember_choice(r["signature"], "3000")
+    r = detect_target(f"{PW}\n{PW.replace('admin', 'bob')}", "auto", det.load_choices())
+    assert r["m_value"] == "3000"
+    assert detect_target(MD5, "auto", det.load_choices())["m_value"] == "0"
+
+
+def test_mixed_stops_early(monkeypatch):
+    calls = []
+    real = det.candidates
+    monkeypatch.setattr(det, "candidates", lambda h: calls.append(h) or real(h))
+    lines = [MD5, SHA1] + [f"{i:032x}" for i in range(18)]
+    assert detect_target("\n".join(lines), "auto")["mixed"]
+    assert len(calls) == 2

@@ -836,6 +836,7 @@ function setFormLocked(locked) {
     _QUEUE_LOCKABLE_IDS.forEach((id) => { document.getElementById(id).disabled = locked; });
     queue.running = locked;
     renderQueue();
+    renderCandidates();   // chips are off during a run
     document.querySelectorAll('#profiles-grid button').forEach((b) => { b.disabled = locked; });
     // Disable/enable individual inputs
     _LOCKABLE_IDS.forEach((id) => {
@@ -890,7 +891,8 @@ let _detectSeq = 0;
 /** Show a detection result: the picked mode, and the other candidates as chips. */
 function applyDetection(res, { keepMode = false } = {}) {
     const modeEl = document.getElementById('hash-mode');
-    _detection = { signature: res.signature || null, candidates: res.candidates || [] };
+    _detection = { signature: res.signature || null, candidates: res.candidates || [],
+        source: res.source || null };
     if (res.needs_manual_selection) {
         if (!keepMode) modeEl.value = '';
         if (res.mixed) {
@@ -922,12 +924,14 @@ function renderCandidates() {
     const mode = document.getElementById('hash-mode').value.trim();
     const current = cands.find((c) => c.mode === mode);
     if (current) {
-        const list = store.hashFilePath || document.getElementById('hash-input').value.trim().includes('\n');
+        const list = _detection.source === 'list';
         setAlgo(`${candidateLabel(current)}${list ? ' · from the first lines' : ''}`);
     } else if (cands.length && mode) {
         setAlgo(`Mode ${mode} (set by hand)`);
+    } else if (cands.length) {
+        setAlgo('Enter the mode, or pick a type below', true);
     }
-    if (cands.length < 2) {
+    if (cands.length < 2 || effectiveEngine() === 'jtr') {
         box.replaceChildren();
         box.classList.add('hidden');
         return;
@@ -943,6 +947,7 @@ function renderCandidates() {
         b.setAttribute('aria-pressed', String(c.mode === mode));
         b.textContent = candidateLabel(c);
         b.title = `Use mode ${c.mode} (${c.name}); Shatter remembers it for this format`;
+        b.disabled = isCracking;
         b.onclick = () => pickCandidate(c.mode);
         return b;
     }));
@@ -1002,10 +1007,11 @@ document.getElementById('usernames-seg').addEventListener('click', (e) => {
     updateUsernamesUI();
     store.save();
     // How lines are read changes which part is the hash: detect again.
+    const pasted = document.getElementById('hash-input').value.trim();
     if (store.hashFilePath) {
-        detectHashFile();
-    } else if (document.getElementById('hash-input').value.trim().includes('\n')) {
-        document.getElementById('hash-input').dispatchEvent(new Event('input'));
+        detectHashFile({ keepMode: true });
+    } else if (pasted) {
+        detectPasted(pasted, { keepMode: true });
     }
 });
 
@@ -1027,23 +1033,35 @@ document.getElementById('hash-input').addEventListener('input', (e) => {
         setAlgo(ALGO_EMPTY);
         _detection = { signature: null, candidates: [] };
         renderCandidates();
-        if (_hashDetectTimer) clearTimeout(_hashDetectTimer);
+        cancelDetection();
         _lastManualWarningShown = false;
         store.save();   // also refreshes the command panel and estimates
         return;
     }
 
     if (_hashDetectTimer) clearTimeout(_hashDetectTimer);
-    _hashDetectTimer = setTimeout(async () => {
-        const res = await bridge.detectHash(val, store.usernames);
-        if (!res) return;
-        applyDetection(res);
-        store.hashFilePath = null;
-        document.getElementById('hashfile-label').classList.add('hidden');
-        updateEngineUI();
-        store.save();
-    }, 300);
+    _hashDetectTimer = setTimeout(() => detectPasted(val), 300);
 });
+
+/** Detect pasted text. Any newer detection (paste, file, clear) wins. */
+async function detectPasted(val, { keepMode = false } = {}) {
+    _hashDetectTimer = null;
+    const seq = ++_detectSeq;
+    const res = await bridge.detectHash(val, store.usernames);
+    if (seq !== _detectSeq || !res) return;
+    store.hashFilePath = null;
+    document.getElementById('hashfile-label').classList.add('hidden');
+    applyDetection(res, { keepMode });
+    updateEngineUI();
+    store.save();
+}
+
+/** Drop a pending or running detection (a file was loaded, or the hash cleared). */
+function cancelDetection() {
+    if (_hashDetectTimer) clearTimeout(_hashDetectTimer);
+    _hashDetectTimer = null;
+    _detectSeq++;
+}
 
 function showHashFile(path) {
     const lbl = document.getElementById('hashfile-label');
@@ -1063,6 +1081,7 @@ function setPayloadValue(id, path) {
 }
 
 function clearHash() {
+    cancelDetection();
     document.getElementById('hash-input').value = '';
     setAlgo(ALGO_EMPTY);
     _detection = { signature: null, candidates: [] };
@@ -1092,6 +1111,7 @@ async function loadHashFile() {
     const res = await bridge.loadHashFile();
     setButtonLoading(btn, false);
     if (res && res.path) {
+        cancelDetection();
         store.hashFilePath = res.path;
         store.engineHint = null;
         document.getElementById('hash-input').value = '';
@@ -2459,17 +2479,10 @@ window.addEventListener('pywebviewready', async function () {
         // Trigger mode UI update
         document.getElementById('set-attack-mode').dispatchEvent(new Event('change'));
         // Trigger hash detect UI update (for the algorithm label only)
+        // Detect the saved target for its label and chips; the saved mode stays.
         if (cfg.hash && !cfg.hash_file_path) {
-            const savedMode = cfg.m_value || document.getElementById('hash-mode').value;
-            document.getElementById('hash-input').dispatchEvent(new Event('input'));
-            // Restore the saved mode after detection overwrites it
-            // (detection runs on a 300ms timer, so we restore after it)
-            setTimeout(() => {
-                if (savedMode) {
-                    document.getElementById('hash-mode').value = savedMode;
-                }
-                renderCandidates();
-            }, 400);
+            autoGrowHash();
+            detectPasted(cfg.hash.trim(), { keepMode: true });
         } else if (cfg.hash_file_path) {
             detectHashFile({ keepMode: true });
         }

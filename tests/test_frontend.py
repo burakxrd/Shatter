@@ -64,6 +64,9 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
     "candidates_mixed_list_asks",
     "candidates_keep_saved_mode",
     "hash_file_detected_from_first_lines",
+    "stale_paste_detection_is_dropped",
+    "empty_mode_label_asks",
+    "paste_label_has_no_list_suffix",
     "stop_shows_toast",
 ])
 def test_app_js(scenario):
