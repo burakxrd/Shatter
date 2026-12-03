@@ -98,19 +98,25 @@ jobs:
           cd dist
           ./Shatter-*-x86_64.AppImage --appimage-extract > /dev/null
           export XDG_DATA_HOME="$RUNNER_TEMP/data"
-          # A bare Xvfb (no auth) so the screenshot below can connect to it.
+          # A bare Xvfb (no auth) so the screenshot can connect to it.
           Xvfb :99 -screen 0 1280x900x24 &
           sleep 2
           export DISPLAY=:99
-          timeout 25 squashfs-root/AppRun > app.log 2>&1 &
-          pid=$!
-          sleep 20
-          import -window root "$RUNNER_TEMP/linux-smoke.png" || true
-          wait "$pid" || status=$?
-          cat app.log
-          if grep -q Traceback app.log; then echo "Python error during start"; exit 1; fi
-          # timeout ends a still-running app with 124: that is the pass.
-          if [ "${status:-0}" != "124" ]; then echo "The app exited early (status ${status:-0})"; exit 1; fi
+          smoke() {  # smoke <name> [VAR=value...]: start, screenshot, check
+            env "${@:2}" timeout 25 squashfs-root/AppRun > "app-$1.log" 2>&1 &
+            local pid=$! status=0
+            sleep 20
+            xwininfo -root -tree | grep -i shatter || echo "no Shatter window"
+            import -window root "$RUNNER_TEMP/linux-smoke-$1.png" || true
+            wait "$pid" || status=$?
+            cat "app-$1.log"
+            if grep -q Traceback "app-$1.log"; then echo "Python error during start"; return 1; fi
+            # timeout ends a still-running app with 124: that is the pass.
+            if [ "$status" != "124" ]; then echo "The app exited early (status $status)"; return 1; fi
+          }
+          smoke default
+          smoke no-dmabuf WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1
+          echo "--- shatter.log"; cat "$XDG_DATA_HOME/shatter/temp/shatter.log" || true
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -121,8 +127,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: linux-smoke-screenshot
-          path: ${{ runner.temp }}/linux-smoke.png
+          name: linux-smoke-screenshots
+          path: ${{ runner.temp }}/linux-smoke-*.png
           if-no-files-found: ignore
 
   publish:
