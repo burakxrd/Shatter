@@ -110,10 +110,13 @@ def main() -> None:
 
     icon = BUNDLE_DIR / "assets" / "Shatter.png"
 
-    # Start webview loop (blocks until closed). The icon applies to the
-    # GTK window; the Windows build takes it from Shatter.exe.
+    # Start webview loop (blocks until closed). The PNG icon is for the GTK
+    # window only: on Windows pywebview opens it as System.Drawing.Icon,
+    # which rejects a PNG and ends the app; there the window takes the
+    # icon embedded in Shatter.exe.
+    use_icon = sys.platform.startswith("linux") and icon.is_file()
     webview.start(debug="--debug" in sys.argv,
-                  icon=str(icon) if icon.is_file() else None)
+                  icon=str(icon) if use_icon else None)
 
 if __name__ == "__main__":
     main()
