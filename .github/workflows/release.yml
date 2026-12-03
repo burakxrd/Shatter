@@ -112,14 +112,18 @@ jobs:
             xwininfo -root -tree | grep -i shatter || echo "no Shatter window"
             ps -eo pid,args | grep -i "webkit\|shatter" | grep -v grep || true
             import -window root "$RUNNER_TEMP/linux-smoke-$1.png" || true
+            # pywebview keeps the page invisible until it loads: a one-colour
+            # screen means WebKit never rendered it.
+            colours=$(identify -format %k "$RUNNER_TEMP/linux-smoke-$1.png" 2>/dev/null || echo 0)
             wait "$pid" || status=$?
             cat "app-$1.log"
             if grep -q Traceback "app-$1.log"; then echo "Python error during start"; return 1; fi
             # timeout ends a still-running app with 124: that is the pass.
             if [ "$status" != "124" ]; then echo "The app exited early (status $status)"; return 1; fi
+            if [ "$colours" -lt 16 ]; then echo "The window stayed blank"; return 1; fi
+            echo "OK: $1 started and rendered ($colours colours)"
           }
-          smoke appimage squashfs-root/AppRun || true
-          smoke source "python ../shatter.pyw" || true
+          smoke appimage squashfs-root/AppRun
           echo "--- shatter.log"; cat "$XDG_DATA_HOME/shatter/temp/shatter.log" || true
       - uses: actions/upload-artifact@v4
         with:
