@@ -1,4 +1,5 @@
 import logging
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -40,6 +41,9 @@ class HashcatEngine(BaseEngine):
         # The list model of the current run and the file hashcat reads.
         self.last_hashlist = None
         self.last_input: Path | None = None
+        # How the last run_crack ended: "finished" (exit 0), "exhausted"
+        # (exit 1), "stopped", "saved" (Save & exit) or "failed".
+        self.last_outcome: str = "failed"
 
     def forget_session(self) -> None:
         """Drop the last run's session so a later John run or benchmark does
@@ -283,7 +287,12 @@ class HashcatEngine(BaseEngine):
         # named after the session actually picked, so a kept checkpoint's files
         # (referenced by its .restore argv) are never shared or overwritten.
         file_id = self._last_session or self.UNNAMED_ID
-        self.last_outfile = self.outfile_path(file_id)
+        # A queue gives each step its own outfile, so a step never deletes
+        # what an earlier step found.
+        suffix = settings.get("outfile_suffix") or ""
+        if suffix and not re.fullmatch(r"_s\d{1,3}", suffix):
+            raise ValueError(f"Invalid outfile suffix: {suffix}")
+        self.last_outfile = self.outfile_path(file_id + suffix)
         cmd += ["--outfile", str(self.last_outfile), "--outfile-format", "1,2"]
 
         # The user's list file goes to hashcat as is when hashcat can read it
@@ -505,6 +514,7 @@ class HashcatEngine(BaseEngine):
         """Run a hashcat crack.  Callbacks must be set via set_callbacks() first."""
         from core.sanitizer import require
         self._ensure_callbacks()
+        self.last_outcome = "failed"
 
         hash_file_path = settings.get("hash_file_path")
         original = Path(require("path", hash_file_path)) if hash_file_path else None
@@ -539,6 +549,12 @@ class HashcatEngine(BaseEngine):
             self._last_session = None
             self._last_restore_file = None
 
+        if stopped:
+            self.last_outcome = "stopped"
+        elif self._checkpointed():
+            self.last_outcome = "saved"
+        elif rc in (0, 1):
+            self.last_outcome = "finished" if rc == 0 else "exhausted"
         self._on_output(f"\n{'─' * 60}\n")
         if msg := self._hashcat_exit_message(rc, stopped, self._checkpointed()):
             self._on_output(msg)

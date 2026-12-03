@@ -1,9 +1,13 @@
 import logging
 import re
+from datetime import datetime
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import core.hc_engine as hc_module
+from core.attack_queue import (STEP_KEYS, QueueFile, default_session_name,
+                               queue_file_path, step_label, step_problem)
 from core.hc_engine import HashcatEngine
 from core.hashlist import JOHN_LABEL, HashList, load_hashlist
 from core.jtr_engine import JtrEngine
@@ -375,6 +379,175 @@ class CrackManager:
             self.jtr_engine.run_crack(hash_value, mode, settings)
         else:
             self.hc_engine.run_crack(hash_value, m_value, settings)
+
+    # ------------------------------------------------------------------ #
+    # Attack queue                                                         #
+    # ------------------------------------------------------------------ #
+
+    QUEUE_NEEDS_HASHCAT = ("[!] The attack queue needs hashcat. John runs its own order "
+                           "(single, wordlist, incremental) in one run.\n")
+
+    def run_queue(
+        self,
+        hash_value: str,
+        m_value: str,
+        settings: dict,
+        steps: list[dict],
+        on_output: Callable[[str], None],
+        on_done: Callable[[], None],
+        on_results: Callable[[list[ResultRow], tuple[int, int]], None] | None = None,
+        on_step: Callable[[int, str, int], None] | None = None,
+    ) -> None:
+        """Run the steps one after another on the same target, with hashcat.
+
+        Blocking: called on the API's worker thread, like run_crack.
+        """
+        try:
+            queue = self._new_queue(hash_value, m_value, settings, steps, on_output)
+        except ValueError as e:
+            on_output(f"[!] {e}\n")
+            self._starting = False
+            on_done()
+            return
+        if queue is None:
+            self._starting = False
+            on_done()
+            return
+        self._activate_engine("hashcat")
+        self.hc_engine.forget_session()
+        try:
+            hl = self.hc_engine.prepare_input(hash_value, m_value, queue.settings)
+        except (OSError, ValueError) as e:
+            on_output(f"[!] Could not read the hash list: {e}\n")
+            self._starting = False
+            on_done()
+            return
+        self._start_results(hl, on_results)
+        self._queue_loop(queue, 0, on_output, on_done, on_step, pre_check=True)
+
+    def _new_queue(self, hash_value: str, m_value: str, settings: dict,
+                   steps: list[dict], on_output: Callable[[str], None]) -> QueueFile | None:
+        """The queue record for a new run, or None (refused, message printed)."""
+        from core.sanitizer import require
+        if settings.get("engine") == "jtr":
+            on_output(self.QUEUE_NEEDS_HASHCAT)
+            return None
+        if not steps:
+            on_output("[!] The queue is empty.\n")
+            return None
+        for i, step in enumerate(steps, 1):
+            if problem := step_problem(step):
+                on_output(f"[!] Step {i} {problem}.\n")
+                return None
+        session = settings.get("session_name") or default_session_name(datetime.now())
+        if session == HashcatEngine.DEFAULT_SESSION:
+            session = default_session_name(datetime.now())
+        require("session_name", session)
+        if (hc_module.SESSIONS_DIR / f"{session}.restore").exists():
+            on_output(f'[!] Session "{session}" already has a saved checkpoint. '
+                      "Restore it or choose another session name.\n")
+            return None
+        if queue_file_path(session).exists():
+            on_output(f'[!] "{session}" already has a saved queue. Restore it, '
+                      "or choose another session name.\n")
+            return None
+        run_settings = {k: v for k, v in settings.items() if k not in STEP_KEYS}
+        run_settings["session_name"] = session
+        potfile = None
+        if run_settings.pop("disable_potfile", False):
+            # Later steps must skip what earlier steps cracked, without
+            # touching the user's potfile: the queue keeps a potfile of its own.
+            potfile = str(hc_module.SESSIONS_DIR / f"{session}.pot")
+            run_settings["potfile_path"] = potfile
+        return QueueFile(session=session, steps=[dict(s) for s in steps],
+                         states=["waiting"] * len(steps), cracked=[0] * len(steps),
+                         current=0, hash_value=hash_value, m_value=m_value,
+                         settings=run_settings, rows=[], potfile=potfile)
+
+    def _queue_loop(self, queue: QueueFile, start: int, on_output, on_done, on_step,
+                    pre_check: bool = False, first_run: Callable[[], None] | None = None) -> None:
+        """Run queue.steps from start; the collector is already set up.
+
+        first_run, when given, runs the first step instead of a fresh
+        run_crack (Restore resumes it from hashcat's .restore).
+        """
+        eng = self.hc_engine
+        saved = False
+
+        def step_state(i: int, state: str) -> None:
+            queue.states[i] = state
+            if on_step:
+                try:
+                    on_step(i, state, queue.cracked[i])
+                except Exception as e:
+                    log.error("on_step callback raised: %s", e)
+
+        def skip_rest(i: int) -> None:
+            for j in range(i, len(queue.steps)):
+                step_state(j, "skipped")
+
+        try:
+            eng.set_callbacks(self._wrap_output(on_output, "hashcat"), lambda: None)
+            if pre_check:
+                self._potfile_check(eng, queue.m_value, queue.settings)
+                if self._collector.all_cracked:
+                    on_output("[+] Everything is already cracked (from the potfile).\n")
+                    skip_rest(start)
+                    return
+            for i in range(start, len(queue.steps)):
+                queue.current = i
+                self._collector.step = i + 1
+                step_state(i, "running")
+                on_output("─" * 60 + "\n")
+                on_output(f"[*] Queue step {i + 1} of {len(queue.steps)}: "
+                          f"{step_label(queue.steps[i])}\n")
+                restore = hc_module.SESSIONS_DIR / f"{queue.session}.restore"
+                settings = {**queue.settings, **queue.steps[i], "outfile_suffix": f"_s{i + 1}"}
+                try:
+                    if first_run is not None and i == start:
+                        first_run()
+                    else:
+                        # A finished step's .restore is this queue's own; hashcat
+                        # would refuse the next step's run for it.
+                        if i > start:
+                            restore.unlink(missing_ok=True)
+                        eng.run_crack(queue.hash_value, queue.m_value, settings)
+                    outcome = eng.last_outcome
+                except Exception as e:
+                    on_output(f"[!] {e}\n")
+                    outcome = "failed"
+                self.tail_outfile()
+                self._potfile_check(eng, queue.m_value, settings, post_run=True)
+                queue.rows = [r.to_dict() for r in self._collector.rows]
+                queue.cracked[i] = sum(1 for r in self._collector.rows if r.step == i + 1)
+                if outcome == "saved":
+                    queue.save(queue_file_path(queue.session))
+                    saved = True
+                    on_output(f"[*] Queue saved: step {i + 1} of {len(queue.steps)}. "
+                              f"Restore it with {queue.session}.queue.json.\n")
+                    return
+                if outcome in ("stopped", "failed"):
+                    step_state(i, outcome if outcome == "failed" else "waiting")
+                    if outcome == "failed":
+                        on_output(f"[!] Step {i + 1} failed: the queue stops here.\n")
+                    return
+                step_state(i, "done")
+                if self._collector.all_cracked:
+                    on_output("[+] Everything is cracked: the queue ends here.\n")
+                    skip_rest(i + 1)
+                    return
+        finally:
+            if not saved:
+                queue_file_path(queue.session).unlink(missing_ok=True)
+                if queue.potfile:
+                    Path(queue.potfile).unlink(missing_ok=True)
+                (hc_module.SESSIONS_DIR / f"{queue.session}.restore").unlink(missing_ok=True)
+            self._collector.step = None
+            self._starting = False
+            try:
+                on_done()
+            except Exception as e:
+                log.error("on_done callback raised: %s", e)
 
     def _on_engine_done(
         self,
