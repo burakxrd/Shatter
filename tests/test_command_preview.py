@@ -198,3 +198,20 @@ def test_failure_drops_notes(mgr):
     steps = [{"attack_mode": "0", "wordlist": "/w/a"}, {"attack_mode": "0", "wordlist": "/w/\x00bad"}]
     r = preview(mgr, MD5, "0", S(), steps)
     assert r["commands"] == [] and r["error"] and r["notes"] == []
+
+
+def test_big_list_format_read_from_every_line(mgr, tmp_path, monkeypatch):
+    """A big list whose later lines break the user:hash pattern is plain, as at Start."""
+    import core.command_preview as cp
+    monkeypatch.setattr(cp, "_FULL_READ_LIMIT", 100)
+    monkeypatch.setattr(cp, "_SAMPLE_LINES", 3)
+    lst = tmp_path / "big.txt"
+    lst.write_text("".join(f"user{i}:{MD5}\n" for i in range(5)) + f"{MD5}\n")
+    from core.hashlist import load_hashlist
+    real = load_hashlist(lst.read_text(), "0")
+    assert real.kind == "plain"
+    (c,) = preview(mgr, "", "0", S(hash_file_path=str(lst)))["commands"]
+    assert "--username" not in c["argv"] and str(lst) in c["argv"]
+    lst.write_text("".join(f"user{i}:{MD5}\n" for i in range(6)))
+    (c,) = preview(mgr, "", "0", S(hash_file_path=str(lst)))["commands"]
+    assert "--username" in c["argv"]

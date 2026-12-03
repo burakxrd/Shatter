@@ -12,11 +12,11 @@ import shlex
 import sys
 from pathlib import Path
 
-from core.hashlist import HashList, john_input_path, load_hashlist
+from core.hashlist import HashList, john_input_path, load_hashlist, scan_kind
 
 _WINDOWS = sys.platform == "win32"
 
-# A list file bigger than this is sampled: only its kind matters here.
+# A list file bigger than this is scanned for its format, not loaded.
 _FULL_READ_LIMIT = 20 * 1024 * 1024
 _SAMPLE_LINES = 10_000
 
@@ -142,24 +142,47 @@ def _john_parts(argv: list[str], target: Path) -> list[dict]:
     return parts
 
 
+class _ScannedList(HashList):
+    """A big list's format, scanned from every line; entries are a sample."""
+    def __init__(self, kind: str, colon: bool, sample: HashList) -> None:
+        super().__init__(kind=kind, entries=sample.entries,
+                         needs_username=kind in ("user", "shadow"))
+        self._colon = colon
+
+    @property
+    def has_colon_hashes(self) -> bool:
+        # A plain list's hash is its whole line.
+        return self._colon if self.kind == "plain" else super().has_colon_hashes
+
+
+_scan_cache: dict[tuple, tuple[str, bool]] = {}
+
+
 def _load_target(hash_value: str, mode: str | None, settings: dict,
                  notes: list[str]) -> tuple[HashList, Path | None]:
-    """The run's list model, read the cheap way, and the user's list file."""
+    """The run's list model and the user's list file.
+
+    A big list is not loaded: its format is scanned from every line (cached
+    by path, size and mtime), as load_hashlist detects it at Start.
+    """
+    usernames = settings.get("usernames") or "auto"
     path = settings.get("hash_file_path")
     if not path:
-        return load_hashlist(hash_value, mode, settings.get("usernames") or "auto"), None
+        return load_hashlist(hash_value, mode, usernames), None
     from core.sanitizer import require
     original = Path(require("path", path))
-    if original.stat().st_size <= _FULL_READ_LIMIT:
+    st = original.stat()
+    if st.st_size <= _FULL_READ_LIMIT:
         text = original.read_text(encoding="utf-8-sig", errors="replace")
-    else:
-        lines = []
+        return load_hashlist(text, mode, usernames), original
+    key = (str(original), st.st_size, st.st_mtime_ns, mode, usernames)
+    if key not in _scan_cache:
         with open(original, "r", encoding="utf-8-sig", errors="replace") as f:
-            for _, line in zip(range(_SAMPLE_LINES), f):
-                lines.append(line)
-        text = "".join(lines)
-        notes.append("The list's format was read from its first lines.")
-    return load_hashlist(text, mode, settings.get("usernames") or "auto"), original
+            _scan_cache[key] = scan_kind(f, mode, usernames)
+    kind, colon = _scan_cache[key]
+    with open(original, "r", encoding="utf-8-sig", errors="replace") as f:
+        sample = "".join(line for _, line in zip(range(_SAMPLE_LINES), f))
+    return _ScannedList(kind, colon, load_hashlist(sample, mode, "no")), original
 
 
 def _pasted(hl: HashList) -> str:

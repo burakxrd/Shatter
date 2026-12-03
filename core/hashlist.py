@@ -98,6 +98,35 @@ def _detect(lines: list[str], mode: str | None) -> str:
     return "plain"
 
 
+def scan_kind(lines, mode: str | None, usernames: str = "auto") -> tuple[str, bool]:
+    """(kind, any line has ':') for a stream of lines, without keeping them.
+
+    Same answer as load_hashlist's detection, for lists too big to load.
+    """
+    pwdump = shadow = user = True
+    colon = seen = False
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            continue
+        seen = True
+        colon = colon or ":" in line
+        pwdump = pwdump and bool(_PWDUMP.match(line))
+        shadow = shadow and bool(_SHADOW.match(line))
+        user = user and _looks_like_user_line(line)
+    if usernames == "yes":
+        return "user", colon
+    if usernames == "no" or not seen:
+        return "plain", colon
+    if pwdump:
+        return "pwdump", colon
+    if shadow:
+        return "shadow", colon
+    if (mode or "") not in _COLON_MODES and user:
+        return "user", colon
+    return "plain", colon
+
+
 def load_hashlist(text: str, mode: str | None, usernames: str = "auto") -> HashList:
     """Build the list model from pasted text or a list file's content.
 

@@ -929,6 +929,7 @@ document.getElementById('hash-input').addEventListener('input', (e) => {
         setAlgo(ALGO_EMPTY);
         if (_hashDetectTimer) clearTimeout(_hashDetectTimer);
         _lastManualWarningShown = false;
+        store.save();   // also refreshes the command panel and estimates
         return;
     }
 
