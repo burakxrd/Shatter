@@ -12,7 +12,7 @@ function makeEl(id) {
     const classes = new Set();
     const el = {
         id, value: '', textContent: '', innerHTML: '', disabled: false,
-        dataset: {}, style: {}, children: [],
+        dataset: {}, style: {}, children: [], attrs: {},
         classList: {
             add: (...c) => c.forEach((x) => classes.add(x)),
             remove: (...c) => c.forEach((x) => classes.delete(x)),
@@ -24,6 +24,13 @@ function makeEl(id) {
             },
         },
     };
+    // Child tracking for the results table scenarios.
+    el.append = (...n) => { el.children.push(...n); };
+    el.appendChild = (n) => { el.children.push(n); return n; };
+    el.prepend = (...n) => { el.children.unshift(...n); };
+    el.replaceChildren = (...n) => { el.children = [...n]; };
+    el.setAttribute = (k, v) => { el.attrs[k] = String(v); };
+    el.getAttribute = (k) => el.attrs[k] ?? null;
     return new Proxy(el, {
         get(t, p) {
             if (p in t) return t[p];
@@ -70,6 +77,11 @@ vm.runInContext('showToast = (m, k) => __toasts.push([m, k]);', Object.assign(sa
 
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 
+function row(account, password) {
+    return { account, hash: '8846f7eaee8fb117ad06bdd830b7586c', password,
+             empty: password === '', source: 'run' };
+}
+
 const scenarios = {
     // The backend refuses a second download while one is running. The button
     // must come back instead of spinning forever (Windows test, step 2).
@@ -105,14 +117,63 @@ const scenarios = {
         assert(byId('cracked-password-display').textContent !== 'password',
             'revealed a potfile entry although the potfile is disabled');
     },
-    // The potfile reveal still works when the potfile is in use.
-    async potfile_used_when_enabled() {
-        byId('set-disable-potfile').checked = false;
-        byId('hash-input').value = '5f4dcc3b5aa765d61d8327deb882cf99';
-        api.get_potfile = async () => ({ success: true, error: null,
-            data: [{ hash: '5f4dcc3b5aa765d61d8327deb882cf99', password: 'password' }] });
+    // Two or more rows: the results table, newest first, with the count.
+    async result_rows_render_table() {
+        sandbox.resetResults();
+        sandbox.addResultRows({ rows: [row('admin', 'password'), row('bob', 'password')],
+            cracked: 2, total: 3, accounts: true });
+        assert(byId('results-body').children.length === 2, 'expected two table rows');
+        assert(byId('results-count').textContent === '2 of 3 cracked',
+            `count: ${byId('results-count').textContent}`);
+        assert(!byId('results-panel').classList.contains('hidden'), 'results panel hidden');
+        assert(byId('results-body').children[0].children[0].textContent === 'bob', 'newest row not on top');
+    },
+    // One account: the big reveal, fed by the same event; no table.
+    async single_row_uses_reveal() {
+        sandbox.resetResults();
+        sandbox.addResultRows({ rows: [row(null, 'hunter2')], cracked: 1, total: 1, accounts: false });
         await sandbox.onCrackDone();
-        assert(byId('cracked-password-display').textContent === 'password', 'potfile reveal missing');
+        assert(byId('cracked-password-display').textContent === 'hunter2', 'reveal missing');
+        assert(byId('results-panel').classList.contains('hidden'), 'table shown for one account');
+    },
+    // An empty password is shown as (empty) and copied as an empty string.
+    async empty_password_reveal() {
+        sandbox.resetResults();
+        let copied = null;
+        sandbox.navigator.clipboard.writeText = async (t) => { copied = t; };
+        sandbox.addResultRows({ rows: [{ ...row(null, ''), empty: true }], cracked: 1, total: 1, accounts: false });
+        await sandbox.onCrackDone();
+        assert(byId('cracked-password-display').textContent === '(empty)', 'empty not labelled');
+        await sandbox.copyPassword();
+        assert(copied === '', `copied ${JSON.stringify(copied)}`);
+    },
+    async filter_hides_rows() {
+        sandbox.resetResults();
+        sandbox.addResultRows({ rows: [row('admin', 'x'), row('bob', 'y')], cracked: 2, total: 2, accounts: true });
+        byId('results-filter').value = 'bob';
+        sandbox.renderResultRows();
+        assert(byId('results-body').children.length === 1, 'filter did not hide rows');
+    },
+    async hash_field_grows_on_paste() {
+        const f = byId('hash-input');
+        f.value = 'aaa\nbbb\nccc';
+        sandbox.autoGrowHash();
+        assert(f.rows === 3, `rows ${f.rows}`);
+        assert(!byId('usernames-field').classList.contains('hidden'), 'usernames choice hidden for a list');
+        f.value = Array.from({ length: 20 }, (_, i) => `h${i}`).join('\n');
+        sandbox.autoGrowHash();
+        assert(f.rows === 8, `rows capped: ${f.rows}`);
+        f.value = 'aaa';
+        sandbox.autoGrowHash();
+        assert(f.rows === 1 && byId('usernames-field').classList.contains('hidden'), 'did not shrink back');
+    },
+    // Row data is set as text, never parsed as HTML.
+    async password_html_is_not_parsed() {
+        sandbox.resetResults();
+        sandbox.addResultRows({ rows: [row('a', '<b>x</b>'), row('b', 'y')], cracked: 2, total: 2, accounts: true });
+        const cells = byId('results-body').children[1].children;
+        assert(cells[2].textContent === '<b>x</b>', 'password text changed');
+        assert(cells.every((c) => !c.innerHTML), 'a cell used innerHTML');
     },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {

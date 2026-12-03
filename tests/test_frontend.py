@@ -20,7 +20,12 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
     "cancel_visible_right_after_click",
     "cancel_names_the_tool",
     "potfile_ignored_when_disabled",
-    "potfile_used_when_enabled",
+    "result_rows_render_table",
+    "single_row_uses_reveal",
+    "empty_password_reveal",
+    "filter_hides_rows",
+    "hash_field_grows_on_paste",
+    "password_html_is_not_parsed",
     "stop_shows_toast",
 ])
 def test_app_js(scenario):

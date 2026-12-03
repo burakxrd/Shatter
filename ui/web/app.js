@@ -112,6 +112,13 @@ class TerminalManager {
                 this._updateStat('log-recovered', `${d.found}/${d.total}`);
                 break;
 
+            case 'result_rows':
+                addResultRows(d);
+                // A log card per row, capped so a big list does not flood the log.
+                d.rows.slice(0, 20).forEach((r) => this._addCrackedCard(
+                    r.account || shortHash(r.hash), r.empty ? '(empty)' : r.password));
+                break;
+
             case 'hash_cracked':
                 if (this._crackedPasswords.has(d.password)) {
                     break; // deduplicate
@@ -416,6 +423,7 @@ class SettingsStore {
         this.jtrPath = null;
         this.engine = 'auto';      // 'auto' | 'hashcat' | 'jtr'
         this.engineHint = null;    // 'jtr' when the hash came from a *2john tool
+        this.usernames = 'auto';   // 'auto' | 'yes' | 'no' (hash lists only)
     }
 
     /** Collect current form state into a settings object. */
@@ -441,6 +449,7 @@ class SettingsStore {
             engine: this.engine,
             engine_hint: this.engineHint,
             jtr_format: document.getElementById('jtr-format').value.trim(),
+            usernames: this.usernames,
         };
     }
 
@@ -478,6 +487,9 @@ class SettingsStore {
             this.hashFilePath = cfg.hash_file_path;
             showHashFile(this.hashFilePath);
         }
+        if (['auto', 'yes', 'no'].includes(cfg.usernames)) this.usernames = cfg.usernames;
+        updateUsernamesUI();
+        autoGrowHash();
         if (cfg.wordlist2) {
             this.wordlist2Path = cfg.wordlist2;
             setPayloadValue('wordlist2-path', this.wordlist2Path);
@@ -772,6 +784,7 @@ function setFormLocked(locked) {
     });
 
     document.querySelectorAll('#engine-seg button').forEach((b) => { b.disabled = locked; });
+    document.querySelectorAll('#usernames-seg button').forEach((b) => { b.disabled = locked; });
 
     // Lock interactive button groups
     const lockTargets = document.querySelectorAll('[data-lock-group]');
@@ -819,6 +832,37 @@ function setAlgo(text, unknown = false) {
     el.title = text;
     el.classList.toggle('is-unknown', unknown);
 }
+
+// The hash field is one line for one hash and grows when a list is pasted.
+function autoGrowHash() {
+    const el = document.getElementById('hash-input');
+    const lines = el.value.replace(/\s+$/, '').split('\n').length;
+    el.rows = Math.min(Math.max(lines, 1), 8);
+    el.classList.toggle('is-multi', lines > 1);
+    document.getElementById('usernames-field').classList.toggle(
+        'hidden', !(lines > 1 || store.hashFilePath));
+}
+
+function updateUsernamesUI() {
+    document.querySelectorAll('#usernames-seg button').forEach((b) => {
+        b.setAttribute('aria-checked', String(b.dataset.usernames === store.usernames));
+    });
+}
+
+document.getElementById('usernames-seg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-usernames]');
+    if (!b || b.disabled) return;
+    store.usernames = b.dataset.usernames;
+    updateUsernamesUI();
+    store.save();
+});
+
+// Enter does not add lines; lists arrive by paste.
+document.getElementById('hash-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') e.preventDefault();
+});
+
+document.getElementById('hash-input').addEventListener('input', autoGrowHash);
 
 document.getElementById('hash-input').addEventListener('input', (e) => {
     // Typing replaces an extracted hash, so its engine hint no longer applies.
@@ -871,6 +915,7 @@ function showHashFile(path) {
     lbl.append(`Hash list: ${path.split(/[\\/]/).pop()}`);
     lbl.title = path;
     lbl.classList.remove('hidden');
+    autoGrowHash();
 }
 
 function setPayloadValue(id, path) {
@@ -887,6 +932,7 @@ function clearHash() {
     store.hashFilePath = null;
     store.engineHint = null;
     document.getElementById('hashfile-label').classList.add('hidden');
+    autoGrowHash();
     updateEngineUI();
     store.save();
 }
@@ -1061,26 +1107,114 @@ function updateLogsActivity() {
     document.getElementById('logs-activity').classList.toggle('hidden', open || !(isCracking || isBenchmarking));
 }
 
-function showResult(password) {
-    document.getElementById('cracked-password-display').textContent = password;
+let revealPassword = '';
+
+function showResult(password, empty = false) {
+    revealPassword = password;
+    document.getElementById('cracked-password-display').textContent = empty ? '(empty)' : password;
     document.getElementById('copy-label').textContent = 'Copy';
     setRunUI('result');
 }
 
-async function copyPassword() {
-    const pw = document.getElementById('cracked-password-display').textContent;
+async function copyText(text) {
     try {
-        await navigator.clipboard.writeText(pw);
+        await navigator.clipboard.writeText(text);
     } catch (e) {
         // WebKitGTK may refuse the async clipboard; fall back to a selection copy.
         const ta = document.createElement('textarea');
-        ta.value = pw;
+        ta.value = text;
         document.body.appendChild(ta);
         ta.select();
         document.execCommand('copy');
         ta.remove();
     }
+}
+
+async function copyPassword() {
+    await copyText(revealPassword);
     document.getElementById('copy-label').textContent = 'Copied';
+}
+
+// ── Results ──
+
+const results = { rows: [], cracked: 0, total: 0, accounts: false };
+
+function resetResults() {
+    results.rows = [];
+    results.cracked = 0;
+    results.total = 0;
+    results.accounts = false;
+    document.getElementById('results-filter').value = '';
+    renderResultRows();
+}
+
+function addResultRows(d) {
+    results.rows.push(...d.rows);
+    results.cracked = d.cracked;
+    results.total = d.total;
+    results.accounts = !!d.accounts;
+    renderResultRows();
+}
+
+/** One account gets the big reveal at the end; a list gets the table. */
+function isSingleResult() {
+    return results.total <= 1 && results.rows.length <= 1;
+}
+
+function shortHash(h) {
+    return h.length > 26 ? `${h.slice(0, 12)}…${h.slice(-8)}` : h;
+}
+
+function resultCell(text, cls) {
+    const td = document.createElement('td');
+    td.textContent = text;
+    if (cls) td.className = cls;
+    return td;
+}
+
+function renderResultRows() {
+    document.getElementById('results-panel').classList.toggle(
+        'hidden', results.rows.length === 0 || isSingleResult());
+    document.getElementById('results-table').classList.toggle('no-accounts', !results.accounts);
+    document.getElementById('results-count').textContent = results.total
+        ? `${results.cracked} of ${results.total} cracked`
+        : `${results.cracked} cracked`;
+
+    const q = document.getElementById('results-filter').value.trim().toLowerCase();
+    const trs = [];
+    // Newest first
+    for (let i = results.rows.length - 1; i >= 0; i--) {
+        const r = results.rows[i];
+        if (q && ![r.account || '', r.hash, r.password].some((v) => v.toLowerCase().includes(q))) continue;
+        const tr = document.createElement('tr');
+        const hashTd = resultCell(shortHash(r.hash), 'mono');
+        hashTd.title = r.hash;
+        const pwTd = resultCell(r.empty ? '(empty)' : r.password, r.empty ? 'mono is-empty' : 'mono pw');
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-sm btn-ghost';
+        btn.textContent = 'Copy';
+        btn.title = 'Copy password';
+        btn.onclick = () => copyText(r.password);
+        const actTd = document.createElement('td');
+        actTd.className = 'col-act';
+        actTd.append(btn);
+        tr.append(resultCell(r.account || '', 'col-account'), hashTd, pwTd,
+            resultCell(r.source === 'potfile' ? 'potfile' : 'this run', 'col-source'), actTd);
+        trs.push(tr);
+    }
+    document.getElementById('results-body').replaceChildren(...trs);
+}
+
+async function copyAllResults() {
+    const res = await bridge.resultsText();
+    if (!res) return;
+    await copyText(res.text);
+    showToast(`Copied ${results.rows.length} result${results.rows.length === 1 ? '' : 's'}.`, 'success');
+}
+
+async function exportResults(fmt) {
+    const res = await bridge.exportResults(fmt);
+    if (res && res.path) showToast(`Saved to ${res.path.split(/[\\/]/).pop()}.`, 'success');
 }
 
 function dismissReveal() {
@@ -1091,30 +1225,13 @@ window.onCrackDone = async function () {
     isCracking = false;
     setFormLocked(false);
 
-    // Check if we captured any cracked passwords during this session directly from the terminal
-    if (terminal._crackedPasswords && terminal._crackedPasswords.size > 0) {
-        const pwArray = Array.from(terminal._crackedPasswords);
-        showResult(pwArray[pwArray.length - 1]);
+    // The backend's result rows are the only source: one account gets the
+    // big reveal, a list keeps its table.
+    if (results.rows.length === 1 && isSingleResult()) {
+        const r = results.rows[0];
+        showResult(r.password, r.empty);
         return;
     }
-
-    // Check potfile for the big reveal, unless the run was told not to use it:
-    // an older entry would look like this run's result.
-    const targetHash = document.getElementById('hash-input').value.trim();
-    const potfileOff = document.getElementById('set-disable-potfile').checked;
-    if (targetHash && !potfileOff) {
-        const entries = await bridge.getPotfile();
-        if (entries) {
-            const found = entries.find(
-                (e) => e.hash.toLowerCase() === targetHash.toLowerCase()
-            );
-            if (found) {
-                showResult(found.password);
-                return;
-            }
-        }
-    }
-
     setRunUI('idle');
 };
 
@@ -1183,6 +1300,7 @@ async function startCrack() {
     isCracking = true;
     setFormLocked(true);
     resetPauseButton();
+    resetResults();
     setRunUI('running');
 
     // Kept so stopCrack() can wait for it: pywebview runs each JS call on its
@@ -1207,6 +1325,7 @@ async function restoreCrack() {
     isCracking = true;
     setFormLocked(true);
     resetPauseButton();
+    resetResults();
     setRunUI('running');
 
     pendingStart = bridge.restoreCrack(restorePath);
