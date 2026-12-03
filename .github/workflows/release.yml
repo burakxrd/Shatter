@@ -98,10 +98,14 @@ jobs:
           cd dist
           ./Shatter-*-x86_64.AppImage --appimage-extract > /dev/null
           export XDG_DATA_HOME="$RUNNER_TEMP/data"
-          xvfb-run -n 99 -s "-screen 0 1280x900x24" timeout 25 squashfs-root/AppRun > app.log 2>&1 &
+          # A bare Xvfb (no auth) so the screenshot below can connect to it.
+          Xvfb :99 -screen 0 1280x900x24 &
+          sleep 2
+          export DISPLAY=:99
+          timeout 25 squashfs-root/AppRun > app.log 2>&1 &
           pid=$!
           sleep 20
-          DISPLAY=:99 import -window root "$RUNNER_TEMP/linux-smoke.png" || true
+          import -window root "$RUNNER_TEMP/linux-smoke.png" || true
           wait "$pid" || status=$?
           cat app.log
           if grep -q Traceback app.log; then echo "Python error during start"; exit 1; fi
