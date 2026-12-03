@@ -1,0 +1,156 @@
+// js/settings.js — Settings, potfile view, event log shortcuts, device list.
+// Classic script: shares the page's global scope with the other js/ files
+// (index.html loads them in order).
+
+// ── Settings ──
+
+/** Apply tool paths in the backend and keep the paths it actually uses
+ *  (it falls back to auto-discovery when a saved path is invalid). */
+async function applyToolPaths() {
+    const res = await bridge.setToolPaths(store.hcPath || '', store.jtrPath || '');
+    if (!res) return;
+    store.hcPath = res.hc_path || null;
+    store.jtrPath = res.jtr_path || null;
+    store.hcAvailable = !!res.hashcat_available;
+    store.jtrAvailable = !!res.jtr_available;
+    updateEngineUI();
+    document.getElementById('set-hc-path').value = res.hc_path || '';
+    document.getElementById('set-jtr-path').value = res.jtr_path || '';
+    store.save();
+}
+
+async function browseFolder(type) {
+    const res = await bridge.browseFolder();
+    if (res && res.path) {
+        if (type === 'hc') {
+            store.hcPath = res.path;
+            document.getElementById('set-hc-path').value = store.hcPath;
+        } else {
+            store.jtrPath = res.path;
+            document.getElementById('set-jtr-path').value = store.jtrPath;
+        }
+        await applyToolPaths();
+        if (type === 'hc') loadDevices();
+    }
+}
+
+async function downloadTool(tool) {
+    const btn = document.getElementById(`btn-dl-${tool}`);
+    const container = document.getElementById(`dl-progress-${tool}`);
+    const status = document.getElementById(`dl-status-${tool}`);
+    const bar = document.getElementById(`dl-bar-${tool}`);
+    setButtonLoading(btn, true);
+    // Show the row (and its Cancel button) at once: looking up the release
+    // can take a few seconds before the first progress event arrives.
+    if (status) {
+        status.textContent = 'Preparing download…';
+        status.parentElement.classList.remove('is-error');
+    }
+    if (bar) bar.style.width = '0%';
+    if (container) container.classList.remove('hidden');
+
+    const res = tool === 'hashcat' ? await bridge.downloadHashcat() : await bridge.downloadJtr();
+    if (res === null) {
+        // Refused (the error toast is already shown): no callback will come.
+        setButtonLoading(btn, false);
+        if (container) container.classList.add('hidden');
+    }
+    // Otherwise the button stays in loading state until onDownloadDone fires.
+}
+
+async function cancelDownload(tool) {
+    const btn = document.getElementById(`btn-dl-${tool}`);
+    const status = document.getElementById(`dl-status-${tool}`);
+    if (status) status.textContent = 'Cancelling...';
+    await bridge.cancelDownload(tool);
+}
+
+// ── Potfile ──
+
+async function refreshPotfile() {
+    const tbody = document.getElementById('potfile-tbody');
+    const emptyState = document.getElementById('potfile-empty-state');
+
+    tbody.innerHTML = '<tr><td colspan="2" class="dim">Loading…</td></tr>';
+    if (emptyState) emptyState.classList.add('hidden');
+
+    const entries = await bridge.getPotfile();
+    tbody.innerHTML = '';
+
+    if (!entries || entries.length === 0) {
+        // Show empty state
+        if (emptyState) emptyState.classList.remove('hidden');
+        return;
+    }
+
+    if (emptyState) emptyState.classList.add('hidden');
+
+    entries.forEach((e) => {
+        const tr = document.createElement('tr');
+
+        const tdHash = document.createElement('td');
+        tdHash.className = 'dim';
+        tdHash.title = e.hash;
+        tdHash.textContent = e.hash;
+
+        const tdPass = document.createElement('td');
+        tdPass.title = e.password;
+        tdPass.textContent = e.password;
+
+        tr.appendChild(tdHash);
+        tr.appendChild(tdPass);
+        tbody.appendChild(tr);
+    });
+}
+
+async function clearPotfile() {
+    showConfirm(
+        'This deletes the hashcat and John potfiles listed here. Hashcat and John will crack these hashes again from scratch.',
+        async () => {
+            await bridge.clearPotfile();
+            refreshPotfile();
+            showToast('Potfiles cleared.', 'success');
+        },
+        { title: 'Clear potfiles?', confirmLabel: 'Clear potfiles' },
+    );
+}
+
+// ── Terminal Shortcuts ──
+
+function toggleLogs() {
+    terminal.toggle();
+}
+
+function clearTerminal() {
+    terminal.clear(false);
+}
+
+// ── Device Loading ──
+
+async function loadDevices() {
+    const sel = document.getElementById('device-select');
+    if (!store.hcPath) return;
+
+    try {
+        const devices = await bridge.getDevices();
+
+        if (!devices || devices.length === 0) {
+            sel.innerHTML = '<option value="" disabled selected>No devices found</option>';
+            sel.disabled = true;
+            return;
+        }
+
+        sel.disabled = false;
+        sel.replaceChildren(...devices.map((d) => {
+            const opt = document.createElement('option');
+            opt.value = d.id;
+            opt.textContent = d.name;
+            return opt;
+        }));
+        scheduleEstimates();
+    } catch (e) {
+        console.error('Failed to load devices:', e);
+        sel.innerHTML = '<option value="" disabled selected>Failed to load devices</option>';
+        sel.disabled = true;
+    }
+}

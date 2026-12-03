@@ -204,7 +204,7 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         return _ok({"cancelled": True})
 
     # ── Legacy Crack Aliases for JS ──
-    # app.js uses start_crack, restore_crack, is_running
+    # The page (js/run.js) uses start_crack, restore_crack, is_running
     def start_crack(self, settings: dict) -> dict:
         hash_val = settings.get("hash", "")
         m_val = settings.get("m_value", "0")
