@@ -319,6 +319,21 @@ const scenarios = {
         assert(trs[1].children[3].textContent === 'step 2', trs[1].children[3].textContent);
         assert(trs[0].children[3].textContent === 'this run', trs[0].children[3].textContent);
     },
+    // A queue step that runs out is not the end of the run (review C1).
+    async queue_exhausted_step_keeps_running() {
+        api.start_queue = async () => ({ success: true, data: {}, error: null });
+        vm.runInContext("store.hcAvailable = true; store.wordlistPath = '/w/r.txt'", sandbox);
+        byId('hash-input').value = '5f4dcc3b5aa765d61d8327deb882cf99';
+        byId('hash-mode').value = '0';
+        byId('set-attack-mode').value = '0';
+        sandbox.addToQueue();
+        sandbox.addToQueue();
+        await sandbox.startCrack();
+        sandbox.onHashcatEvent({ type: 'status', data: { status: 'Exhausted' } });
+        assert(vm.runInContext('isCracking', sandbox) === true, 'run ended on a step\'s Exhausted');
+        sandbox.onHashcatEvent({ type: 'status', data: { status: 'Stopped' } });
+        assert(vm.runInContext('isCracking', sandbox) === false, 'run did not end on Stopped');
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
         api.stop_crack = async () => ({ success: true, data: {}, error: null });

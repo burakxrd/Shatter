@@ -117,6 +117,7 @@ class TerminalManager {
                 break;
 
             case 'queue_loaded':
+                queueRunning = true;
                 queue.steps = d.steps;
                 queue.states = d.states;
                 queue.cracked = d.cracked;
@@ -602,6 +603,9 @@ const terminal = new TerminalManager(
             }
         },
         onStatusDone: (status) => {
+            // In a queue a step that runs out is followed by the next step;
+            // the backend's final "Stopped" ends the run.
+            if (status === 'Exhausted' && queueRunning) return;
             if (isCracking) {
                 window.onCrackDone();
             }
@@ -1291,6 +1295,7 @@ async function exportResults(fmt) {
 // ── Attack queue ──
 
 const queue = { steps: [], states: [], cracked: [], running: false };
+let queueRunning = false;   // a queue run (or queue restore) is in progress
 const STEP_KEYS = ['attack_mode', 'wordlist', 'wordlist2', 'rules', 'mask',
     'custom_charset_1', 'custom_charset_2', 'custom_charset_3', 'custom_charset_4',
     'increment', 'increment_min', 'increment_max'];
@@ -1531,6 +1536,7 @@ function dismissReveal() {
 
 window.onCrackDone = async function () {
     isCracking = false;
+    queueRunning = false;
     setFormLocked(false);
 
     // The backend's result rows are the only source: one account gets the
@@ -1646,6 +1652,7 @@ async function startQueue(settings, engine) {
     resetResults();
     setRunUI('running');
 
+    queueRunning = true;
     pendingStart = bridge.startQueue(settings, queue.steps);
     const res = await pendingStart;
     pendingStart = null;

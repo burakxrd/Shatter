@@ -153,9 +153,21 @@ class QueueFile:
             raise ValueError(f"Not a Shatter queue file: {path}")
         names = {f.name for f in fields(cls)}
         try:
-            return cls(**{k: v for k, v in data.items() if k in names})
+            q = cls(**{k: v for k, v in data.items() if k in names})
         except TypeError as e:
             raise ValueError(f"Damaged queue file: {path}") from e
+        # These values name files the queue writes and deletes: only the
+        # shapes Shatter itself writes are accepted.
+        from core.sanitizer import validate_cli_arg
+        ok, _ = validate_cli_arg("session_name", q.session if isinstance(q.session, str) else "")
+        if not ok:
+            raise ValueError(f"Damaged queue file (session name): {path}")
+        if q.potfile is not None and Path(q.potfile) != queue_file_path(q.session).with_name(f"{q.session}.pot"):
+            raise ValueError(f"Damaged queue file (potfile): {path}")
+        if (not isinstance(q.steps, list) or len(q.states) != len(q.steps)
+                or len(q.cracked) != len(q.steps) or not 0 <= q.current < len(q.steps)):
+            raise ValueError(f"Damaged queue file (steps): {path}")
+        return q
 
 
 def queue_file_path(session: str) -> Path:

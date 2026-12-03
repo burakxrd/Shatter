@@ -1,5 +1,7 @@
 import json
 import logging
+import os
+import threading
 import shutil
 from pathlib import Path
 
@@ -9,6 +11,10 @@ import core.tool_paths as tool_paths
 log = logging.getLogger(__name__)
 
 CONFIG_FILE = TEMP_DIR / "config.json"
+# Saved attack queues, in a file of their own: the form's autosave rewrites
+# config.json from what the page holds and must not race them.
+LADDERS_FILE = TEMP_DIR / "ladders.json"
+_LADDERS_LOCK = threading.Lock()
 
 from ui.envelope import _ok, _err
 
@@ -35,33 +41,10 @@ class ConfigMixin:
                     })
         return _ok({})
 
-    # Keys kept by the backend; the form's autosave does not send them.
-    _BACKEND_KEYS = ("ladders",)
-
-    @staticmethod
-    def _read_config() -> dict:
-        try:
-            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            return data if isinstance(data, dict) else {}
-        except (OSError, ValueError):
-            return {}
-
-    @staticmethod
-    def _write_config(data: dict) -> None:
-        tmp = CONFIG_FILE.with_name(CONFIG_FILE.name + ".tmp")
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=4)
-        tmp.replace(CONFIG_FILE)
-
     def save_config(self, data: dict) -> dict:
         try:
-            data = dict(data)
-            old = self._read_config()
-            for k in self._BACKEND_KEYS:
-                if k not in data and k in old:
-                    data[k] = old[k]
-            self._write_config(data)
+            with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=4)
             return _ok()
         except Exception as e:
             log.warning("Failed to save config: %s", e)
@@ -71,11 +54,28 @@ class ConfigMixin:
 
     # ── Attack queue ladders ──
 
+    @staticmethod
+    def _read_ladders() -> dict:
+        try:
+            with open(LADDERS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    @staticmethod
+    def _write_ladders(data: dict) -> None:
+        tmp = LADDERS_FILE.with_name(f"{LADDERS_FILE.name}.{os.getpid()}.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, LADDERS_FILE)
+
     def get_ladders(self, wordlist: str | None = None) -> dict:
         """Built-in ladders (with the given wordlist), then the saved ones."""
         from core.attack_queue import builtin_ladders, rules_dir, step_label, step_problem
         ladders = builtin_ladders(wordlist or None, rules_dir(tool_paths.hashcat_dir))
-        saved = self._read_config().get("ladders") or {}
+        with _LADDERS_LOCK:
+            saved = self._read_ladders()
         for name in sorted(saved, key=str.lower):
             ladders.append({"name": name, "builtin": False, "steps": saved[name]})
         for l in ladders:
@@ -96,31 +96,29 @@ class ConfigMixin:
             return _err(f'"{name}" is a built-in ladder: choose another name.')
         if not steps:
             return _err("The queue is empty.")
-        data = self._read_config()
-        ladders = dict(data.get("ladders") or {})
-        if name in ladders and not replace:
-            return _err("exists")
         from core.attack_queue import step_from_settings
-        ladders[name] = [step_from_settings(s) for s in steps]
-        data["ladders"] = ladders
-        try:
-            self._write_config(data)
-        except OSError as e:
-            return _err(str(e))
+        with _LADDERS_LOCK:
+            ladders = self._read_ladders()
+            if name in ladders and not replace:
+                return _err("exists")
+            ladders[name] = [step_from_settings(s) for s in steps]
+            try:
+                self._write_ladders(ladders)
+            except OSError as e:
+                return _err(str(e))
         return _ok()
 
     def delete_ladder(self, name: str) -> dict:
         if name in self._builtin_names():
             return _err("Built-in ladders cannot be deleted.")
-        data = self._read_config()
-        ladders = dict(data.get("ladders") or {})
-        if ladders.pop(name, None) is None:
-            return _err(f'No saved queue named "{name}".')
-        data["ladders"] = ladders
-        try:
-            self._write_config(data)
-        except OSError as e:
-            return _err(str(e))
+        with _LADDERS_LOCK:
+            ladders = self._read_ladders()
+            if ladders.pop(name, None) is None:
+                return _err(f'No saved queue named "{name}".')
+            try:
+                self._write_ladders(ladders)
+            except OSError as e:
+                return _err(str(e))
         return _ok()
 
     def set_tool_paths(self, hc_path: str, jtr_path: str) -> dict:

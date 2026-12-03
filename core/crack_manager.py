@@ -59,6 +59,9 @@ class CrackManager:
         self._collector: ResultCollector | None = None
         self._on_results: Callable[[list[ResultRow], tuple[int, int]], None] | None = None
         self._outfile_override: Path | None = None
+        # Attack queue: running, and Save & exit asked for between steps.
+        self._queue_active = False
+        self._queue_checkpoint = False
         self._tail_path: Path | None = None
         self._tail_pos = 0
 
@@ -291,6 +294,10 @@ class CrackManager:
         return self._active_engine.resume()
 
     def checkpoint(self) -> None:
+        if getattr(self, "_queue_active", False):
+            # Between two steps no hashcat runs to receive the signal: the
+            # queue loop saves before starting the next step.
+            self._queue_checkpoint = True
         self._active_engine.checkpoint()
 
     def mark_starting(self) -> None:
@@ -454,6 +461,17 @@ class CrackManager:
             queue, err = None, str(e)
         else:
             err = f"No saved queue for {path}"
+        if queue is not None:
+            # Restore works on the files the user picked: a renamed or moved
+            # queue would otherwise resume and delete another session's files.
+            p = Path(path)
+            picked = p.name[:-len(".queue.json")] if p.name.endswith(".queue.json") else p.stem
+            if p.parent.resolve() != hc_module.SESSIONS_DIR.resolve():
+                queue, err = None, ("Restore a queue from the sessions folder "
+                                    f"({hc_module.SESSIONS_DIR}), where Save & exit wrote it.")
+            elif picked != queue.session:
+                queue, err = None, (f'This queue was saved as "{queue.session}". Rename its files '
+                                    f'back to {queue.session}.* to restore it.')
         if queue is None:
             on_output(f"[!] {err}\n")
             self._starting = False
@@ -482,6 +500,18 @@ class CrackManager:
             on_output(f"[*] Step {i + 1} had not saved a position yet: "
                       "it starts from the beginning.\n")
         self._queue_loop(queue, i, on_output, on_done, on_step, first_run=first_run)
+
+    def _save_queue(self, queue: QueueFile, on_output, where: str) -> bool:
+        """Write the queue file. True also when writing failed: the step's
+        .restore and the queue potfile are kept so nothing more is lost."""
+        try:
+            queue.save(queue_file_path(queue.session))
+        except OSError as e:
+            on_output(f"[!] Could not save the queue: {e}. Hashcat's checkpoint "
+                      f"{queue.session}.restore is kept.\n")
+            return True
+        on_output(f"[*] Queue saved: {where}. Restore it with {queue.session}.queue.json.\n")
+        return True
 
     def _new_queue(self, hash_value: str, m_value: str, settings: dict,
                    steps: list[dict], on_output: Callable[[str], None]) -> QueueFile | None:
@@ -531,6 +561,8 @@ class CrackManager:
         """
         eng = self.hc_engine
         saved = False
+        self._queue_active = True
+        self._queue_checkpoint = False
 
         def step_state(i: int, state: str) -> None:
             queue.states[i] = state
@@ -553,6 +585,13 @@ class CrackManager:
                     skip_rest(start)
                     return
             for i in range(start, len(queue.steps)):
+                if self._queue_checkpoint:
+                    # Save & exit came between two steps: this step starts
+                    # from the beginning on Restore.
+                    queue.current = i
+                    saved = self._save_queue(queue, on_output,
+                                             f"before step {i + 1} of {len(queue.steps)}")
+                    return
                 queue.current = i
                 self._collector.step = i + 1
                 step_state(i, "running")
@@ -580,10 +619,8 @@ class CrackManager:
                 queue.rows = [r.to_dict() for r in self._collector.rows]
                 queue.cracked[i] = sum(1 for r in self._collector.rows if r.step == i + 1)
                 if outcome == "saved":
-                    queue.save(queue_file_path(queue.session))
-                    saved = True
-                    on_output(f"[*] Queue saved: step {i + 1} of {len(queue.steps)}. "
-                              f"Restore it with {queue.session}.queue.json.\n")
+                    saved = self._save_queue(queue, on_output,
+                                             f"step {i + 1} of {len(queue.steps)}")
                     return
                 if outcome in ("stopped", "failed"):
                     step_state(i, outcome if outcome == "failed" else "waiting")
@@ -596,6 +633,8 @@ class CrackManager:
                     skip_rest(i + 1)
                     return
         finally:
+            self._queue_active = False
+            self._queue_checkpoint = False
             if not saved:
                 queue_file_path(queue.session).unlink(missing_ok=True)
                 if queue.potfile:

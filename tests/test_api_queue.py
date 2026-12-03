@@ -48,7 +48,12 @@ def mgr():
 def cfg(tmp_path, monkeypatch):
     f = tmp_path / "config.json"
     monkeypatch.setattr(api_config, "CONFIG_FILE", f)
+    monkeypatch.setattr(api_config, "LADDERS_FILE", tmp_path / "ladders.json")
     return f
+
+
+def _ladders(cfg):
+    return json.loads((cfg.parent / "ladders.json").read_text())
 
 
 def test_run_queue_passes_steps_and_step_events(mgr):
@@ -104,7 +109,7 @@ def test_damaged_queue_file_error(mgr, tmp_path):
 
 
 def test_get_ladders_builtins_then_saved(mgr, cfg):
-    cfg.write_text(json.dumps({"ladders": {"zeta": STEPS, "alpha": [{"attack_mode": "0"}]}}))
+    (cfg.parent / "ladders.json").write_text(json.dumps({"zeta": STEPS, "alpha": [{"attack_mode": "0"}]}))
     data = FakeApi(mgr).get_ladders("/w/rockyou.txt")["data"]["ladders"]
     names = [l["name"] for l in data]
     assert names[:4] == ["Quick check", "Common passwords with variations",
@@ -121,7 +126,7 @@ def test_save_ladder_and_exists(mgr, cfg):
     res = api.save_ladder("mine", STEPS[:1], False)
     assert not res["success"] and res["error"] == "exists"
     assert api.save_ladder("mine", STEPS[:1], True)["success"]
-    assert json.loads(cfg.read_text())["ladders"]["mine"] == STEPS[:1]
+    assert _ladders(cfg)["mine"] == STEPS[:1]
 
 
 def test_save_ladder_builtin_name_refused(mgr, cfg):
@@ -140,12 +145,12 @@ def test_save_config_keeps_ladders(mgr, cfg):
     api = FakeApi(mgr)
     api.save_ladder("mine", STEPS, False)
     api.save_config({"mask": "?a"})        # the form's autosave sends no ladders
-    assert json.loads(cfg.read_text())["ladders"]["mine"] == STEPS
+    assert _ladders(cfg)["mine"] == STEPS
 
 
 def test_delete_ladder(mgr, cfg):
     api = FakeApi(mgr)
     api.save_ladder("mine", STEPS, False)
     assert api.delete_ladder("mine")["success"]
-    assert "mine" not in json.loads(cfg.read_text()).get("ladders", {})
+    assert "mine" not in _ladders(cfg)
     assert not api.delete_ladder("Thorough")["success"]
