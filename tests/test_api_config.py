@@ -31,5 +31,5 @@ def test_set_tool_paths_keeps_bad_path_when_nothing_found(monkeypatch):
     monkeypatch.setattr(tp, "find_jtr", lambda: None)
     cfg = _Cfg()
     res = cfg.set_tool_paths("/nope/hashcat", "")
-    assert res["data"]["hc_path"] == "/nope/hashcat"
+    assert res["data"]["hc_path"] == str(Path("/nope/hashcat"))
     assert any(e["type"] == "warning" for e in cfg.events)

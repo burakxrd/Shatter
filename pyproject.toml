@@ -37,3 +37,8 @@ Repository = "https://github.com/burakxrd/Shatter"
 [build-system]
 requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+# Only our tests: the app downloads John into the repo, and John ships its own
+# test_*.py files that pytest would otherwise collect.
+testpaths = ["tests"]

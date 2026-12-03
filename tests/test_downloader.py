@@ -21,7 +21,19 @@ def test_zip_sibling_prefix_blocked(tmp_path):
     assert not (tmp_path / "hashcat_evil").exists()
 
 
+def _can_symlink(tmp_path) -> bool:
+    # Windows needs Developer Mode or admin rights to create symlinks.
+    try:
+        (tmp_path / "_probe_link").symlink_to(tmp_path)
+    except OSError:
+        return False
+    (tmp_path / "_probe_link").unlink()
+    return True
+
+
 def test_7z_traversal_blocked(tmp_path, monkeypatch):
+    if not _can_symlink(tmp_path):
+        pytest.skip("symlinks need Developer Mode or admin rights on Windows")
     dest = tmp_path / "hashcat"
     dest.mkdir()
 

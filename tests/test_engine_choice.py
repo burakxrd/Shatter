@@ -70,7 +70,7 @@ def test_api_run_crack_uses_resolved_engine(monkeypatch):
 
 def _jtr(tmp_path):
     from core.jtr_engine import JtrEngine
-    john = tmp_path / "john"
+    john = tmp_path / ("john.exe" if sys.platform == "win32" else "john")
     john.write_text("")
     return JtrEngine(jtr_dir=tmp_path)
 
