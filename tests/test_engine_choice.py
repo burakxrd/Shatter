@@ -107,12 +107,6 @@ def test_jtr_nothing_loaded_is_an_error():
     assert ev["type"] == "error"
 
 
-def test_jtr_parser_reads_potfile_hit_line():
-    from core.jtr_event_parser import parse_jtr_line
-    ev = parse_jtr_line("    ✅  PASSWORD:  password")
-    assert ev["type"] == "hash_cracked" and ev["data"]["password"] == "password"
-
-
 def test_jtr_disable_potfile_uses_a_scratch_pot(tmp_path, monkeypatch):
     import core.jtr_engine as je
     monkeypatch.setattr(je, "TEMP_DIR", tmp_path)

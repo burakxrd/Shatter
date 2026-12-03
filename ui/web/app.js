@@ -394,6 +394,8 @@ class HashcatBridge {
     downloadHashcat() { return this._call('download_hashcat'); }
     downloadJtr() { return this._call('download_jtr'); }
     cancelDownload(tool) { return this._call('cancel_download', tool); }
+    exportResults(fmt) { return this._call('export_results', fmt); }
+    resultsText() { return this._call('results_text'); }
 }
 
 // ═══════════════════════════════════════════════

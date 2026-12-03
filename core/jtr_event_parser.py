@@ -79,25 +79,6 @@ def _h_cracked(s, m):
     user_or_hash = m.group(2).strip() if m.lastindex and m.lastindex >= 2 else "N/A"
     return {"type": "hash_cracked", "data": {"hash": user_or_hash, "password": pwd}}
 
-def _h_password_found(s, m):
-    from core.potfile_parser import decode_hex_password
-    parts = s.split(":", 1)
-    if len(parts) == 2 and parts[1].strip():
-        password = decode_hex_password(parts[1].strip())
-        return {"type": "hash_cracked", "data": {"hash": "Session Result", "password": password}}
-    return {"type": "success", "data": {"message": s[1:].strip()}}
-
-
-# ──────────────────────────────────────────────────────────────────────
-#  Rule table — evaluated top-to-bottom, first match wins.
-#
-#  Format: (pattern, handler)
-#    pattern = str              →  checked with s.startswith(pattern)
-#    pattern = ("contains", x)  →  checked with x in s (fast pre-filter)
-#    pattern = ("search", regex) →  searched (not anchored) with .search(s)
-#    pattern = compiled regex   →  matched with .match(s)
-# ──────────────────────────────────────────────────────────────────────
-
 def _h_nothing_left(s, m):
     return {"type": "info", "data": {"message": "Already cracked: every hash is in John's potfile. Open the Potfile view to see it."}}
 
@@ -117,8 +98,6 @@ _RULES: list[tuple] = [
     ("[*]",                                                            _h_info),
 
     # ── Double-check message from CrackManager ──
-    ("✅  PASSWORD:",                                                  _h_password_found),
-    ("✅  PASSWORD FOUND:",                                            _h_password_found),
 
     # ── "(see FAQ)" status lines: they end in "(...)" like a cracked line ──
     ("No password hashes left to crack",                               _h_nothing_left),

@@ -1,5 +1,6 @@
 import logging
 import os
+from pathlib import Path
 import threading
 
 log = logging.getLogger(__name__)
@@ -35,6 +36,49 @@ class CrackMixin:
                 self._emit_event(ev)
                 
         return _out
+
+    def _make_results_callback(self):
+        """Return the callback that turns new result rows into one event."""
+        def _results(rows, summary):
+            cracked, total = summary
+            self._emit_event({"type": "result_rows", "data": {
+                "rows": [row.to_dict() for row in rows],
+                "cracked": cracked,
+                "total": total,
+                "accounts": bool(self._crack_manager.results_have_accounts),
+            }})
+        return _results
+
+    def results_text(self) -> dict:
+        """The last run's results as account:password (or hash:password) lines."""
+        from core.results import export_text
+        return _ok({"text": export_text(self._crack_manager.last_results)})
+
+    def export_results(self, fmt: str) -> dict:
+        """Save the last run's results as text or CSV through a save dialog."""
+        import webview
+        from core.results import export_csv, export_text
+        if fmt not in ("text", "csv"):
+            return _err(f"Unknown export format: {fmt}")
+        rows = self._crack_manager.last_results
+        if not rows:
+            return _err("There are no results to export.")
+        if not getattr(self, "_window", None):
+            return _err("No window")
+        name = "shatter-results.csv" if fmt == "csv" else "shatter-results.txt"
+        chosen = self._window.create_file_dialog(webview.SAVE_DIALOG, save_filename=name)
+        if not chosen:
+            return _ok({"cancelled": True})
+        path = chosen if isinstance(chosen, str) else chosen[0]
+        try:
+            if fmt == "csv":
+                # BOM so spreadsheet apps read non-ASCII passwords as UTF-8.
+                Path(path).write_text(export_csv(rows), encoding="utf-8-sig", newline="")
+            else:
+                Path(path).write_text(export_text(rows), encoding="utf-8", newline="")
+        except OSError as e:
+            return _err(f"Could not save the results: {e}")
+        return _ok({"path": path})
 
     def _make_done_callback(self):
         """Return the on-done callback used by both crack and restore.
@@ -186,7 +230,8 @@ class CrackMixin:
         done = self._make_done_callback()
         self._spawn_worker(
             self._crack_manager.run_restore,
-            (session_name, restore_file_path, self._make_output_callback("hashcat"), done),
+            (session_name, restore_file_path, self._make_output_callback("hashcat"), done,
+             self._make_results_callback()),
             done,
         )
         return _ok({"status": "running"})
@@ -209,7 +254,8 @@ class CrackMixin:
         done = self._make_done_callback()
         self._spawn_worker(
             self._crack_manager.run_crack,
-            (hash_val, m_val, settings, self._make_output_callback(engine_choice), done),
+            (hash_val, m_val, settings, self._make_output_callback(engine_choice), done,
+             self._make_results_callback()),
             done,
         )
         return _ok({"status": "running"})
