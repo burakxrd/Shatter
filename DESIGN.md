@@ -8,11 +8,11 @@ colors:
   surface-high: "#2c2825"
   line: "rgba(255, 244, 230, 0.08)"
   line-strong: "rgba(255, 244, 230, 0.15)"
-  control-line: "#6b665f"
+  control-line: "#726d66"
   control-line-hover: "#8a857d"
   text: "#ece9e4"
   text-dim: "#a8a39b"
-  text-faint: "#8a857d"
+  text-faint: "#938e86"
   ember: "#f97316"
   ember-hover: "#fb8a3c"
   ember-press: "#ea580c"
@@ -143,10 +143,10 @@ A warm-neutral dark palette with a single ember accent; status colors are reserv
 - **Surface Raised** (#221f1c): buttons, toasts, dialogs, table row hover.
 - **Surface High** (#2c2825): hover on raised things, the checked segment, tooltips.
 - **Hairline** (rgba(255, 244, 230, 0.07)) and **Hairline Strong** (rgba(255, 244, 230, 0.14)): panel, tooltip, toast and dialog borders.
-- **Control Edge** (#6b665f) and **Control Edge Hover** (#8a857d): the border of anything you can operate (fields, buttons, segments, chips); 3.2:1 on Surface and 3.5:1 on Ink, so a control's edge meets WCAG 1.4.11.
+- **Control Edge** (#726d66) and **Control Edge Hover** (#8a857d): the border of anything you can operate (fields, buttons, segments, chips); 3.45:1 on Surface, 3.2:1 on Surface Raised and 3.8:1 on Ink, so a control's edge meets WCAG 1.4.11.
 - **Bone** (#ece9e4): primary text, 15.2:1 on Surface.
 - **Ash** (#a8a39b): secondary text and labels, 7.3:1 on Surface.
-- **Smoke** (#8a857d): timestamps, hints and placeholders only, 5.0:1 on Surface (4.3:1 on Surface High, so never put it there at rest).
+- **Smoke** (#938e86): timestamps, hints, placeholders and table heads only, 5.4:1 on Surface and 5.0:1 on Surface Raised (4.5:1 on Surface High, so never put it there at rest).
 
 ### Window chrome
 - The platform's own frame and title bar, themed dark: on Windows 11 the caption is Ink (#0c0b0a); on Windows 10 and Linux it is the system's dark variant. The page draws no title bar of its own.

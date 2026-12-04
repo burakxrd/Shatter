@@ -60,13 +60,14 @@ input, textarea, .selectable { user-select: text; }
     --line: rgba(255, 244, 230, 0.08);
     --line-strong: rgba(255, 244, 230, 0.15);
     /* Borders that mark a control (fields, buttons, segments, chips):
-     * 3.2:1 on --surface, 3.5:1 on --bg (WCAG 1.4.11). */
-    --control-line: #6b665f;
+     * 3.45:1 on --surface, 3.2:1 on --surface-2, 3.8:1 on --bg (WCAG 1.4.11). */
+    --control-line: #726d66;
     --control-line-hover: #8a857d;
 
     --text: #ece9e4;
     --text-dim: #a8a39b;   /* 7.0:1 on --surface */
-    --text-faint: #8a857d; /* 4.7:1 on --surface, timestamps and hints only */
+    --text-faint: #938e86; /* 5.4:1 on --surface, 5.0:1 on --surface-2 (hovered rows,
+                              table heads); timestamps, hints, captions only */
 
     color-scheme: dark;   /* native parts (spin buttons, scrollbars) draw dark */
     --accent: #f97316;
