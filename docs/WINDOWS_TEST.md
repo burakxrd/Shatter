@@ -143,8 +143,8 @@ Test hashes:
 | # | Step | Expect | Code to read on failure |
 |---|---|---|---|
 | 22 | Load a list of 3–5 `user:hash` lines (one with `password`), crack it **[build]** | The results table lists each account; filter and Copy work | `ui/web/js/results.js`, `CrackManager.last_results` |
-| 23 | Add two steps to the attack queue (wordlist, then a short mask), start, then Save & exit during step 2; resume it from Saved sessions | Step states update; the queue resumes at step 2 | `core/queue.py`, `ui/api_crack.py` `start_queue` |
-| 24 | Attack profiles: Measure speed, then Use "Quick check" | Times appear for each profile; Use loads the queue | `core/estimates.py`, `ui/web/js/profiles.js` |
+| 23 | Add two steps to the attack queue (wordlist, then a short mask), start, then Save & exit during step 2; resume it from Saved sessions | Step states update; the queue resumes at step 2 | `core/attack_queue.py`, `ui/api.py` `start_queue` |
+| 24 | Attack profiles: Measure speed, then Use "Quick check" | Times appear for each profile; Use loads the queue | `core/estimate.py`, `ui/web/js/profiles.js` |
 | 25 | Command preview: Explain, Copy, then run that command in PowerShell | The command is valid PowerShell (paths quoted) and runs | `core/command_preview.py` |
 | 26 | Saved sessions view: Resume, then delete a session (two clicks) | Rows show mode, attack and progress; delete removes `.restore` and the session's files | `core/sessions.py`, `ui/web/js/sessions.js` |
 | 27 | Save & exit on a mask run with a session name; note the run panel's "Last saved" before and after a minute | "Last saved" counts up ("Not yet", then "N s ago"); Save & exit keeps the position hashcat last wrote (Windows uses CTRL_BREAK, so up to a minute is lost: expected) | `ManagedProcess.checkpoint`, `HashcatEngine.checkpoint_age` |
