@@ -51,21 +51,22 @@ img, video { max-width: 100%; height: auto; }
 input, textarea, .selectable { user-select: text; }
 
 :root {
-    /* Surfaces: warm-neutral near-blacks, so the orange accent sits in its family. */
-    --bg: #0c0b0a;
-    --surface: #151413;
-    --surface-2: #1c1b19;
-    --surface-3: #252321;
-    --line: rgba(255, 244, 230, 0.07);
-    --line-strong: rgba(255, 244, 230, 0.14);
+    /* Surfaces: warm near-blacks. Panels sit clearly above the background,
+     * so the page reads in layers, and the orange accent stays in its family. */
+    --bg: #0c0b0a;   /* also the Windows title bar (ui/window_theme.py) */
+    --surface: #1a1816;
+    --surface-2: #221f1c;
+    --surface-3: #2c2825;
+    --line: rgba(255, 244, 230, 0.08);
+    --line-strong: rgba(255, 244, 230, 0.15);
     /* Borders that mark a control (fields, buttons, segments, chips):
      * 3.2:1 on --surface, 3.5:1 on --bg (WCAG 1.4.11). */
     --control-line: #6b665f;
     --control-line-hover: #8a857d;
 
     --text: #ece9e4;
-    --text-dim: #a8a39b;   /* 7.4:1 on --surface */
-    --text-faint: #8a857d; /* 4.9:1 on --surface, timestamps and hints only */
+    --text-dim: #a8a39b;   /* 7.0:1 on --surface */
+    --text-faint: #8a857d; /* 4.7:1 on --surface, timestamps and hints only */
 
     color-scheme: dark;   /* native parts (spin buttons, scrollbars) draw dark */
     --accent: #f97316;
@@ -74,6 +75,7 @@ input, textarea, .selectable { user-select: text; }
     --accent-soft: rgba(249, 115, 22, 0.12);
     --accent-line: rgba(249, 115, 22, 0.45);
     --on-accent: #140a02;
+    --accent-glow: 0 0 0 1px rgba(249, 115, 22, 0.35), 0 10px 28px -10px rgba(249, 115, 22, 0.6);
 
     --success: #4ade80;
     --success-soft: rgba(74, 222, 128, 0.10);
@@ -141,6 +143,7 @@ input, textarea { caret-color: var(--accent); }
     border-right: 1px solid var(--line);
     background: var(--bg);
 }
+.rail-logo { width: 28px; height: 28px; margin: 2px 0 14px; display: block; }
 .rail-spacer { flex: 1; }
 .rail-btn {
     position: relative;
@@ -154,7 +157,11 @@ input, textarea { caret-color: var(--accent); }
 }
 .rail-btn svg { width: 20px; height: 20px; }
 .rail-btn:hover { color: var(--text); background: var(--surface); }
-.rail-btn[aria-current="page"] { color: var(--accent); background: var(--surface-2); }
+.rail-btn[aria-current="page"] {
+    color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 0 18px -4px rgba(249, 115, 22, 0.45);
+}
 .rail-btn[aria-current="page"]::before {
     content: "";
     position: absolute;
@@ -211,7 +218,14 @@ body.logs-open .main { margin-right: 420px; }
     gap: 12px;
     margin-bottom: 12px;
 }
-.panel-title { font-size: 13px; font-weight: 600; color: var(--text); }
+/* Section titles in ember, small caps-style: the page's orange thread. */
+.panel-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--accent);
+}
 
 .field-label {
     display: flex;
@@ -440,11 +454,20 @@ body.logs-open .main { margin-right: 420px; }
 .payload-value { color: var(--text-dim); font-family: var(--font-mono); font-size: 12.5px; }
 .payload-value.is-empty { color: var(--text-faint); font-family: var(--font-sans); font-size: 13px; }
 
-.actions { display: flex; align-items: center; gap: 10px; }
-.actions .btn-primary { min-width: 180px; }
+.actions { display: flex; align-items: stretch; gap: 10px; }
+.actions .btn-primary {
+    flex: 1;
+    height: 52px;
+    font-size: 15px;
+    letter-spacing: 0.02em;
+    box-shadow: var(--accent-glow);
+}
+.actions .btn-primary svg { width: 18px; height: 18px; }
+.actions .btn-primary:hover { box-shadow: 0 0 0 1px rgba(251, 138, 60, 0.5), 0 12px 32px -10px rgba(249, 115, 22, 0.75); }
+.actions #btn-restore { height: 52px !important; }
 
 /* Run panel: progress, live numbers, controls */
-.run-panel { display: flex; flex-direction: column; gap: 14px; }
+.run-panel { display: flex; flex-direction: column; gap: 14px; border-color: var(--accent-line); box-shadow: 0 0 32px -16px rgba(249, 115, 22, 0.5); }
 .run-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .run-status { font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .run-status::before {
@@ -461,6 +484,7 @@ body.logs-open .main { margin-right: 420px; }
 .banner-icon { width: 18px; height: 18px; flex: none; color: var(--warning); }
 .banner-text { flex: 1; font-size: 13px; }
 .run-meta, .run-percent { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--text-dim); }
+#run-percent { color: var(--accent); font-weight: 600; }
 
 .progress {
     height: 6px;
@@ -469,7 +493,13 @@ body.logs-open .main { margin-right: 420px; }
     overflow: hidden;
     border: 1px solid var(--line);
 }
-.progress-fill { height: 100%; width: 0; background: var(--accent); transition: width 300ms var(--ease-out); }
+.progress-fill {
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, var(--accent-press), var(--accent-hover));
+    box-shadow: 0 0 10px rgba(249, 115, 22, 0.6);
+    transition: width 300ms var(--ease-out);
+}
 
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border-radius: var(--radius-sm); overflow: hidden; }
 .run-panel .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
