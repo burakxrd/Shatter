@@ -35,12 +35,16 @@ class ManagedProcess:
         # started with key_input=True (hashcat reads its keys from a tty only).
         self._key_fd: int | None = None
         self._on_output: Callable[[str], None] | None = None
+        # True from the [c] key until the process exits: hashcat is waiting
+        # for its next restore point to save and quit.
+        self._key_pending: bool = False
 
     def arm(self) -> None:
         """Clear an earlier stop or checkpoint request before a new run starts."""
         with self._proc_lock:
             self._stop_requested = False
             self._checkpoint_requested = False
+            self._key_pending = False
 
     @property
     def checkpoint_requested(self) -> bool:
@@ -144,18 +148,21 @@ class ManagedProcess:
             on_output(f"[!] Process error: {e}\n")
             return -1
         finally:
-            if stored:
-                with self._proc_lock:
+            # Closed under the lock checkpoint() writes under, so a key press
+            # never lands on a closed (or reused) descriptor.
+            with self._proc_lock:
+                if stored:
                     self._active_proc = None
                     self._paused = False
                     self._key_fd = None
                     self._on_output = None
-            for fd in (slave_fd, key_fd):
-                if fd is not None:
-                    try:
-                        os.close(fd)
-                    except OSError:
-                        pass
+                    self._key_pending = False
+                for fd in (slave_fd, key_fd):
+                    if fd is not None:
+                        try:
+                            os.close(fd)
+                        except OSError:
+                            pass
             try:
                 on_done()
             except Exception as e:
@@ -182,10 +189,21 @@ class ManagedProcess:
         )
 
     def stop(self) -> None:
-        """Kill the active process immediately (or as soon as it starts)."""
+        """Kill the active process immediately (or as soon as it starts).
+
+        While a Save & exit is waiting for hashcat's restore point, Stop
+        sends the checkpoint signal at once instead: the run ends now and
+        keeps the position hashcat last wrote, rather than losing it.
+        """
         with self._proc_lock:
-            self._stop_requested = True
             proc = self._active_proc
+            pending = self._key_pending and proc is not None and proc.poll() is None
+            if not pending:
+                self._stop_requested = True
+        if pending:
+            log.info("Stop during Save & exit: ending with the checkpoint signal.")
+            self._signal_checkpoint(proc)
+            return
         if proc is None or proc.poll() is not None:
             return
         try:
@@ -239,21 +257,37 @@ class ManagedProcess:
         proc = self._current_proc()
         if proc is None or proc.poll() is not None:
             return
+        self._resume_if_paused(proc)
         with self._proc_lock:
-            if self._checkpoint_requested:
-                return
+            if self._key_pending:
+                return   # the key toggles: a second press would cancel it
             self._checkpoint_requested = True
-            key_fd = self._key_fd
-        try:
-            if self._paused:
+            if self._key_fd is not None and self._active_proc is proc:
+                try:
+                    os.write(self._key_fd, b"c")
+                    self._key_pending = True
+                except OSError as e:
+                    log.warning("Checkpoint key failed (%s); using the signal.", e)
+        if self._key_pending:
+            log.info("Checkpoint key sent; hashcat quits at its next restore point.")
+            threading.Thread(target=self._checkpoint_fallback, args=(proc,),
+                             daemon=True).start()
+            return
+        # Without a key pty (Windows, unnamed runs): the signal, sent again on
+        # every press in case an earlier one was missed.
+        self._signal_checkpoint(proc)
+
+    def _resume_if_paused(self, proc: subprocess.Popen) -> None:
+        if self._paused:
+            try:
                 psutil.Process(proc.pid).resume()
-                self._paused = False
-            if key_fd is not None:
-                os.write(key_fd, b"c")
-                log.info("Checkpoint key sent; hashcat quits at its next restore point.")
-                threading.Thread(target=self._checkpoint_fallback, args=(proc,),
-                                 daemon=True).start()
-                return
+            except Exception as e:
+                log.warning("Failed to resume before checkpoint: %s", e)
+            self._paused = False
+
+    def _signal_checkpoint(self, proc: subprocess.Popen) -> None:
+        self._resume_if_paused(proc)   # a stopped process would hold the signal
+        try:
             self._send_checkpoint_signal(proc)
         except Exception as e:
             log.warning("Failed to checkpoint process: %s", e)
@@ -273,12 +307,9 @@ class ManagedProcess:
             return
         out = self._on_output
         if out:
-            out(f"[*] No restore point within {CHECKPOINT_KEY_GRACE_S:.0f} s; saving the "
-                "position hashcat last wrote instead.\n")
-        try:
-            self._send_checkpoint_signal(proc)
-        except Exception as e:
-            log.warning("Checkpoint fallback failed: %s", e)
+            out(f"[*] hashcat reached no restore point within {CHECKPOINT_KEY_GRACE_S:.0f} s; "
+                "ending it with the signal. It keeps the position it last wrote, if any.\n")
+        self._signal_checkpoint(proc)
 
     @staticmethod
     def _send_checkpoint_signal(proc: subprocess.Popen) -> None:

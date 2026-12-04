@@ -412,7 +412,9 @@ class HashcatEngine(BaseEngine):
             on_done=lambda: None,
             creation_flags=cflags,
             store_proc=True,
-            key_input=True,   # Save & exit presses [c]heckpoint (POSIX)
+            # Save & exit presses [c]heckpoint (POSIX). Not for a run with
+            # --restore-disable (no session name): hashcat ignores the key there.
+            key_input=self._last_restore_file is not None,
         )
 
     def checkpoint_age(self) -> float | None:

@@ -702,6 +702,8 @@ const scenarios = {
         assert(byId('run-saved').textContent === '12 s ago', byId('run-saved').textContent);
         ev(125);
         assert(byId('run-saved').textContent === '2 min ago', byId('run-saved').textContent);
+        ev('off');
+        assert(byId('run-saved').textContent === 'Off (no session name)', byId('run-saved').textContent);
     },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {

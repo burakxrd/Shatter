@@ -5,6 +5,7 @@
 /** "Not yet", "12 s ago", "3 min ago" for the run panel's Last saved stat. */
 function formatSavedAgo(seconds) {
     if (seconds === null || seconds === undefined) return 'Not yet';
+    if (seconds === 'off') return 'Off (no session name)';
     const s = Math.round(Number(seconds));
     if (s < 60) return `${s} s ago`;
     if (s < 3600) return `${Math.floor(s / 60)} min ago`;

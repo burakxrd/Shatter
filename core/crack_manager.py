@@ -344,11 +344,14 @@ class CrackManager:
         """Clears the 'starting' flag after a run failed before the engine finished."""
         self._starting = False
 
-    def checkpoint_age(self) -> float | None:
-        """Seconds since the running hashcat last saved its position (None if
-        not yet, or if John is running)."""
+    def checkpoint_age(self) -> float | str | None:
+        """Seconds since the running hashcat last saved its position; None if
+        not yet (or John is running); "off" for a run without a session name,
+        which hashcat runs with --restore-disable."""
         if self._active_engine is not self.hc_engine:
             return None
+        if self.hc_engine.last_restore_file is None:
+            return "off"
         return self.hc_engine.checkpoint_age()
 
     @property

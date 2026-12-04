@@ -75,7 +75,7 @@ def test_key_checkpoint_falls_back_to_the_signal(tmp_path, monkeypatch):
     p.checkpoint()
     t.join(10)
     assert result["rc"] == 2
-    assert any("No restore point" in l for l in lines), lines
+    assert any("no restore point" in l for l in lines), lines
 
 
 def _restore(path: Path, words_cur: int) -> Path:
@@ -121,3 +121,48 @@ def test_progress_events_carry_the_checkpoint_age():
     out("Progress.........: 100/1000 (10.00%)\n")
     prog = [e for e in api.emitted if e["type"] == "progress"]
     assert prog and prog[0]["data"]["saved_ago"] == 12.0
+
+
+@posix_only
+def test_stop_while_the_key_waits_keeps_the_checkpoint(tmp_path, monkeypatch):
+    """Stop during the grace period ends the run with the checkpoint signal
+    (keeping the saved position), not a kill that would delete it."""
+    monkeypatch.setattr(process_mod, "CHECKPOINT_KEY_GRACE_S", 30)
+    p = ManagedProcess()
+    t, lines, result = _start(p, tmp_path, "--ignore-keys")
+    p.checkpoint()
+    p.stop()
+    t.join(10)
+    assert result["rc"] == 2          # SIGINT, not SIGKILL
+    assert not p.stop_requested       # so the run is treated as Save & exit
+
+
+@posix_only
+def test_paused_process_gets_the_fallback_signal(tmp_path, monkeypatch):
+    monkeypatch.setattr(process_mod, "CHECKPOINT_KEY_GRACE_S", 0.5)
+    p = ManagedProcess()
+    t, lines, result = _start(p, tmp_path, "--ignore-keys")
+    p.checkpoint()
+    assert p.pause()
+    t.join(10)
+    assert result["rc"] == 2
+
+
+def test_signal_path_resends_on_a_second_press(tmp_path, monkeypatch):
+    """Without a key pty each press sends the signal (one may be missed)."""
+    sent = []
+    p = ManagedProcess()
+    proc = type("P", (), {"poll": lambda self: None, "pid": 1})()
+    p._active_proc = proc
+    monkeypatch.setattr(ManagedProcess, "_send_checkpoint_signal", staticmethod(lambda pr: sent.append(pr)))
+    p.checkpoint()
+    p.checkpoint()
+    assert len(sent) == 2
+
+
+def test_unnamed_runs_report_saving_off():
+    from core.crack_manager import CrackManager
+    m = CrackManager()
+    m._active_engine = m.hc_engine
+    m.hc_engine._last_restore_file = None
+    assert m.checkpoint_age() == "off"
