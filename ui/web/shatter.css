@@ -421,7 +421,10 @@ body.logs-open .main { margin-right: 420px; }
 }
 .run-panel.is-paused .run-status::before { animation: none; background: var(--warning); }
 @keyframes run-blink { 50% { opacity: 0.35; } }
-.run-percent { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--text-dim); }
+.banner { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; margin-bottom: 16px; border: 1px solid rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.07); border-radius: var(--radius-sm); }
+.banner-icon { width: 18px; height: 18px; flex: none; color: var(--warning); }
+.banner-text { flex: 1; font-size: 13px; }
+.run-meta, .run-percent { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--text-dim); }
 
 .progress {
     height: 6px;
@@ -527,6 +530,8 @@ body.logs-open .main { margin-right: 420px; }
     user-select: text;
 }
 .table tbody tr:first-child td { border-top: 0; }
+.table .col-action { width: 104px; text-align: right; }
+.table td.col-action { font-family: var(--font-sans); overflow: visible; text-overflow: clip; padding-block: 6px; }
 .table tbody tr:hover td { background: var(--surface-2); }
 
 .empty {

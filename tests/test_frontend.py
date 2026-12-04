@@ -70,6 +70,9 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
     "stop_shows_toast",
     "progress_shows_last_saved",
     "save_exit_shows_saving_only_when_requested",
+    "tool_banner_reasons",
+    "elapsed_clock_runs_with_the_run",
+    "potfile_delete_two_clicks",
 ])
 def test_app_js(scenario):
     r = subprocess.run([NODE, str(RUNNER), scenario],

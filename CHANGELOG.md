@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Attack queue** — hashcat steps run one after another on the same target, ending early when everything is cracked; built-in ladders, saved queues, result rows tagged with their step; Save & exit and Restore continue from the running step
 - **Attack profiles** — the built-in ladders as one-click cards with a plain description and an estimated time on the selected device; Measure speed benchmarks the hash mode; the queue shows per-step and total time estimates
 - **Command preview** — the exact hashcat/john command before Start (one per queue step), with Explain (each option in plain words) and Copy
+- **Missing-tool banner** on the Crack view, with the same reason when Start is pressed; tools on PATH are found on a first start too
+- **Delete one potfile entry** from the Potfile view
+- **Elapsed time** in the run panel; Stop says "Stopping…" at once
 - **Precise Save & exit on Linux** — presses hashcat's checkpoint key, so the exact position is saved (the signal kept the last once-a-minute save); the run panel shows when the position was last saved
 - **Native window frame** — resize from every edge, Windows 11 Snap Layouts and the platform's maximize; the title bar is dark (Ink on Windows 11); Potfile and Saved sessions use the width of a large window
 - **Review leftovers (ROADMAP §11)** — 7z downloads with links are refused before extraction; custom charsets may start with `-`; a failed speed test no longer reports success; a replaced tool path is announced; Stop reaches both engines; plainer "already running" message

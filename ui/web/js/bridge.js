@@ -59,6 +59,7 @@ class HashcatBridge {
     setToolPaths(hc, jtr) { return this._call('set_tool_paths', hc, jtr); }
     getPotfile() { return this._call('get_potfile'); }
     clearPotfile() { return this._call('clear_potfile'); }
+    deletePotfileEntry(hash, password) { return this._call('delete_potfile_entry', hash, password); }
     downloadHashcat() { return this._call('download_hashcat'); }
     downloadJtr() { return this._call('download_jtr'); }
     cancelDownload(tool) { return this._call('cancel_download', tool); }

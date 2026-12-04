@@ -29,8 +29,9 @@ window.addEventListener('pywebviewready', async function () {
     }
 
     const cfg = await store.restore();
+    // Always: with no saved paths the backend still finds tools on PATH.
+    await applyToolPaths();
     if (cfg) {
-        await applyToolPaths();
 
         // Trigger mode UI update
         document.getElementById('set-attack-mode').dispatchEvent(new Event('change'));
@@ -42,9 +43,8 @@ window.addEventListener('pywebviewready', async function () {
         } else if (cfg.hash_file_path) {
             detectHashFile({ keepMode: true });
         }
-
-        if (store.hcPath) loadDevices();
     }
+    if (store.hcPath) loadDevices();
 
     store.attachAutoSave();
     updatePayloadVisibility(document.getElementById('set-attack-mode').value);
@@ -53,8 +53,8 @@ window.addEventListener('pywebviewready', async function () {
         document.getElementById('device-select').innerHTML = '<option value="1">Hashcat not set up</option>';
     }
 
-    // Auto-redirect to settings if Hashcat not configured
-    if (!store.hcPath) {
+    // Auto-redirect to settings when no engine can run
+    if (!hcAvailable() && !jtrAvailable()) {
         setTimeout(() => {
             nav('settings');
             showToast('Welcome to Shatter! Please configure Hashcat to get started.', 'warning', 6000);

@@ -6,7 +6,34 @@
 
 /** Switch the dashboard between idle (start buttons), running (run panel)
  *  and result (password panel). */
+let elapsedTimer = null;
+
+/** "0:42", "12:05", "1:02:05" */
+function formatElapsed(ms) {
+    const t = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    const ss = String(s).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+/** The run panel's elapsed time: starts with a run, stops when it ends. */
+function setElapsedClock(running) {
+    if (running === !!elapsedTimer) return;
+    const el = document.getElementById('run-elapsed');
+    if (!running) {
+        clearInterval(elapsedTimer);
+        elapsedTimer = null;
+        return;
+    }
+    const started = Date.now();
+    if (el) el.textContent = formatElapsed(0);
+    elapsedTimer = setInterval(() => {
+        if (el) el.textContent = formatElapsed(Date.now() - started);
+    }, 1000);
+}
+
 function setRunUI(state) {
+    setElapsedClock(state === 'running');
     document.querySelector('.actions').classList.toggle('hidden', state !== 'idle');
     document.getElementById('process-controls').classList.toggle('hidden', state !== 'running');
     document.getElementById('cracked-reveal').classList.toggle('hidden', state !== 'result');

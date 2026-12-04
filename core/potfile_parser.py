@@ -83,6 +83,38 @@ def decode_hex_password(pwd: str) -> str:
 #  Public API — drop-in replacements (now generators)
 # ──────────────────────────────────────────────────────────────────────
 
+def remove_potfile_entry(pot_path: Path, hash_value: str, password: str) -> int:
+    """Drop the lines of a potfile that parse to this hash and password.
+
+    Other lines are kept byte for byte. The file is replaced atomically, and
+    left untouched when nothing matches. Returns the number of lines removed.
+    """
+    import os
+    import tempfile
+
+    data = pot_path.read_bytes()
+    kept: list[bytes] = []
+    removed = 0
+    for raw in data.splitlines(keepends=True):
+        line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+        entry = _parse_potline(line) if line.strip() and not line.startswith("#") else None
+        if entry and entry["hash"] == hash_value and entry["password"] == password:
+            removed += 1
+            continue
+        kept.append(raw)
+    if not removed:
+        return 0
+    fd, tmp = tempfile.mkstemp(prefix=pot_path.name + ".", dir=pot_path.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(b"".join(kept))
+        os.replace(tmp, pot_path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    return removed
+
+
 def parse_hashcat_potfile(pot_path: Path) -> Iterator[dict]:
     """Lazily yield entries from a Hashcat potfile."""
     yield from _iter_potfile(pot_path, _parse_potline, "hashcat")

@@ -40,13 +40,11 @@ function setPausedUI(paused) {
 
 async function startCrack() {
     const engine = effectiveEngine();
-    if (engine === 'hashcat' && !hcAvailable()) {
-        showToast('Hashcat is not set up. Pick its folder in Settings, or install John the Ripper.', 'warning');
-        nav('settings');
-        return;
-    }
-    if (engine === 'jtr' && !jtrAvailable()) {
-        showToast('John the Ripper is not set up. Pick its folder in Settings.', 'warning');
+    const missing = missingToolReason()
+        || (engine === 'hashcat' && !hcAvailable() ? 'Hashcat is not set up. Pick its folder in Settings.' : '')
+        || (engine === 'jtr' && !jtrAvailable() ? 'John the Ripper is not set up. Pick its folder in Settings.' : '');
+    if (missing) {
+        showToast(missing, 'warning', 6000);
         nav('settings');
         return;
     }
@@ -159,10 +157,13 @@ async function startRestore(restorePath) {
 }
 
 async function stopCrack() {
+    // Say so at once: the backend's answer can wait behind a busy event
+    // stream (and a pending Start), and hashcat may take a moment to exit.
+    document.getElementById('run-status').textContent = 'Stopping…';
+    showToast('Stopping cracking…', 'info');
     try {
         if (pendingStart) await pendingStart;
-        // Visible even with the event log closed.
-        if (await bridge.stopCrack() !== null) showToast('Cracking stopped.', 'info');
+        await bridge.stopCrack();   // a failure shows its own error toast
     } catch (e) {
         console.error('stopCrack failed:', e);
     }
