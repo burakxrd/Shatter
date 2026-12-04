@@ -48,9 +48,6 @@ img, svg, video, canvas { display: block; vertical-align: middle; }
 img, video { max-width: 100%; height: auto; }
 [hidden]:where(:not([hidden=until-found])) { display: none; }
 
-/* pywebview: the title bar drags the frameless window. */
-.pywebview-drag-region { -webkit-app-region: drag; }
-.no-drag { -webkit-app-region: no-drag; }
 input, textarea, .selectable { user-select: text; }
 
 :root {
@@ -132,46 +129,6 @@ input, textarea { caret-color: var(--accent); }
 .app-body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
 .app-main { display: flex; flex: 1; overflow: hidden; }
 
-/* Edge handles that resize the frameless window. */
-.resize-handle { position: fixed; z-index: 100; }
-.resize-r { top: 0; right: 0; width: 6px; height: 100%; cursor: e-resize; }
-.resize-b { bottom: 0; left: 0; width: 100%; height: 6px; cursor: s-resize; }
-.resize-br { bottom: 0; right: 0; width: 16px; height: 16px; cursor: se-resize; }
-
-.titlebar {
-    height: 36px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 8px 0 14px;
-    border-bottom: 1px solid var(--line);
-    background: var(--bg);
-    flex-shrink: 0;
-    z-index: 50;
-}
-.titlebar-brand {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-dim);
-}
-.titlebar-brand img { width: 16px; height: 16px; }
-.titlebar-controls { display: flex; gap: 2px; }
-.titlebar-btn {
-    width: 34px;
-    height: 26px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    color: var(--text-dim);
-    transition: background 150ms, color 150ms;
-}
-.titlebar-btn:hover { background: var(--surface-2); color: var(--text); }
-.titlebar-btn.close:hover { background: #c42b1c; color: #fff; }
-.titlebar-btn svg { width: 14px; height: 14px; }
-
 .rail {
     width: 56px;
     flex-shrink: 0;
@@ -223,6 +180,8 @@ input, textarea { caret-color: var(--accent); }
 /* The open log pushes the page instead of covering its controls. */
 body.logs-open .main { margin-right: 420px; }
 .view { max-width: 880px; margin: 0 auto; padding: 28px 32px 48px; }
+/* Table views use the width of a large or maximized window. */
+.view-wide { max-width: 1280px; }
 
 .view-head {
     display: flex;
@@ -587,7 +546,7 @@ body.logs-open .main { margin-right: 420px; }
 
 .logs {
     position: fixed;
-    top: 36px;
+    top: 0;
     right: 0;
     bottom: 0;
     width: 420px;
@@ -679,7 +638,7 @@ body.logs-open .main { margin-right: 420px; }
 
 .toasts {
     position: fixed;
-    top: 48px;
+    top: 12px;
     right: 16px;
     display: flex;
     flex-direction: column;

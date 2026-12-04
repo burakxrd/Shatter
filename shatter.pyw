@@ -57,6 +57,7 @@ import webview  # noqa: E402  (after the environment is set up)
 from core import BUNDLE_DIR
 from core.log_config import setup_logging
 from ui.api import Api
+from ui.window_theme import apply_dark_title_bar
 
 log = logging.getLogger(__name__)
 
@@ -77,7 +78,8 @@ def main() -> None:
 
     atexit.register(_cleanup)
 
-    # Create frameless pywebview window
+    # The platform's own window frame: resize from every edge, Snap Layouts
+    # on Windows 11, native maximize. Its title bar is themed dark below.
     html_path = str(BUNDLE_DIR / "ui" / "web" / "index.html")
     
     width = 1100
@@ -102,9 +104,11 @@ def main() -> None:
         x=x,
         y=y,
         min_size=(900, 650),
-        frameless=True,
-        easy_drag=False, # We handle drag via css class
+        background_color="#0c0b0a",   # Ink: no white flash before the page loads
     )
+    window.events.shown += lambda: apply_dark_title_bar(window, "Shatter")
+    # The native close button: stop hashcat / John before the window goes.
+    window.events.closing += api.on_closing
     
     api.set_window(window)
 

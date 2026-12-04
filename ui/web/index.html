@@ -18,8 +18,6 @@
             <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.3 2.4a1.7 1.7 0 0 0 1.1 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1.1 2.6c1 1.5-.8 3.3-2.3 2.3a1.7 1.7 0 0 0-2.6 1.1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.6-1.1c-1.5 1-3.3-.8-2.3-2.3a1.7 1.7 0 0 0-1.1-2.6c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-1-1.6.8-3.3 2.3-2.4a1.7 1.7 0 0 0 2.6-1.1Z"/><circle cx="12" cy="12" r="3"/></symbol>
             <symbol id="i-log" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="m7.5 9.5 3 2.5-3 2.5M12.5 15h4"/></symbol>
             <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-            <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 12h14"/></symbol>
-            <symbol id="i-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></symbol>
             <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5h6V7"/></symbol>
             <symbol id="i-clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m20 11.5-7.8 7.8a5 5 0 0 1-7-7l7.8-7.8a3.3 3.3 0 0 1 4.7 4.7l-7.8 7.8a1.7 1.7 0 0 1-2.4-2.4l7.1-7.1"/></symbol>
             <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5l-5-5Z"/><path d="M14 3.5v5h5M9 13h6M9 16.5h6"/></symbol>
@@ -35,19 +33,6 @@
     </svg>
 
     <div id="toast-container" class="toasts" role="status" aria-live="polite"></div>
-
-    <!-- Title bar (draggable) -->
-    <header class="titlebar pywebview-drag-region">
-        <div class="titlebar-brand">
-            <img src="Shatter.png" alt="">
-            Shatter
-        </div>
-        <div class="titlebar-controls no-drag">
-            <button class="titlebar-btn" onclick="window.pywebview.api.minimize()" aria-label="Minimize"><svg><use href="#i-minus"/></svg></button>
-            <button class="titlebar-btn" onclick="window.pywebview.api.toggle_maximize()" aria-label="Maximize"><svg><use href="#i-square"/></svg></button>
-            <button class="titlebar-btn close" onclick="window.pywebview.api.close()" aria-label="Close"><svg><use href="#i-x"/></svg></button>
-        </div>
-    </header>
 
     <div class="app-main">
         <!-- Navigation rail -->
@@ -305,7 +290,7 @@
             </section>
 
             <!-- VIEW: POTFILE -->
-            <section id="view-potfile" class="view hidden">
+            <section id="view-potfile" class="view view-wide hidden">
                 <div class="view-head">
                     <div>
                         <h1 class="view-title">Potfile</h1>
@@ -332,7 +317,7 @@
             </section>
 
             <!-- VIEW: SESSIONS -->
-            <section id="view-sessions" class="view hidden">
+            <section id="view-sessions" class="view view-wide hidden">
                 <div class="view-head">
                     <div>
                         <h1 class="view-title">Saved sessions</h1>
@@ -483,10 +468,6 @@
         </aside>
     </div>
 
-    <!-- Resize handles for the frameless window -->
-    <div id="resize-r" class="resize-handle resize-r"></div>
-    <div id="resize-b" class="resize-handle resize-b"></div>
-    <div id="resize-br" class="resize-handle resize-br"></div>
 
     <script src="js/terminal.js"></script>
     <script src="js/bridge.js"></script>
