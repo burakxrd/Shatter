@@ -54,16 +54,23 @@ Run from source (`python shatter.pyw`) and from the PyInstaller build.
 - [x] Speed test, and Stop during the speed test.
 - [x] Extract from a `.zip` and a `.docx`: Auto picks John, crack works.
 - [x] Potfile view lists hashcat and John entries; Clear removes only those.
-- [ ] Window: drag, resize from edges, maximize, close while a run is going
-      (no orphan process). Drag, maximize and close pass (no orphan);
-      resizing works only from the right and bottom edges, Snap Layouts do
-      not appear, and the content stays 880 px wide when maximized.
+- [x] Window: drag, resize from edges, maximize, close while a run is going
+      (no orphan process). The first batch found resizing on two edges
+      only, no Snap Layouts and 880 px content; the second batch passes with
+      the native frame (all edges and corners resize, native maximize button,
+      tables 1280 px when maximized, no orphan after the title bar's X).
 - [x] Paths with spaces and non-ASCII letters (`C:\Users\Çağrı\Word lists\`).
 
 Run on 2026-12-02/03 (Windows 11, RTX 5060, hashcat 8.1.0, JtR 1.9.0-jumbo),
 from source and from the build. Findings 49–55 and the open items are in
 `docs/review/2026-12-02-code-review.md` under "Windows test". The "stage 2"
 checks below passed on the same machine.
+
+Second batch on 2026-12-04 (PRs #2–#15 on `main`, Windows 11 Pro 26200,
+hashcat 8.1.0, JtR 1.9.1-ce), all 34 steps of `docs/WINDOWS_TEST.md`, from
+source and from the build: all pass with findings 56–61, fixed on
+`fix/windows-batch-2`. Details and the open items are in the review notes
+under "Windows test, second batch"; the open items are also listed below.
 
 Stage 2 adds: device list shows the RTX GPU, speed test numbers look sane,
 temperature abort at a low value (for example 50 °C) stops the run.
@@ -113,6 +120,21 @@ Not fixed in PR #1. Details are in the review notes, findings 49–55.
    package carries them, and back afterwards, even when the build fails. It
    never deletes them: what cannot go back stays in `dist/.shatter-kept/`,
    and the next build refuses to start until that folder is sorted out.
+
+Open after the second batch (2026-12-04, not fixed):
+
+10. **Temperature abort reads as "aborted (checkpoint or quit)".** The line
+    above names the temperature limit; the summary should say so too.
+11. **Stop on a resumed session deletes its checkpoint without asking.** A
+    long run resumed and stopped by mistake loses its saved place. Ask
+    first, or keep a restored checkpoint on Stop.
+12. **Command panel: Copy right after a settings change can copy the old
+    command** (the preview refreshes after a short delay).
+13. **Settings shows a saved tool path that no longer exists;** only the
+    banner says the tool is not set up.
+14. **Not checked by eye:** the Snap Layouts flyout and a real contrast
+    theme (their preconditions were checked: native maximize button,
+    forced-colors emulation).
 
 ---
 
