@@ -167,12 +167,28 @@ def _extract_7z(archive: Path, dest: Path) -> None:
 
 
 def _refuse_7z_links(archive: Path) -> None:
-    """Raise ValueError if the .7z holds a symlink or junction (headers only)."""
-    import py7zr
-    with py7zr.SevenZipFile(archive, "r") as z:
-        for f in z.files:
-            if f.is_symlink or f.is_junction:
-                raise ValueError(f"Refusing an archive that contains a link: {f.filename}")
+    """Raise ValueError if the .7z holds a symlink or junction (headers only).
+
+    Headers py7zr cannot read are left to the check after extraction.
+    """
+    try:
+        import py7zr
+    except ImportError:
+        raise ImportError(
+            "py7zr is needed to check .7z downloads (pip install py7zr), or "
+            "download hashcat manually from https://hashcat.net/hashcat/ "
+            "and set the path in Settings → Tool Paths."
+        )
+    try:
+        with py7zr.SevenZipFile(archive, "r") as z:
+            members = list(z.files)
+    except Exception as e:
+        log.warning("Could not read the headers of %s (%s); checking after extraction only.",
+                    archive.name, e)
+        return
+    for f in members:
+        if f.is_symlink or f.is_junction:
+            raise ValueError(f"Refusing an archive that contains a link: {f.filename}")
 
 
 def _merge_into(src: Path, dst: Path) -> None:

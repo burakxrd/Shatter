@@ -219,9 +219,11 @@ class CrackManager:
                 if candidates:
                     self.hc_engine.hashcat_exe = candidates[0]
                 else:
+                    self.hc_engine.hashcat_exe = None   # never keep an earlier folder's binary
                     log.error("Hashcat executable not found in %s", hc_dir)
 
         self.jtr_engine.jtr_dir = jtr_dir
+        self.jtr_engine.jtr_exe = None   # never keep an earlier folder's binary
         if jtr_dir:
             exe_name = "john.exe" if sys.platform == "win32" else "john"
             run_dir = jtr_dir / "run"
@@ -341,6 +343,11 @@ class CrackManager:
     def clear_starting(self) -> None:
         """Clears the 'starting' flag after a run failed before the engine finished."""
         self._starting = False
+
+    @property
+    def benchmark_ok(self) -> bool:
+        """True when the last speed test ran every mode and was not stopped."""
+        return self.hc_engine.last_benchmark_ok
 
     @property
     def starting(self) -> bool:

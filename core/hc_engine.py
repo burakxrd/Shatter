@@ -36,6 +36,8 @@ class HashcatEngine(BaseEngine):
         self.process = ManagedProcess()
         self._last_session: str | None = None
         self._last_restore_file: Path | None = None
+        # True only after a speed test that ran every mode and was not stopped.
+        self.last_benchmark_ok = False
         self.last_outfile: Path | None = None
         self.last_hash_file: Path | None = None
         # H/s from the last measure_speed run.
@@ -620,6 +622,7 @@ class HashcatEngine(BaseEngine):
         from core.sanitizer import require
         self._ensure_callbacks()
 
+        self.last_benchmark_ok = False
         self._on_output(f"[*] Benchmarking Device ID: {device_id}\n")
         self._on_output("─" * 60 + "\n")
 
@@ -633,7 +636,10 @@ class HashcatEngine(BaseEngine):
                 break
 
         self._on_output(f"\n{'─' * 60}\n")
-        if rc == 0:
+        if self.process.stop_requested:
+            self._on_output("[*] Benchmark stopped.\n")
+        elif rc == 0:
+            self.last_benchmark_ok = True
             self._on_output("[+] Benchmark finished successfully.\n")
         else:
             self._on_output(f"[*] Benchmark exited with code {rc}.\n")

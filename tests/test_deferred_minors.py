@@ -54,7 +54,7 @@ def test_dash_charset_follows_its_option(tmp_path):
 
 # ── the speed test reports "complete" only when it did not fail ──
 
-def _benchmark(side_effect=None, lines=()):
+def _benchmark(side_effect=None, lines=(), ok=True):
     mgr = CrackManager()
 
     def run(device_id, on_output, on_done):
@@ -62,6 +62,7 @@ def _benchmark(side_effect=None, lines=()):
             raise side_effect
         for line in lines:
             on_output(line)
+        mgr.hc_engine.last_benchmark_ok = ok
         on_done()
 
     mgr.run_benchmark = run
@@ -77,6 +78,38 @@ def test_benchmark_that_cannot_start_is_not_complete():
 
 def test_benchmark_that_runs_is_complete():
     assert "Benchmark complete." in _benchmark()
+
+
+def test_benchmark_that_exits_non_zero_or_is_stopped_is_not_complete():
+    assert "Benchmark complete." not in _benchmark(ok=False)
+
+
+def test_engine_marks_a_failed_benchmark(tmp_path):
+    eng = HashcatEngine()
+    eng.hashcat_exe = tmp_path / "hashcat"
+    eng.hashcat_dir = tmp_path
+    eng.set_callbacks(lambda line: None, lambda: None)
+    eng._run_hashcat = lambda cmd: 255          # "No devices found/left."
+    eng.run_benchmark("1")
+    assert eng.last_benchmark_ok is False
+    eng._run_hashcat = lambda cmd: 0
+    eng.run_benchmark("1")
+    assert eng.last_benchmark_ok is True
+
+
+def test_engine_marks_a_stopped_benchmark(tmp_path):
+    eng = HashcatEngine()
+    eng.hashcat_exe = tmp_path / "hashcat"
+    eng.hashcat_dir = tmp_path
+    eng.set_callbacks(lambda line: None, lambda: None)
+
+    def run_then_stop(cmd):
+        eng.process.stop()
+        return 0
+
+    eng._run_hashcat = run_then_stop
+    eng.run_benchmark("1")
+    assert eng.last_benchmark_ok is False
 
 
 # ── stop() reaches both engines ──
@@ -125,7 +158,8 @@ def test_replaced_tool_paths_are_announced(monkeypatch, tmp_path):
     cfg = _Cfg()
     cfg.set_tool_paths("/old/hashcat", "/old/john")
     warnings = [e["data"]["message"] for e in cfg.events if e["type"] == "warning"]
-    assert any("/old/hashcat" in w and str(tmp_path / "hc") in w for w in warnings)
+    assert any("/old/hashcat" in w and "could not be used" in w and str(tmp_path / "hc") in w
+               for w in warnings)
     assert any("/old/john" in w and str(tmp_path / "john") in w for w in warnings)
 
 
@@ -151,3 +185,32 @@ def test_john_on_path_is_not_an_error(monkeypatch, tmp_path, caplog):
         mgr.set_tool_paths(None, run)
     assert "not found" not in caplog.text
     assert mgr.jtr_engine.available
+
+
+# ── a folder change never keeps the earlier folder's binary ──
+
+def test_empty_hashcat_folder_drops_the_old_binary(tmp_path):
+    old = tmp_path / "old"
+    old.mkdir()
+    (old / "hashcat").write_text("")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    mgr = CrackManager()
+    mgr.set_tool_paths(old, None)
+    assert mgr.hc_engine.hashcat_exe == old / "hashcat"
+    mgr.set_tool_paths(empty, None)
+    assert mgr.hc_engine.hashcat_exe is None
+
+
+def test_new_john_folder_drops_the_old_binary(monkeypatch, tmp_path):
+    monkeypatch.setattr("shutil.which", lambda name: None)
+    old = tmp_path / "a"
+    old.mkdir()
+    (old / "john").write_text("")
+    new = tmp_path / "b"
+    new.mkdir()
+    mgr = CrackManager()
+    mgr.set_tool_paths(None, old)
+    assert mgr.jtr_engine.available
+    mgr.set_tool_paths(None, new)
+    assert not mgr.jtr_engine.available

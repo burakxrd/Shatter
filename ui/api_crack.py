@@ -205,8 +205,9 @@ class CrackMixin:
         failed = []
 
         def _done():
-            # Only a speed test that reported no error is "complete".
-            if not failed:
+            # Only a speed test that ran to the end with no error is
+            # "complete" (not one that failed, exited non-zero or was stopped).
+            if not failed and self._crack_manager.benchmark_ok:
                 self._emit_event({"type": "success", "data": {"message": "Benchmark complete."}})
             self._emit_event({"type": "status", "data": {"status": "Stopped"}})
 
