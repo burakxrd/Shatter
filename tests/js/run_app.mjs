@@ -719,10 +719,10 @@ const scenarios = {
     async tool_banner_reasons() {
         const text = () => byId('tool-banner-text').textContent;
         const shown = () => !byId('tool-banner').classList.contains('hidden');
-        vm.runInContext("store.hcAvailable = undefined; store.jtrAvailable = undefined; store.engine = 'auto'", sandbox);
+        vm.runInContext("store.toolsChecked = false; store.engine = 'auto'", sandbox);
         sandbox.updateToolBanner();
         assert(!shown(), 'banner before the backend answered');
-        vm.runInContext('store.hcAvailable = false; store.jtrAvailable = false', sandbox);
+        vm.runInContext('store.toolsChecked = true; store.hcAvailable = false; store.jtrAvailable = false', sandbox);
         sandbox.updateToolBanner();
         assert(shown() && /Neither hashcat nor John/.test(text()), text());
         vm.runInContext("store.jtrAvailable = true; store.engine = 'hashcat'", sandbox);
@@ -742,6 +742,15 @@ const scenarios = {
         sandbox.setRunUI('running');
         assert(byId('run-elapsed').textContent === '0:00', byId('run-elapsed').textContent);
         assert(vm.runInContext('elapsedTimer !== null', sandbox), 'clock not started');
+        // Pause holds the clock.
+        vm.runInContext('elapsedSince = Date.now() - 5000', sandbox);
+        sandbox.setElapsedPaused(true);
+        const held = sandbox.elapsedNow();
+        await new Promise((r) => setTimeout(r, 30));
+        assert(sandbox.elapsedNow() === held && held >= 5000, `${held} -> ${sandbox.elapsedNow()}`);
+        sandbox.setElapsedPaused(false);
+        await new Promise((r) => setTimeout(r, 30));
+        assert(sandbox.elapsedNow() > held, 'clock did not resume');
         sandbox.setRunUI('idle');
         assert(vm.runInContext('elapsedTimer === null', sandbox), 'clock still running');
     },
@@ -769,6 +778,10 @@ const scenarios = {
         assert(!answered && toasts.some(([m]) => /stopping/i.test(m)), `no early toast: ${JSON.stringify(toasts)}`);
         assert(byId('run-status').textContent === 'Stopping…', byId('run-status').textContent);
         await p;
+        // A refused stop puts the status back.
+        api.stop_crack = async () => ({ success: false, data: null, error: 'nope' });
+        await sandbox.stopCrack();
+        assert(byId('run-status').textContent === 'Running', byId('run-status').textContent);
         console.log('OK');
         process.exit(0);  // stopCrack leaves a watchdog interval running
     },

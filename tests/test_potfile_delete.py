@@ -20,8 +20,30 @@ def test_removes_only_the_matching_lines_byte_for_byte(tmp_path):
     pot.write_bytes(data)
     assert remove_potfile_entry(pot, "aa", "p1") == 2
     assert pot.read_bytes() == b"bb:keep\xff\n# comment\naa:other\ncc:$HEX[703a31]\n"
-    assert remove_potfile_entry(pot, "cc", "p:1") == 1     # matched by its decoded password
+    assert remove_potfile_entry(pot, "cc", "p:1") == 0     # matched on the field as written
+    assert remove_potfile_entry(pot, "cc", "$HEX[703a31]") == 1
     assert b"cc:" not in pot.read_bytes()
+
+
+def test_two_passwords_that_decode_alike_stay_apart(tmp_path):
+    pot = tmp_path / "hashcat.potfile"
+    pot.write_bytes(b"aa:$HEX[ff]\naa:$HEX[fe]\n")
+    assert remove_potfile_entry(pot, "aa", "$HEX[ff]") == 1
+    assert pot.read_bytes() == b"aa:$HEX[fe]\n"
+
+
+def test_keeps_mode_and_writes_through_a_symlink(tmp_path):
+    import os
+    import stat
+    real = tmp_path / "shared.potfile"
+    real.write_bytes(b"aa:p1\nbb:p2\n")
+    os.chmod(real, 0o644)
+    link = tmp_path / "hashcat.potfile"
+    link.symlink_to(real)
+    assert remove_potfile_entry(link, "aa", "p1") == 1
+    assert link.is_symlink()
+    assert real.read_bytes() == b"bb:p2\n"
+    assert stat.S_IMODE(real.stat().st_mode) == 0o644
 
 
 def test_no_match_leaves_the_file_untouched(tmp_path):
@@ -48,7 +70,7 @@ def test_api_deletes_from_every_shown_potfile(tmp_path):
     api._crack_manager.is_running = False
     with patch("core.tool_paths.shown_potfiles", return_value=[hc, jtr]):
         res = api.delete_potfile_entry("aa", "p1")
-    assert res["success"] and res["data"] == {"removed": 2}
+    assert res["success"] and res["data"] == {"removed": 2, "failed": []}
     assert hc.read_bytes() == b"bb:p2\n" and jtr.read_bytes() == b""
 
 
@@ -61,3 +83,25 @@ def test_api_refuses_while_cracking(tmp_path):
         res = api.delete_potfile_entry("aa", "p1")
     assert not res["success"] and "Stop the run" in res["error"]
     assert hc.read_bytes() == b"aa:p1\n"
+
+
+def test_api_keeps_going_when_one_file_fails(tmp_path):
+    hc, jtr = tmp_path / "hashcat.potfile", tmp_path / "john.pot"
+    hc.write_bytes(b"aa:p1\n")
+    jtr.write_bytes(b"aa:p1\n")
+    api = _api()
+    api._crack_manager.is_running = False
+    import core.potfile_parser as pp
+    real = pp.remove_potfile_entry
+
+    def flaky(pot, h, pw):
+        if pot.name == "hashcat.potfile":
+            raise PermissionError(13, "Permission denied")
+        return real(pot, h, pw)
+
+    with patch("core.tool_paths.shown_potfiles", return_value=[hc, jtr]), \
+         patch.object(pp, "remove_potfile_entry", flaky):
+        res = api.delete_potfile_entry("aa", "p1")
+    assert res["data"]["removed"] == 1
+    assert res["data"]["failed"] == ["hashcat.potfile: Permission denied"]
+    assert jtr.read_bytes() == b""

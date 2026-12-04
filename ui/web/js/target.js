@@ -418,7 +418,7 @@ function updateToolBanner() {
     if (!banner) return;
     // Wait for the backend's answer: saved paths alone can say "missing"
     // while hashcat is on PATH.
-    const reason = store.hcAvailable === undefined ? '' : missingToolReason();
+    const reason = store.toolsChecked ? missingToolReason() : '';
     document.getElementById('tool-banner-text').textContent = reason;
     banner.classList.toggle('hidden', !reason);
 }

@@ -36,6 +36,7 @@ function setPausedUI(paused) {
     btn.classList.toggle('is-active', paused);
     document.getElementById('process-controls').classList.toggle('is-paused', paused);
     document.getElementById('run-status').textContent = paused ? 'Paused' : 'Running';
+    setElapsedPaused(paused);
 }
 
 async function startCrack() {
@@ -163,7 +164,11 @@ async function stopCrack() {
     showToast('Stopping cracking…', 'info');
     try {
         if (pendingStart) await pendingStart;
-        await bridge.stopCrack();   // a failure shows its own error toast
+        if (await bridge.stopCrack() === null) {
+            // Refused (its error toast says why): nothing is stopping.
+            setPausedUI(document.getElementById('btn-pause').classList.contains('is-active'));
+            return;
+        }
     } catch (e) {
         console.error('stopCrack failed:', e);
     }

@@ -66,7 +66,9 @@ def _parse_potline(line: str) -> dict | None:
     if not h:
         return None
 
-    return {"hash": h, "password": decode_hex_password(p)}
+    # "raw" is the field as written ($HEX[...] kept): two passwords that
+    # decode to the same text stay apart, for delete.
+    return {"hash": h, "password": decode_hex_password(p), "raw": p}
 
 
 def decode_hex_password(pwd: str) -> str:
@@ -83,14 +85,19 @@ def decode_hex_password(pwd: str) -> str:
 #  Public API — drop-in replacements (now generators)
 # ──────────────────────────────────────────────────────────────────────
 
-def remove_potfile_entry(pot_path: Path, hash_value: str, password: str) -> int:
-    """Drop the lines of a potfile that parse to this hash and password.
+def remove_potfile_entry(pot_path: Path, hash_value: str, raw_password: str) -> int:
+    """Drop the lines of a potfile with this hash and password field (as
+    written in the file, see _parse_potline's "raw").
 
-    Other lines are kept byte for byte. The file is replaced atomically, and
-    left untouched when nothing matches. Returns the number of lines removed.
+    Other lines are kept byte for byte. The file is replaced atomically,
+    keeping its mode (and a symlink's target is the file changed); it is left
+    untouched when nothing matches. Returns the number of lines removed.
     """
     import os
+    import stat
     import tempfile
+
+    pot_path = pot_path.resolve()
 
     data = pot_path.read_bytes()
     kept: list[bytes] = []
@@ -98,7 +105,7 @@ def remove_potfile_entry(pot_path: Path, hash_value: str, password: str) -> int:
     for raw in data.splitlines(keepends=True):
         line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
         entry = _parse_potline(line) if line.strip() and not line.startswith("#") else None
-        if entry and entry["hash"] == hash_value and entry["password"] == password:
+        if entry and entry["hash"] == hash_value and entry["raw"] == raw_password:
             removed += 1
             continue
         kept.append(raw)
@@ -108,6 +115,7 @@ def remove_potfile_entry(pot_path: Path, hash_value: str, password: str) -> int:
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(b"".join(kept))
+        os.chmod(tmp, stat.S_IMODE(pot_path.stat().st_mode))
         os.replace(tmp, pot_path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)

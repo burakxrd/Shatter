@@ -94,8 +94,7 @@ Not fixed in PR #1. Details are in the review notes, findings 49–55.
    the path fields; a banner, and a reason when Start is pressed, would make
    it obvious. Done 2026-12-04: the Crack view shows a banner naming what is
    missing, with an Open Settings button, and Start gives the same reason.
-   The app now asks the backend on every start (it used to skip this with no
-   saved settings), so hashcat or John on PATH counts as set up.
+   Tools found on PATH count as set up.
 6. **Potfile entries can only be cleared all at once.** Add deleting a
    single entry in the Potfile view. Done 2026-12-04: each row has a Delete
    button (two clicks, as for sessions); it removes that hash and password

@@ -8,7 +8,11 @@
  *  (it falls back to auto-discovery when a saved path is invalid). */
 async function applyToolPaths() {
     const res = await bridge.setToolPaths(store.hcPath || '', store.jtrPath || '');
-    if (!res) return;
+    store.toolsChecked = true;   // the banner may speak now, even on a failure
+    if (!res) {
+        updateToolBanner();
+        return;
+    }
     store.hcPath = res.hc_path || null;
     store.jtrPath = res.jtr_path || null;
     store.hcAvailable = !!res.hashcat_available;
@@ -103,7 +107,7 @@ async function refreshPotfile() {
         del.className = 'btn btn-sm';
         del.textContent = 'Delete';
         del.setAttribute('aria-label', `Delete the entry for ${e.hash}`);
-        del.onclick = () => deletePotfileEntry(e.hash, e.password, del);
+        del.onclick = () => deletePotfileEntry(e.hash, e.raw ?? e.password, del);
         tdDel.appendChild(del);
 
         tr.appendChild(tdHash);
@@ -114,7 +118,7 @@ async function refreshPotfile() {
 }
 
 /** Two clicks, as for sessions: the first arms the button for 4 s. */
-async function deletePotfileEntry(hash, password, btn) {
+async function deletePotfileEntry(hash, rawPassword, btn) {
     if (btn.dataset.confirm !== '1') {
         btn.dataset.confirm = '1';
         btn.textContent = 'Delete?';
@@ -130,12 +134,15 @@ async function deletePotfileEntry(hash, password, btn) {
     delete btn.dataset.confirm;
     btn.textContent = 'Delete';
     btn.classList.remove('btn-danger');
-    const res = await bridge.deletePotfileEntry(hash, password);
-    if (res !== null) {
+    const res = await bridge.deletePotfileEntry(hash, rawPassword);
+    if (res === null) return;
+    if (res.failed && res.failed.length) {
+        showToast(`Could not update ${res.failed.join('; ')}`, 'error', 8000);
+    } else {
         showToast(res.removed ? 'Entry deleted. Hashcat and John will crack this hash again.'
                               : 'The entry was already gone.', 'info');
-        await refreshPotfile();
     }
+    await refreshPotfile();
 }
 
 async function clearPotfile() {
