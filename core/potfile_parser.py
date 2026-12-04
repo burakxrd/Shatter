@@ -8,10 +8,15 @@ Design decisions:
 """
 
 import logging
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
 log = logging.getLogger(__name__)
+
+# pywebview runs each API call on its own thread: two quick deletes must not
+# both read the same file, or the second write would restore the first entry.
+_REWRITE_LOCK = threading.Lock()
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -93,11 +98,14 @@ def remove_potfile_entry(pot_path: Path, hash_value: str, raw_password: str) -> 
     keeping its mode (and a symlink's target is the file changed); it is left
     untouched when nothing matches. Returns the number of lines removed.
     """
+    with _REWRITE_LOCK:
+        return _remove_entry_locked(pot_path.resolve(), hash_value, raw_password)
+
+
+def _remove_entry_locked(pot_path: Path, hash_value: str, raw_password: str) -> int:
     import os
     import stat
     import tempfile
-
-    pot_path = pot_path.resolve()
 
     data = pot_path.read_bytes()
     kept: list[bytes] = []

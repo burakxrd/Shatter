@@ -43,7 +43,8 @@ def test_keeps_mode_and_writes_through_a_symlink(tmp_path):
     assert remove_potfile_entry(link, "aa", "p1") == 1
     assert link.is_symlink()
     assert real.read_bytes() == b"bb:p2\n"
-    assert stat.S_IMODE(real.stat().st_mode) == 0o644
+    if os.name == "posix":   # Windows keeps no POSIX mode bits
+        assert stat.S_IMODE(real.stat().st_mode) == 0o644
 
 
 def test_no_match_leaves_the_file_untouched(tmp_path):
@@ -105,3 +106,17 @@ def test_api_keeps_going_when_one_file_fails(tmp_path):
     assert res["data"]["removed"] == 1
     assert res["data"]["failed"] == ["hashcat.potfile: Permission denied"]
     assert jtr.read_bytes() == b""
+
+
+def test_concurrent_deletes_both_stick(tmp_path):
+    import threading
+    pot = tmp_path / "hashcat.potfile"
+    pot.write_bytes(b"".join(b"h%d:p%d\n" % (i, i) for i in range(200)))
+    threads = [threading.Thread(target=remove_potfile_entry, args=(pot, f"h{i}", f"p{i}"))
+               for i in range(0, 200, 2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    lines = pot.read_bytes().splitlines()
+    assert len(lines) == 100 and all(int(l.split(b":")[0][1:]) % 2 for l in lines)
