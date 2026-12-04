@@ -124,6 +124,21 @@ function setupSessions() {
 }
 
 const scenarios = {
+    // A tool downloaded in this session counts as set up at once: the banner
+    // goes and Auto may pick it (Windows test 2, finding 57).
+    async download_marks_tool_available() {
+        vm.runInContext("store.toolsChecked = true; store.hcAvailable = false; store.jtrAvailable = false;", sandbox);
+        api.set_tool_paths = async (hc, jtr) => ({ success: true, error: null, data: {
+            hc_path: hc, jtr_path: jtr, hashcat_available: !!hc, jtr_available: !!jtr } });
+        api.get_devices = async () => ({ success: true, error: null, data: [] });
+        sandbox.onDownloadDone('hashcat', true, 'C:\t\hashcat-8.1.0');
+        await frame();
+        assert(sandbox.hcAvailable() === true, 'hashcat still counted as missing after its download');
+        sandbox.onDownloadDone('jtr', true, 'C:\t\JtR\run');
+        await frame();
+        assert(sandbox.jtrAvailable() === true, 'John still counted as missing after its download');
+        assert(byId('tool-banner').classList.contains('hidden'), 'missing-tools banner still shown');
+    },
     // The backend refuses a second download while one is running. The button
     // must come back instead of spinning forever (Windows test, step 2).
     async refused_download_resets_button() {
