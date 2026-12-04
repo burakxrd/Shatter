@@ -32,7 +32,6 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
     def __init__(self):
         super().__init__()
         self._window: webview.Window | None = None
-        self._is_maximized: bool = False
         
         self._crack_manager = CrackManager()
         self._sync_engine_paths()
@@ -256,36 +255,6 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         return _ok()
 
     # ── Window Management ──
-
-    def minimize(self):
-        if self._window:
-            self._window.minimize()
-
-    def toggle_maximize(self) -> dict:
-        if not self._window:
-            return _ok({"maximized": False})
-
-        if self._is_maximized:
-            self._window.restore()
-            self._is_maximized = False
-        else:
-            self._window.maximize()
-            self._is_maximized = True
-
-        return _ok({"maximized": self._is_maximized})
-
-    def get_window_size(self) -> dict:
-        if self._window:
-            return _ok({"width": self._window.width, "height": self._window.height})
-        return _ok({"width": 1100, "height": 750})
-
-    def resize(self, width: int, height: int) -> dict:
-        # Clamp to sane bounds to prevent zero/negative/astronomical values
-        width = max(400, min(int(width), 4096))
-        height = max(300, min(int(height), 2160))
-        if self._window:
-            self._window.resize(width, height)
-        return _ok()
 
     def close(self):
         # Kill any running engine process before destroying the window

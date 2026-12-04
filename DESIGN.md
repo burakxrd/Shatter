@@ -23,7 +23,6 @@ colors:
   danger: "#f87171"
   warning: "#fbbf24"
   info: "#93c5fd"
-  close-red: "#c42b1c"
 typography:
   headline:
     fontFamily: "Inter, system-ui, sans-serif"
@@ -150,7 +149,7 @@ A warm-neutral dark palette with a single ember accent; status colors are reserv
 - **Smoke** (#8a857d): timestamps, hints and placeholders only, 5.0:1 on Surface (4.3:1 on Surface High, so never put it there at rest).
 
 ### Window chrome
-- **Close Red** (#c42b1c): hover on the title bar's close button only, as in the platform's own windows.
+- The platform's own frame and title bar, themed dark: on Windows 11 the caption is Ink (#0c0b0a); on Windows 10 and Linux it is the system's dark variant. The page draws no title bar of its own.
 
 ### Status
 - **Success** (#4ade80), **Danger** (#f87171), **Warning** (#fbbf24), **Info** (#93c5fd), each with a 10% soft fill and a ~40% line for tinted states.
@@ -182,7 +181,7 @@ A warm-neutral dark palette with a single ember accent; status colors are reserv
 
 ## Layout
 
-A frameless window: a 36px title bar, a 56px icon rail on the left, and a scrolling main column. Views are centered at a 880px max width with 28px/32px padding; panels stack with 16px gaps. The event log is a right-side drawer that pushes the main column on wide windows and overlays it under 860px. The window's minimum size is 900x650. Spacing steps are 4, 8, 12, 16, 20 and 32px.
+A native window frame, then a 56px icon rail on the left and a scrolling main column. Views are centered at a 880px max width with 28px/32px padding; table views (Potfile, Saved sessions) widen to 1280px on large or maximized windows; panels stack with 16px gaps. The event log is a right-side drawer that pushes the main column on wide windows and overlays it under 860px. The window's minimum size is 900x650. Spacing steps are 4, 8, 12, 16, 20 and 32px.
 
 ## Elevation & Depth
 

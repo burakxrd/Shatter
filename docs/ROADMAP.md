@@ -85,12 +85,15 @@ Not fixed in PR #1. Details are in the review notes, findings 49–55.
    save; check whether a later hashcat adds a restore-timer option or
    handles CTRL_BREAK; or send hashcat's own `c` (checkpoint) key through a
    stdin pipe on Linux, where hashcat reads its keyboard from stdin.
-2. **Window: resize only from the right and bottom edges.** The window is
+2. **Window: resize only from the right and bottom edges.** Done
+   2026-12-04: native window frame. The window is
    frameless and only those resize handles exist.
-3. **Window: no Windows 11 Snap Layouts.** Windows shows them only for a
+3. **Window: no Windows 11 Snap Layouts.** Done 2026-12-04 (native
+   frame). Windows shows them only for a
    native maximize button. A native frame (`frameless=False`) would fix this
    and item 2 at once.
-4. **Window: content stays 880 px wide when maximized**
+4. **Window: content stays 880 px wide when maximized** Done 2026-12-04:
+   table views widen to 1280 px; forms keep 880 px for readability.
    (`.view { max-width: 880px }`).
 5. **Missing tools are easy to miss.** Settings only shows "Not found" in
    the path fields; a banner, and a reason when Start is pressed, would make

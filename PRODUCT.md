@@ -6,8 +6,8 @@
 
 web
 
-(A pywebview desktop window: WebKitGTK on Linux, WebView2 on Windows. A frameless
-window with its own title bar; no browser chrome, no mobile layout.)
+(A pywebview desktop window: WebKitGTK on Linux, WebView2 on Windows. The platform's
+own window frame with a dark title bar; no browser chrome, no mobile layout.)
 
 ## Users
 

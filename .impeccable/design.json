@@ -253,12 +253,6 @@
           "#eff6ff"
         ]
       },
-      "close-red": {
-        "role": "neutral",
-        "displayName": "Close Red",
-        "canonical": "#c42b1c",
-        "tonalRamp": []
-      },
       "control-line": {
         "role": "neutral",
         "displayName": "Control Edge",
