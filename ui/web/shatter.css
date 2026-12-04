@@ -67,6 +67,7 @@ input, textarea, .selectable { user-select: text; }
     --text-dim: #a8a39b;   /* 7.4:1 on --surface */
     --text-faint: #8a857d; /* 4.9:1 on --surface, timestamps and hints only */
 
+    color-scheme: dark;   /* native parts (spin buttons, scrollbars) draw dark */
     --accent: #f97316;
     --accent-hover: #fb8a3c;
     --accent-press: #ea580c;
@@ -277,12 +278,47 @@ body.logs-open .main { margin-right: 420px; }
     gap: 10px;
     cursor: pointer;
 }
+/* Drawn here, not left to the platform: WebKitGTK paints native checkboxes
+ * as white squares that ignore the dark theme (Ubuntu). */
 .check input {
+    appearance: none;
+    -webkit-appearance: none;
     width: 16px;
     height: 16px;
-    margin-top: 1px;
-    accent-color: var(--accent);
+    margin: 1px 0 0;
     flex-shrink: 0;
+    display: grid;
+    place-content: center;
+    background: var(--surface-2);
+    border: 1px solid var(--control-line);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 120ms, border-color 120ms;
+}
+.check input::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    background: var(--on-accent);
+    /* a check mark */
+    clip-path: polygon(14% 44%, 0 59%, 40% 100%, 100% 22%, 86% 8%, 39% 70%);
+    transform: scale(0);
+    transition: transform 120ms;
+}
+.check:hover input:not(:disabled) { border-color: var(--control-line-hover); }
+.check input:checked { background: var(--accent); border-color: var(--accent); }
+.check input:checked::before { transform: scale(1); }
+/* Locked (during a run): the whole row fades, as locked fields do. */
+.check:has(input:disabled) { opacity: 0.55; cursor: not-allowed; }
+.check input:disabled { cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+    .check input, .check input::before { transition: none; }
+}
+/* High Contrast: system colours replace ours; keep the mark distinct from its box. */
+@media (forced-colors: active) {
+    .check input { border-color: CanvasText; }
+    .check input:checked { background: Canvas; border-color: CanvasText; }
+    .check input::before { background: CanvasText; }
 }
 .check-text { display: flex; align-items: center; gap: 6px; }
 

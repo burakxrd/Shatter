@@ -238,7 +238,9 @@ Implemented on `feat/packaging`:
 
 - Checkboxes render as the platform's own white squares on Ubuntu (seen in
   the release workflow's screenshot); draw them with the design system's
-  Control Edge border and an ember check, so every platform matches.
+  Control Edge border and an ember check, so every platform matches. Done
+  2026-12-04. The number fields' spin buttons were white squares too: the
+  page now declares `color-scheme: dark`, so WebKit draws them dark.
 - First release: after the Windows batch test, tag `v1.0.0` (it must match
   `pyproject.toml`); the release workflow publishes the packages.
 
