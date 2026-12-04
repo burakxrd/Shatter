@@ -92,12 +92,19 @@ Not fixed in PR #1. Details are in the review notes, findings 49–55.
    table views widen to 1280 px; forms keep 880 px for readability.
 5. **Missing tools are easy to miss.** Settings only shows "Not found" in
    the path fields; a banner, and a reason when Start is pressed, would make
-   it obvious.
+   it obvious. Done 2026-12-04: the Crack view shows a banner naming what is
+   missing, with an Open Settings button, and Start gives the same reason.
+   Tools found on PATH count as set up.
 6. **Potfile entries can only be cleared all at once.** Add deleting a
-   single entry in the Potfile view.
-7. **No elapsed time while cracking.** Only hashcat's ETA is shown.
+   single entry in the Potfile view. Done 2026-12-04: each row has a Delete
+   button (two clicks, as for sessions); it removes that hash and password
+   from every potfile the view reads, keeps the other lines byte for byte,
+   and is refused while a run is going.
+7. **No elapsed time while cracking.** Only hashcat's ETA is shown. Done
+   2026-12-04: the run panel's header shows the time since Start.
 8. **The "Cracking stopped." toast is late.** It appears only after
-   hashcat has exited, which can take a moment.
+   hashcat has exited, which can take a moment. Done 2026-12-04: Stop shows
+   "Stopping cracking…" and the status "Stopping…" at once.
 9. **`build.py` resets `dist/Shatter/temp/`.** PyInstaller cleans the
    output folder, so tool paths and sessions of a test build are lost on
    every rebuild. Users who run the exe once are not affected.

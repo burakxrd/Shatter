@@ -8,7 +8,11 @@
  *  (it falls back to auto-discovery when a saved path is invalid). */
 async function applyToolPaths() {
     const res = await bridge.setToolPaths(store.hcPath || '', store.jtrPath || '');
-    if (!res) return;
+    store.toolsChecked = true;   // the banner may speak now, even on a failure
+    if (!res) {
+        updateToolBanner();
+        return;
+    }
     store.hcPath = res.hc_path || null;
     store.jtrPath = res.jtr_path || null;
     store.hcAvailable = !!res.hashcat_available;
@@ -71,7 +75,7 @@ async function refreshPotfile() {
     const tbody = document.getElementById('potfile-tbody');
     const emptyState = document.getElementById('potfile-empty-state');
 
-    tbody.innerHTML = '<tr><td colspan="2" class="dim">Loading…</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="3" class="dim">Loading…</td></tr>';
     if (emptyState) emptyState.classList.add('hidden');
 
     const entries = await bridge.getPotfile();
@@ -97,10 +101,48 @@ async function refreshPotfile() {
         tdPass.title = e.password;
         tdPass.textContent = e.password;
 
+        const tdDel = document.createElement('td');
+        tdDel.className = 'col-action';
+        const del = document.createElement('button');
+        del.className = 'btn btn-sm';
+        del.textContent = 'Delete';
+        del.setAttribute('aria-label', `Delete the entry for ${e.hash}`);
+        del.onclick = () => deletePotfileEntry(e.hash, e.raw ?? e.password, del);
+        tdDel.appendChild(del);
+
         tr.appendChild(tdHash);
         tr.appendChild(tdPass);
+        tr.appendChild(tdDel);
         tbody.appendChild(tr);
     });
+}
+
+/** Two clicks, as for sessions: the first arms the button for 4 s. */
+async function deletePotfileEntry(hash, rawPassword, btn) {
+    if (btn.dataset.confirm !== '1') {
+        btn.dataset.confirm = '1';
+        btn.textContent = 'Delete?';
+        btn.classList.add('btn-danger');
+        setTimeout(() => {
+            if (btn.dataset.confirm !== '1') return;
+            delete btn.dataset.confirm;
+            btn.textContent = 'Delete';
+            btn.classList.remove('btn-danger');
+        }, 4000);
+        return;
+    }
+    delete btn.dataset.confirm;
+    btn.textContent = 'Delete';
+    btn.classList.remove('btn-danger');
+    const res = await bridge.deletePotfileEntry(hash, rawPassword);
+    if (res === null) return;
+    if (res.failed && res.failed.length) {
+        showToast(`Could not update ${res.failed.join('; ')}`, 'error', 8000);
+    } else {
+        showToast(res.removed ? 'Entry deleted. Hashcat and John will crack this hash again.'
+                              : 'The entry was already gone.', 'info');
+    }
+    await refreshPotfile();
 }
 
 async function clearPotfile() {

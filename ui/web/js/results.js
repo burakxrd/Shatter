@@ -4,9 +4,55 @@
 
 // ── Cracked Reveal ──
 
+let elapsedTimer = null;
+let elapsedMs = 0;        // counted time before the current stretch
+let elapsedSince = null;  // start of the current unpaused stretch
+
+/** "0:42", "12:05", "1:02:05" */
+function formatElapsed(ms) {
+    const t = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    const ss = String(s).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+function elapsedNow() {
+    return elapsedMs + (elapsedSince === null ? 0 : Date.now() - elapsedSince);
+}
+
+/** The run panel's elapsed time: starts with a run, stops when it ends. */
+function setElapsedClock(running) {
+    if (running === !!elapsedTimer) return;
+    const el = document.getElementById('run-elapsed');
+    if (!running) {
+        clearInterval(elapsedTimer);
+        elapsedTimer = null;
+        elapsedSince = null;
+        return;
+    }
+    elapsedMs = 0;
+    elapsedSince = Date.now();
+    if (el) el.textContent = formatElapsed(0);
+    elapsedTimer = setInterval(() => {
+        if (el) el.textContent = formatElapsed(elapsedNow());
+    }, 1000);
+}
+
+/** Pause holds the clock; Resume continues it. */
+function setElapsedPaused(paused) {
+    if (!elapsedTimer) return;
+    if (paused && elapsedSince !== null) {
+        elapsedMs = elapsedNow();
+        elapsedSince = null;
+    } else if (!paused && elapsedSince === null) {
+        elapsedSince = Date.now();
+    }
+}
+
 /** Switch the dashboard between idle (start buttons), running (run panel)
  *  and result (password panel). */
 function setRunUI(state) {
+    setElapsedClock(state === 'running');
     document.querySelector('.actions').classList.toggle('hidden', state !== 'idle');
     document.getElementById('process-controls').classList.toggle('hidden', state !== 'running');
     document.getElementById('cracked-reveal').classList.toggle('hidden', state !== 'result');

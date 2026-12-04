@@ -53,8 +53,8 @@ window.addEventListener('pywebviewready', async function () {
         document.getElementById('device-select').innerHTML = '<option value="1">Hashcat not set up</option>';
     }
 
-    // Auto-redirect to settings if Hashcat not configured
-    if (!store.hcPath) {
+    // Auto-redirect to settings when no engine can run
+    if (!hcAvailable() && !jtrAvailable()) {
         setTimeout(() => {
             nav('settings');
             showToast('Welcome to Shatter! Please configure Hashcat to get started.', 'warning', 6000);

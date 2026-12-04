@@ -395,7 +395,32 @@ function updateEngineUI() {
     }
     note.textContent = text;
     note.classList.toggle('hidden', !text);
+    updateToolBanner();
     scheduleEstimates();
+}
+
+/** Why no run can start, or '' when the engine a run would use is set up. */
+function missingToolReason() {
+    if (!hcAvailable() && !jtrAvailable()) {
+        return 'Neither hashcat nor John the Ripper is set up. Pick a folder or download them in Settings.';
+    }
+    if (store.engine === 'hashcat' && !hcAvailable()) {
+        return 'Hashcat is not set up. Pick its folder in Settings, or set the engine to Auto to use John.';
+    }
+    if (store.engine === 'jtr' && !jtrAvailable()) {
+        return 'John the Ripper is not set up. Pick its folder in Settings, or set the engine to Auto to use hashcat.';
+    }
+    return '';
+}
+
+function updateToolBanner() {
+    const banner = document.getElementById('tool-banner');
+    if (!banner) return;
+    // Wait for the backend's answer: saved paths alone can say "missing"
+    // while hashcat is on PATH.
+    const reason = store.toolsChecked ? missingToolReason() : '';
+    document.getElementById('tool-banner-text').textContent = reason;
+    banner.classList.toggle('hidden', !reason);
 }
 
 document.getElementById('engine-seg').addEventListener('click', (e) => {

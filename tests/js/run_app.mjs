@@ -715,12 +715,73 @@ const scenarios = {
         await sandbox.checkpointCrack();
         assert(byId('run-status').textContent === 'Saving…', byId('run-status').textContent);
     },
+    // Missing tools: a banner on the Crack view, and a reason at Start.
+    async tool_banner_reasons() {
+        const text = () => byId('tool-banner-text').textContent;
+        const shown = () => !byId('tool-banner').classList.contains('hidden');
+        vm.runInContext("store.toolsChecked = false; store.engine = 'auto'", sandbox);
+        sandbox.updateToolBanner();
+        assert(!shown(), 'banner before the backend answered');
+        vm.runInContext('store.toolsChecked = true; store.hcAvailable = false; store.jtrAvailable = false', sandbox);
+        sandbox.updateToolBanner();
+        assert(shown() && /Neither hashcat nor John/.test(text()), text());
+        vm.runInContext("store.jtrAvailable = true; store.engine = 'hashcat'", sandbox);
+        sandbox.updateToolBanner();
+        assert(shown() && /^Hashcat is not set up/.test(text()), text());
+        vm.runInContext("store.engine = 'auto'", sandbox);
+        sandbox.updateToolBanner();
+        assert(!shown(), 'banner with John usable under Auto');
+        vm.runInContext("store.hcAvailable = false; store.jtrAvailable = false", sandbox);
+        await sandbox.startCrack();
+        assert(toasts.some(([m]) => /Neither hashcat nor John/.test(m)), JSON.stringify(toasts));
+    },
+    async elapsed_clock_runs_with_the_run() {
+        assert(sandbox.formatElapsed(42_000) === '0:42', sandbox.formatElapsed(42_000));
+        assert(sandbox.formatElapsed(725_000) === '12:05', sandbox.formatElapsed(725_000));
+        assert(sandbox.formatElapsed(3_725_000) === '1:02:05', sandbox.formatElapsed(3_725_000));
+        sandbox.setRunUI('running');
+        assert(byId('run-elapsed').textContent === '0:00', byId('run-elapsed').textContent);
+        assert(vm.runInContext('elapsedTimer !== null', sandbox), 'clock not started');
+        // Pause holds the clock.
+        vm.runInContext('elapsedSince = Date.now() - 5000', sandbox);
+        sandbox.setElapsedPaused(true);
+        const held = sandbox.elapsedNow();
+        await new Promise((r) => setTimeout(r, 30));
+        assert(sandbox.elapsedNow() === held && held >= 5000, `${held} -> ${sandbox.elapsedNow()}`);
+        sandbox.setElapsedPaused(false);
+        await new Promise((r) => setTimeout(r, 30));
+        assert(sandbox.elapsedNow() > held, 'clock did not resume');
+        sandbox.setRunUI('idle');
+        assert(vm.runInContext('elapsedTimer === null', sandbox), 'clock still running');
+    },
+    async potfile_delete_two_clicks() {
+        let args = null;
+        api.get_potfile = async () => ({ success: true, error: null,
+            data: [{ hash: 'aa', password: 'p1', source: 'hashcat' }] });
+        api.delete_potfile_entry = async (h, pw) => { args = [h, pw]; return { success: true, data: { removed: 1 }, error: null }; };
+        await sandbox.refreshPotfile();
+        const btn = byId('potfile-tbody').children[0].children[2].children[0];
+        await sandbox.deletePotfileEntry('aa', 'p1', btn);
+        assert(args === null, 'deleted on the first click');
+        assert(btn.textContent === 'Delete?', btn.textContent);
+        await sandbox.deletePotfileEntry('aa', 'p1', btn);
+        assert(JSON.stringify(args) === '["aa","p1"]', JSON.stringify(args));
+        assert(toasts.some(([m]) => /Entry deleted/.test(m)), JSON.stringify(toasts));
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
-        api.stop_crack = async () => ({ success: true, data: {}, error: null });
+        // The toast and status come before the backend answers.
+        let answered = false;
+        api.stop_crack = async () => { await frame(); answered = true; return { success: true, data: {}, error: null }; };
         api.is_running = async () => ({ success: true, data: null, error: null });
+        const p = sandbox.stopCrack();
+        assert(!answered && toasts.some(([m]) => /stopping/i.test(m)), `no early toast: ${JSON.stringify(toasts)}`);
+        assert(byId('run-status').textContent === 'Stopping…', byId('run-status').textContent);
+        await p;
+        // A refused stop puts the status back.
+        api.stop_crack = async () => ({ success: false, data: null, error: 'nope' });
         await sandbox.stopCrack();
-        assert(toasts.some(([m]) => /stopped/i.test(m)), `no stop toast: ${JSON.stringify(toasts)}`);
+        assert(byId('run-status').textContent === 'Running', byId('run-status').textContent);
         console.log('OK');
         process.exit(0);  // stopCrack leaves a watchdog interval running
     },
@@ -730,3 +791,4 @@ const name = process.argv[2];
 if (!scenarios[name]) throw new Error(`unknown scenario ${name}`);
 await scenarios[name]();
 console.log('OK');
+process.exit(0);   // a run's timers (elapsed clock, stop watchdog) would keep Node alive

@@ -241,12 +241,28 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
             if pot is None or not pot.is_file():
                 continue
             for entry in parser(pot):
-                key = (entry["hash"], entry["password"])
+                key = (entry["hash"], entry["raw"])
                 if key not in seen:
                     seen.add(key)
                     entries.append(entry)
 
         return _ok(entries)
+
+    def delete_potfile_entry(self, hash_value: str, raw_password: str) -> dict:
+        """Remove one cracked entry (hash and password field as written) from
+        the potfiles the Potfile view shows, so the tools crack it again.
+        Every file is tried; failures are listed, not fatal."""
+        from core.potfile_parser import remove_potfile_entry
+        if self._crack_manager.is_running:
+            return _err("Stop the run first: hashcat and John write to the potfile while cracking.")
+        removed, failed = 0, []
+        for pot in tool_paths.shown_potfiles():
+            try:
+                removed += remove_potfile_entry(pot, hash_value, raw_password)
+            except OSError as e:
+                log.warning("Could not update %s: %s", pot, e)
+                failed.append(f"{pot.name}: {e.strerror or e}")
+        return _ok({"removed": removed, "failed": failed})
 
     def clear_potfile(self) -> dict:
         # Only the files the Potfile view shows; other installs keep theirs.
