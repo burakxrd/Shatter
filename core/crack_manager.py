@@ -327,12 +327,16 @@ class CrackManager:
     def resume(self) -> bool:
         return self._active_engine.resume()
 
-    def checkpoint(self) -> None:
+    def checkpoint(self) -> bool:
+        """Ask the running engine to save and stop. True when the request was
+        made: a process received it, or a queue will save before its next step."""
+        queued = False
         if getattr(self, "_queue_active", False):
             # Between two steps no hashcat runs to receive the signal: the
             # queue loop saves before starting the next step.
             self._queue_checkpoint = True
-        self._active_engine.checkpoint()
+            queued = True
+        return bool(self._active_engine.checkpoint()) or queued
 
     def mark_starting(self) -> None:
         """Sets the 'starting' flag to prevent race conditions."""

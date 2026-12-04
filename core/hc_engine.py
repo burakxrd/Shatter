@@ -74,8 +74,8 @@ class HashcatEngine(BaseEngine):
     def resume(self) -> bool:
         return self.process.resume()
 
-    def checkpoint(self) -> None:
-        self.process.checkpoint()
+    def checkpoint(self) -> bool:
+        return self.process.checkpoint()
 
     def _checkpointed(self) -> bool:
         return getattr(self.process, "checkpoint_requested", False) is True

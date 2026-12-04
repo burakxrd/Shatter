@@ -705,6 +705,16 @@ const scenarios = {
         ev('off');
         assert(byId('run-saved').textContent === 'Off (no session name)', byId('run-saved').textContent);
     },
+    // "Saving…" only when the backend made the request.
+    async save_exit_shows_saving_only_when_requested() {
+        byId('run-status').textContent = 'Running';
+        api.checkpoint_crack = async () => ({ success: true, data: { requested: false }, error: null });
+        await sandbox.checkpointCrack();
+        assert(byId('run-status').textContent === 'Running', byId('run-status').textContent);
+        api.checkpoint_crack = async () => ({ success: true, data: { requested: true }, error: null });
+        await sandbox.checkpointCrack();
+        assert(byId('run-status').textContent === 'Saving…', byId('run-status').textContent);
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
         api.stop_crack = async () => ({ success: true, data: {}, error: null });

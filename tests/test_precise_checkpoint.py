@@ -166,3 +166,22 @@ def test_unnamed_runs_report_saving_off():
     m._active_engine = m.hc_engine
     m.hc_engine._last_restore_file = None
     assert m.checkpoint_age() == "off"
+
+
+def test_save_and_exit_before_hashcat_starts_is_not_requested():
+    """No process yet: nothing is requested, and the UI is told so."""
+    from core.crack_manager import CrackManager
+    from ui.api_crack import CrackMixin
+
+    class Api(CrackMixin):
+        def __init__(self):
+            self._crack_manager = CrackManager()
+            self.emitted = []
+
+        def _emit_event(self, ev):
+            self.emitted.append(ev)
+
+    api = Api()
+    res = api.checkpoint_crack()
+    assert res["data"] == {"requested": False}
+    assert any(e["type"] == "warning" for e in api.emitted)

@@ -78,8 +78,8 @@ class JtrEngine(BaseEngine):
     def resume(self) -> bool:
         return self.process.resume()
 
-    def checkpoint(self) -> None:
-        self.process.checkpoint()
+    def checkpoint(self) -> bool:
+        return self.process.checkpoint()
 
     @property
     def is_running(self) -> bool:

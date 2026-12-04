@@ -243,7 +243,7 @@ class ManagedProcess:
             log.warning("Failed to resume process: %s", e)
             return False
 
-    def checkpoint(self) -> None:
+    def checkpoint(self) -> bool:
         """Ask the process to save its state and quit (Save & exit).
 
         With a key pty (POSIX, key_input=True) this presses hashcat's
@@ -256,11 +256,11 @@ class ManagedProcess:
         """
         proc = self._current_proc()
         if proc is None or proc.poll() is not None:
-            return
+            return False   # nothing running yet (or any more) to save
         self._resume_if_paused(proc)
         with self._proc_lock:
             if self._key_pending:
-                return   # the key toggles: a second press would cancel it
+                return True   # the key toggles: a second press would cancel it
             self._checkpoint_requested = True
             if self._key_fd is not None and self._active_proc is proc:
                 try:
@@ -272,10 +272,11 @@ class ManagedProcess:
             log.info("Checkpoint key sent; hashcat quits at its next restore point.")
             threading.Thread(target=self._checkpoint_fallback, args=(proc,),
                              daemon=True).start()
-            return
+            return True
         # Without a key pty (Windows, unnamed runs): the signal, sent again on
         # every press in case an earlier one was missed.
         self._signal_checkpoint(proc)
+        return True
 
     def _resume_if_paused(self, proc: subprocess.Popen) -> None:
         if self._paused:

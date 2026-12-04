@@ -206,7 +206,7 @@ async function pauseCrack() {
 async function checkpointCrack() {
     const res = await bridge.checkpointCrack();
     // hashcat may take a moment to reach a restore point; say it is saving.
-    if (res) document.getElementById('run-status').textContent = 'Saving…';
+    if (res && res.requested) document.getElementById('run-status').textContent = 'Saving…';
 }
 
 let isBenchmarking = false;
