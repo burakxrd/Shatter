@@ -7,17 +7,20 @@ before you do anything.
 
 ## Context
 
-- Repo: `burakxrd/Shatter`. Branch under test: `review/overhaul`, open as
-  PR #1 to `main`. That branch holds a large review-fix pass, done and
-  tested only on Linux (Arch, hashcat 8.1 with CUDA, distro john). The cloud
-  review of the PR found nothing more after its fixes.
+- Repo: `burakxrd/Shatter`. This is the **second Windows batch**. The first
+  one tested PR #1 (`review/overhaul`). Since then PRs #2–#15 were merged
+  into `main`, built and tested on Linux only (Arch, hashcat 8.1 with CUDA,
+  distro john). The CI runs the suite on Windows and checks that the
+  packaged `Shatter.exe` starts, but nobody has clicked through them on
+  Windows. Test `main` as it is now.
 - Shatter is a pywebview desktop GUI for hashcat and John the Ripper. On
   Windows it uses WebView2. Entry point: `shatter.pyw`. Portable build:
   `python build.py` (PyInstaller, `shatter.spec`, output `dist/Shatter/`).
 - Hardware: Intel CPU + RTX 5060 laptop GPU. Native Windows, so the GPU is
   available.
-- Your job: verify the Windows-specific paths, which never ran on Windows
-  after the fixes, and fix what is broken on the same branch.
+- Your job: verify the Windows-specific paths of PRs #2–#15, repeat the
+  first batch's checklist as a regression pass, and fix what is broken on a
+  branch of its own (see Rules).
 
 Background docs in the repo: `docs/review/2026-12-02-code-review.md`
 (findings 1–48), `docs/ROADMAP.md` (section 1 is the short form of this
@@ -28,8 +31,9 @@ checklist), `PRODUCT.md`.
 - Reply to the developer in Turkish, short and plain. If the caveman skill
   is installed in that session, use it for chat only. Code, commits and
   docs stay in normal English prose.
-- Work on `review/overhaul`. Never push to `main`, never merge the PR.
-  Pushing fixes to `review/overhaul` is fine.
+- Fixes go on a new branch `fix/windows-batch-2` from `main`, opened as a
+  PR. Never push to `main`, never merge the PR: the merge is the
+  developer's call.
 - Every bug fix gets a test that fails first (TDD), then the full suite.
 - Commit messages end with
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
@@ -60,7 +64,7 @@ PowerShell, in the repo folder:
 
 ```powershell
 git fetch origin
-git switch review/overhaul
+git switch main
 git pull
 py -3 --version            # 3.11+; note the version
 py -3 -m venv .venv
@@ -86,7 +90,8 @@ and `temp/sessions/` (if it exists).
 .venv\Scripts\python -m pytest -q -p no:cacheprovider
 ```
 
-On Linux: 204 passed. Integration tests (`tests/test_integration_api.py`)
+On Linux: 616 passed (Node is needed for the page-script tests in
+`tests/test_frontend.py`; without it they are skipped). Integration tests (`tests/test_integration_api.py`)
 use the real hashcat and need it configured. They mock the potfile
 location to a temp folder, so they never touch the real potfile; check
 that this still holds on Windows (hash the real potfile before and after).
@@ -129,9 +134,27 @@ Test hashes:
 | 16 | Temperature abort set to 50 °C on a mask run | Run stops on temperature | `--hwmon-temp-abort` |
 | 17 | Extract from a password-protected `.zip` and a `.docx`, Engine = Auto | Hash extracted, Auto picks John, password cracked | `core/extractor.py`, `CrackManager.resolve_engine` |
 | 18 | Potfile view, then Clear | Lists hashcat and John entries; Clear removes only the configured tools' potfiles (restore from the backup afterwards) | `tool_paths.active_*_potfile`, `ui/api.py` |
-| 19 | Window: drag, resize from edges, maximize, close while a run is going | No orphan process (check the PID) | `shatter.pyw`, window controls in `ui/api.py` |
+| 19 | Window: drag, resize from all four edges and corners, maximize, Win+Z (Snap Layouts), close with the title bar's X while a run is going | Dark title bar; Snap Layouts appear; tables widen to 1280 px when maximized, forms stay 880 px; no orphan process (check the PID) | `shatter.pyw`, `ui/window_theme.py`, `Api.on_closing` in `ui/api.py` |
 | 20 | Repeat 5 with the wordlist and hash file in `C:\Users\<user>\Çalışma Klasörü\` | Works with spaces and non-ASCII letters | `core/sanitizer.py` `require("path")` |
 | 21 | Paste `5f4dcc3b5aa765d61d8327deb882cf99`, click the NTLM chip, clear, paste it again; then load a list of `user:hash` lines | Chips show MD5/NTLM/MD4…; NTLM comes first the second time; the list is detected from its first lines | `core/detector.py` `detect_target`, `temp/mode_choices.json` |
+
+### New since the first batch (PRs #2–#15)
+
+| # | Step | Expect | Code to read on failure |
+|---|---|---|---|
+| 22 | Load a list of 3–5 `user:hash` lines (one with `password`), crack it **[build]** | The results table lists each account; filter and Copy work | `ui/web/js/results.js`, `CrackManager.last_results` |
+| 23 | Add two steps to the attack queue (wordlist, then a short mask), start, then Save & exit during step 2; resume it from Saved sessions | Step states update; the queue resumes at step 2 | `core/attack_queue.py`, `ui/api.py` `start_queue` |
+| 24 | Attack profiles: Measure speed, then Use "Quick check" | Times appear for each profile; Use loads the queue | `core/estimate.py`, `ui/web/js/profiles.js` |
+| 25 | Command preview: Explain, Copy, then run that command in PowerShell | The command is valid PowerShell (paths quoted) and runs | `core/command_preview.py` |
+| 26 | Saved sessions view: Resume, then delete a session (two clicks) | Rows show mode, attack and progress; delete removes `.restore` and the session's files | `core/sessions.py`, `ui/web/js/sessions.js` |
+| 27 | Save & exit on a mask run with a session name; note the run panel's "Last saved" before and after a minute | "Last saved" counts up ("Not yet", then "N s ago"); Save & exit keeps the position hashcat last wrote (Windows uses CTRL_BREAK, so up to a minute is lost: expected) | `ManagedProcess.checkpoint`, `HashcatEngine.checkpoint_age` |
+| 28 | Save & exit right after Start, before hashcat runs | "Nothing to save yet" warning; the panel does not say "Saving…" | `ui/api_crack.py` `checkpoint_crack` |
+| 29 | Set the engine to Hashcat with no hashcat configured (rename the folder) | A banner on the Crack view names what is missing; Start gives the same reason | `missingToolReason` in `ui/web/js/target.js` |
+| 30 | Potfile view: Delete one row (two clicks); try again while a run is going | The row goes, the other lines stay (diff against the backup); refused while running | `remove_potfile_entry` in `core/potfile_parser.py` |
+| 31 | Run panel during a run: watch the elapsed time, Pause for 10 s, Resume; then Stop | The clock holds while paused; Stop shows "Stopping…" at once | `ui/web/js/results.js` `setElapsedClock` |
+| 32 | Settings checkboxes in the normal theme, then with a High Contrast theme (Settings → Accessibility → Contrast themes) | Drawn boxes match the dark theme; in High Contrast a checked box is clearly different from an unchecked one; number fields' spin buttons are visible | `.check input` in `ui/web/shatter.css` |
+| 33 | `build.py` twice, with tool paths saved and hashcat downloaded into `dist\Shatter\hashcat\` | After the second build, `dist\Shatter\temp\config.json`, `temp\sessions\` and `dist\Shatter\hashcat\` are still there; no `dist\.shatter-kept` left | `keep_user_data` in `build.py` |
+| 34 | `build.py --package`, unzip `dist\Shatter-*-windows-x64.zip` into a new folder (with a space in its path), run it | Starts with the Shatter icon in the taskbar and Alt+Tab; data goes to that folder's `temp\`; `SHA256SUMS` matches (`Get-FileHash`) | `shatter.spec`, `build.py`, `assets/Shatter.ico` |
 
 For each step write down: pass / fail, what was seen, and the relevant
 lines from `temp/shatter.log`.
@@ -142,18 +165,18 @@ lines from `temp/shatter.log`.
    so the fix can be tested without clicks.
 2. Write the failing test under `tests/` (a Windows-only test gets
    `@pytest.mark.skipif(sys.platform != "win32", ...)`).
-3. Fix, run the full suite, commit on `review/overhaul`, one commit per
-   finding or a few related ones.
+3. Fix, run the full suite, commit on `fix/windows-batch-2`, one commit
+   per finding or a few related ones.
 4. Ask the developer to repeat the checklist step in the app.
 5. Add the finding to `docs/review/2026-12-02-code-review.md` under a new
-   "Windows test" section, numbered from 49.
+   "Windows test, second batch" section, numbered from 56.
 
 ## 5. Finish
 
 - Restore every backup you made, and say so.
-- Tick the checklist in `docs/ROADMAP.md` section 1 for the items that
-  passed.
-- Push `review/overhaul` and check that the PR's Tests workflow ran.
+- Note in `docs/ROADMAP.md` ("Open after the Windows test") what passed
+  and what is still open.
+- Push `fix/windows-batch-2`, open the PR, and check that CI ran.
 - Report to the developer in Turkish: pass/fail per step, what you fixed
   (commit hashes), what is still open, and whether the PR is ready to merge
   from the Windows side. The merge itself is the developer's call.
