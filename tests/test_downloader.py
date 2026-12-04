@@ -92,3 +92,17 @@ def test_7z_without_links_passes_the_check(tmp_path):
     with py7zr.SevenZipFile(archive, "w") as z:
         z.writeall(src, arcname="pkg")
     dl._refuse_7z_links(archive)   # no error
+
+
+def test_7z_with_unreadable_headers_is_refused(tmp_path, monkeypatch):
+    """Fail closed: if the headers cannot be read, nothing is extracted."""
+    pytest.importorskip("py7zr")
+    archive = tmp_path / "a.7z"
+    archive.write_bytes(b"not a 7z archive")
+    called = []
+    monkeypatch.setattr(dl, "_extract_7z_raw", lambda a, t: called.append(a))
+    dest = tmp_path / "hashcat"
+    dest.mkdir()
+    with pytest.raises(ValueError, match="not extracted"):
+        dl._extract_7z(archive, dest)
+    assert called == []
