@@ -89,6 +89,21 @@ def test_show_lines_with_username(eng, tmp_path):
     assert "--username" in eng.process.run_quiet.call_args[0][0]
 
 
+def test_show_lines_drop_hashfile_notices(eng, tmp_path):
+    # hashcat prints notices about the hash file on stdout; a Windows path's
+    # drive colon made them look like account:hash:plain lines.
+    out = (r"Hashfile 'C:\Users\x\dump file.txt': pwdump file format detected" + "\n"
+           + f"admin:{NT}:password\n")
+    eng.process.run_quiet = MagicMock(return_value=MagicMock(stdout=out))
+    assert eng.show_lines(tmp_path / "l.txt", "1000", True, None) == [f"admin:{NT}:password"]
+
+
+def test_single_hash_show_ignores_hashfile_notice(eng, tmp_path):
+    out = r"Hashfile 'C:\Users\x\h.txt' on line 1 (x): Token length exception" + "\n"
+    eng.process.run_quiet = MagicMock(return_value=MagicMock(stdout=out))
+    assert eng._hashcat_show("22000", tmp_path / "h.txt", "abc") is None
+
+
 def test_show_input_file_written_for_pasted_list(eng):
     hl = eng.prepare_input(f"{MD5}\n{MD5}", "0", _s())
     p = eng.show_input_file(_s())
