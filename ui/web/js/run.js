@@ -36,6 +36,12 @@ function setPausedUI(paused) {
     btn.classList.toggle('is-active', paused);
     document.getElementById('process-controls').classList.toggle('is-paused', paused);
     document.getElementById('run-status').textContent = paused ? 'Paused' : 'Running';
+    // A suspended hashcat prints no status: don't leave its last speed up.
+    // The first status line after Resume brings the real value back.
+    if (paused) {
+        document.getElementById('run-speed').textContent = '0 H/s';
+        document.getElementById('log-speed').textContent = '0 H/s';
+    }
     setElapsedPaused(paused);
 }
 
@@ -213,6 +219,9 @@ async function checkpointCrack() {
     const res = await bridge.checkpointCrack();
     // hashcat may take a moment to reach a restore point; say it is saving.
     if (res && res.requested) document.getElementById('run-status').textContent = 'Saving…';
+    // Refused (no session name, or hashcat not started yet): say why, also
+    // with the event log closed.
+    else if (res && res.reason) showToast(res.reason, 'warning', 7000);
 }
 
 let isBenchmarking = false;
@@ -224,6 +233,9 @@ async function runBenchmark() {
 
     isBenchmarking = true;
     terminal.open();
+    // Unlike a crack, a speed test keeps the event log; its final "Stopped"
+    // must still count when the previous run also ended "Stopped".
+    terminal.resetStatus();
 
     // Switch button to cancel mode
     if (btn) {

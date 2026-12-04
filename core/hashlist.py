@@ -154,6 +154,9 @@ def load_hashlist(text: str, mode: str | None, usernames: str = "auto") -> HashL
             trailing = line.count(":") - 1      # john replaces the hash field
         elif kind == "user" and ":" in line:
             account, hash_text = line.split(":", 1)
+            # *2john lines go on after the hash (zip2john: file:archive::path);
+            # john --show prints those fields behind the password.
+            trailing = line.count(":") - 1
         entries.append(Entry(n, account, hash_text, line, trailing))
 
     return HashList(kind=kind, entries=entries, needs_username=kind in ("user", "shadow"))

@@ -254,3 +254,69 @@ Open (noted during the [build] run):
 The full list of open items from the Windows test, including the one-minute
 limit of Save & exit on Windows, is in `docs/ROADMAP.md`, section 1, "Open
 after the Windows test".
+
+## Windows test, second batch (2026-12-04, Windows 11 Pro 26200, Python 3.14, hashcat 8.1.0, JtR 1.9.1-ce, RTX 5060)
+
+`docs/WINDOWS_TEST.md`, steps 1–34, on `main` after PRs #2–#15, from source
+and from the PyInstaller build. Fixes are on `fix/windows-batch-2`. The app
+was driven through WebView2's remote debugging port (trusted mouse and key
+input over CDP), native file dialogs through Win32 messages, and window
+checks through Win32 hit-tests; results were read from the page, the log,
+the files and the process list. Steps 1–34 pass with the fixes below.
+
+56. **A hash list got a bogus potfile row on Windows.** hashcat prints
+    notices such as `Hashfile 'C:\...\dump.txt': pwdump file format
+    detected` on stdout during `--show`. The drive colon made the line parse
+    as `account:hash:plain`, so a pwdump list showed an extra row with no
+    account (Linux paths have no colon there, so the line was dropped).
+    Both `--show` readers now skip lines starting with `Hashfile '`.
+    Tests: `tests/test_engine_lists.py`; the two failing integration tests
+    in `tests/test_integration_api.py` pass again.
+57. **A downloaded tool did not count as set up until a restart.** After
+    Download the page set the path but kept the availability it read at
+    start: the missing-tools banner stayed and Auto never picked the new
+    tool. The page now asks the backend again (`applyToolPaths`) when a
+    download finishes. Test: `download_marks_tool_available`.
+58. **Pause kept the last speed on screen.** A suspended hashcat prints no
+    status, so the run panel showed 12 GH/s while paused. Pause now shows
+    0 H/s; the first status after Resume brings the real value back. Test:
+    `pause_shows_zero_speed`.
+59. **The speed test never ended after a run that ended "Stopped".** The
+    event log fires its done handler only when the status changes, and a
+    speed test does not clear the log, so its final "Stopped" looked like a
+    repeat: the button stayed on "Stop speed test" and `isBenchmarking`
+    stayed true (blocking Restore and later speed tests). The status is
+    forgotten when a speed test starts. Test:
+    `speed_test_ends_after_a_stopped_run`.
+60. **John showed `password:notes.txt:secret.zip::C:\...\secret.zip` as the
+    password of a zip.** zip2john lines go on after the hash, `john --show`
+    prints those fields behind the password, and `user:hash` lines counted
+    none. They are now counted as for shadow lines (`line.count(":") - 1`,
+    John's own field split). Not Windows-only: on Linux the path just has
+    one colon less. Test: `tests/test_results_review_fixes.py`.
+61. **Save & exit on a run without a session name ended it and kept
+    nothing.** hashcat runs with `--restore-disable` then; the log said
+    "interrupted for Save & exit" as if something was saved. Save & exit
+    now leaves such a run going and says why. Both refusals (this one and
+    "Nothing to save yet") also return their reason to the page, which shows
+    it as a toast: they were only in the event log, which is closed by
+    default. Tests: `tests/test_api_crack.py`,
+    `tests/test_precise_checkpoint.py`, `refused_checkpoint_shows_toast`.
+
+Also: `tests/test_potfile_delete.py` skips its symlink case where symlinks
+need admin rights or Developer Mode, as `tests/test_downloader.py` does.
+
+Open (noted, not fixed):
+
+- A temperature abort ends with "Hashcat aborted (checkpoint or quit)."; the
+  line above it names the temperature limit, but the summary is misleading.
+- Stop on a resumed session deletes its checkpoint without asking (Stop
+  means discard, as for a new named run). A long run resumed and stopped by
+  mistake loses its saved place.
+- The Command panel's Copy, pressed right after a settings change, can copy
+  the previous command: the preview refreshes after a short delay.
+- Settings keeps showing a saved tool path that no longer exists; only the
+  banner says the tool is not set up.
+- Checked through their preconditions, not by eye: Snap Layouts (the native
+  maximize button answers HTMAXBUTTON) and High Contrast (forced-colors
+  emulation in WebView2, not a real contrast theme).

@@ -124,6 +124,51 @@ function setupSessions() {
 }
 
 const scenarios = {
+    // A refused Save & exit says why even with the event log closed
+    // (Windows test 2, finding 61).
+    async refused_checkpoint_shows_toast() {
+        api.checkpoint_crack = async () => ({ success: true, error: null,
+            data: { requested: false, reason: 'This run has no session name, so there is nothing to save.' } });
+        byId('run-status').textContent = 'Running';
+        await sandbox.checkpointCrack();
+        assert(toasts.some(([m, k]) => /no session name/.test(m) && k === 'warning'), `toasts: ${JSON.stringify(toasts)}`);
+        assert(byId('run-status').textContent === 'Running', 'status changed for a refused Save & exit');
+    },
+    // A speed test after a run that ended "Stopped" must still end: its own
+    // final "Stopped" is not a repeat (Windows test 2, finding 59).
+    async speed_test_ends_after_a_stopped_run() {
+        sandbox.onHashcatEvent({ type: 'status', data: { status: 'Stopped' } });
+        api.run_benchmark = async () => ({ success: true, error: null, data: { status: 'running' } });
+        await sandbox.runBenchmark();
+        assert(vm.runInContext('isBenchmarking', sandbox) === true, 'speed test did not start');
+        sandbox.onHashcatEvent({ type: 'status', data: { status: 'Stopped' } });
+        assert(vm.runInContext('isBenchmarking', sandbox) === false, 'speed test still running after its Stopped');
+        assert(!byId('btn-speedtest').classList.contains('btn-danger'), 'button still says Stop speed test');
+    },
+    // A suspended hashcat sends no status, so Pause must not leave the last
+    // speed on screen (Windows test 2, finding 58).
+    async pause_shows_zero_speed() {
+        byId('run-speed').textContent = '12045.0 MH/s';
+        byId('log-speed').textContent = '12045.0 MH/s';
+        sandbox.setPausedUI(true);
+        assert(byId('run-speed').textContent === '0 H/s', `run panel speed while paused: ${byId('run-speed').textContent}`);
+        assert(byId('log-speed').textContent === '0 H/s', `event log speed while paused: ${byId('log-speed').textContent}`);
+    },
+    // A tool downloaded in this session counts as set up at once: the banner
+    // goes and Auto may pick it (Windows test 2, finding 57).
+    async download_marks_tool_available() {
+        vm.runInContext("store.toolsChecked = true; store.hcAvailable = false; store.jtrAvailable = false;", sandbox);
+        api.set_tool_paths = async (hc, jtr) => ({ success: true, error: null, data: {
+            hc_path: hc, jtr_path: jtr, hashcat_available: !!hc, jtr_available: !!jtr } });
+        api.get_devices = async () => ({ success: true, error: null, data: [] });
+        sandbox.onDownloadDone('hashcat', true, 'C:\t\hashcat-8.1.0');
+        await frame();
+        assert(sandbox.hcAvailable() === true, 'hashcat still counted as missing after its download');
+        sandbox.onDownloadDone('jtr', true, 'C:\t\JtR\run');
+        await frame();
+        assert(sandbox.jtrAvailable() === true, 'John still counted as missing after its download');
+        assert(byId('tool-banner').classList.contains('hidden'), 'missing-tools banner still shown');
+    },
     // The backend refuses a second download while one is running. The button
     // must come back instead of spinning forever (Windows test, step 2).
     async refused_download_resets_button() {

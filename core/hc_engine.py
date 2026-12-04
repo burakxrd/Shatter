@@ -190,7 +190,7 @@ class HashcatEngine(BaseEngine):
             result = self.process.run_quiet(cmd, cwd=self._get_hashcat_cwd())
         except Exception:
             return None
-        lines = [line for line in result.stdout.splitlines() if line.strip()]
+        lines = self._show_output(result.stdout)
         for line in lines:
             if line.lower().startswith(prefix):
                 return decode_hex_password(line[len(prefix):]) or None
@@ -506,7 +506,15 @@ class HashcatEngine(BaseEngine):
         except Exception as e:
             log.warning("hashcat --show failed: %s", e)
             return []
-        return [line for line in result.stdout.splitlines() if line.strip()]
+        return self._show_output(result.stdout)
+
+    @staticmethod
+    def _show_output(stdout: str) -> list[str]:
+        """Result lines of `hashcat --show`: non-empty, without hashcat's
+        notices about the hash file ("Hashfile '<path>': ..."). A Windows
+        path's drive colon would make those parse as hash:plain lines."""
+        return [line for line in stdout.splitlines()
+                if line.strip() and not line.startswith("Hashfile '")]
 
     # Options in Shatter's hashcat argv that take a separate value.
     _VALUE_OPTS = {

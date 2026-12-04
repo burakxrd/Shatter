@@ -183,5 +183,6 @@ def test_save_and_exit_before_hashcat_starts_is_not_requested():
 
     api = Api()
     res = api.checkpoint_crack()
-    assert res["data"] == {"requested": False}
+    assert res["data"]["requested"] is False
+    assert res["data"]["reason"].startswith("Nothing to save yet")   # shown as a toast
     assert any(e["type"] == "warning" for e in api.emitted)

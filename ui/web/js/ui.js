@@ -149,14 +149,14 @@ window.onDownloadDone = function (tool, success, detail) {
         if (tool === 'hashcat') {
             store.hcPath = detail;
             document.getElementById('set-hc-path').value = detail;
-            loadDevices();
-            if (btn) btn.innerHTML = btn.innerHTML.replace('Download', 'Reinstall');
         } else {
             store.jtrPath = detail;
             document.getElementById('set-jtr-path').value = detail;
-            if (btn) btn.innerHTML = btn.innerHTML.replace('Download', 'Reinstall');
         }
-        store.save();
+        if (btn) btn.innerHTML = btn.innerHTML.replace('Download', 'Reinstall');
+        // Let the backend confirm the new path, so the tool counts as set up
+        // (banner, Auto engine) without a restart.
+        applyToolPaths().then(() => { if (tool === 'hashcat') loadDevices(); });
         showToast(`${tool === 'hashcat' ? 'Hashcat' : 'John the Ripper'} installed.`, 'success', 5000);
         if (container) container.classList.add('hidden');
     } else {

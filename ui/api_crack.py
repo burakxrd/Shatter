@@ -452,6 +452,12 @@ class CrackMixin:
             self._emit_event({"type": "status", "data": {"status": "Running"}})
         return _ok({"resumed": ok})
 
+    def _checkpoint_refused(self, reason: str) -> dict:
+        """Save & exit did nothing: say why in the event log, and return the
+        reason so the page can show it with the log closed."""
+        self._emit_event({"type": "warning", "data": {"message": reason}})
+        return _ok({"requested": False, "reason": reason})
+
     def checkpoint_crack(self) -> dict:
         import time
 
@@ -464,12 +470,19 @@ class CrackMixin:
                 break  # nothing to checkpoint
             time.sleep(0.5)
 
+        # A hashcat run without a session name runs with --restore-disable:
+        # Save & exit would end it and keep nothing, so leave it running.
+        # Only asked of a live process: before that the age may still describe
+        # the previous run, and "nothing to save yet" is the answer.
+        if self._crack_manager.active_process_alive and self._crack_manager.checkpoint_age() == "off":
+            return self._checkpoint_refused(
+                "This run has no session name, so there is nothing to save. "
+                "Use Stop to end it, or set a session name in Settings before the next Start.")
+
         session_name, restore_path = self._crack_manager.last_session_info
         if not self._crack_manager.checkpoint():
-            self._emit_event({"type": "warning", "data": {
-                "message": "Nothing to save yet: hashcat has not started. Try Save & exit again in a moment."
-            }})
-            return _ok({"requested": False})
+            return self._checkpoint_refused(
+                "Nothing to save yet: hashcat has not started. Try Save & exit again in a moment.")
         if restore_path:
             self._emit_event({"type": "info", "data": {
                 "message": f"Checkpoint requested \u2014 saving to: {restore_path}"
