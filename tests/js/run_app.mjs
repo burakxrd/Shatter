@@ -124,6 +124,17 @@ function setupSessions() {
 }
 
 const scenarios = {
+    // A speed test after a run that ended "Stopped" must still end: its own
+    // final "Stopped" is not a repeat (Windows test 2, finding 59).
+    async speed_test_ends_after_a_stopped_run() {
+        sandbox.onHashcatEvent({ type: 'status', data: { status: 'Stopped' } });
+        api.run_benchmark = async () => ({ success: true, error: null, data: { status: 'running' } });
+        await sandbox.runBenchmark();
+        assert(vm.runInContext('isBenchmarking', sandbox) === true, 'speed test did not start');
+        sandbox.onHashcatEvent({ type: 'status', data: { status: 'Stopped' } });
+        assert(vm.runInContext('isBenchmarking', sandbox) === false, 'speed test still running after its Stopped');
+        assert(!byId('btn-speedtest').classList.contains('btn-danger'), 'button still says Stop speed test');
+    },
     // A suspended hashcat sends no status, so Pause must not leave the last
     // speed on screen (Windows test 2, finding 58).
     async pause_shows_zero_speed() {

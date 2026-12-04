@@ -230,6 +230,9 @@ async function runBenchmark() {
 
     isBenchmarking = true;
     terminal.open();
+    // Unlike a crack, a speed test keeps the event log; its final "Stopped"
+    // must still count when the previous run also ended "Stopped".
+    terminal.resetStatus();
 
     // Switch button to cancel mode
     if (btn) {

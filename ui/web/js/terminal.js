@@ -315,6 +315,12 @@ class TerminalManager {
     }
 
     /** Clear all events, session info, and live stats. */
+    /** Forget the last status, so a new run's first "Stopped" is not taken
+     *  for a repeat of the previous run's and still ends it. */
+    resetStatus() {
+        this._lastStatus = null;
+    }
+
     clear(resetState = false) {
         this._events.innerHTML = '';
         this._sessionInfo.classList.add('hidden');

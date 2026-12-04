@@ -18,6 +18,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
 @pytest.mark.parametrize("scenario", [
     "download_marks_tool_available",
     "pause_shows_zero_speed",
+    "speed_test_ends_after_a_stopped_run",
     "refused_download_resets_button",
     "cancel_visible_right_after_click",
     "cancel_names_the_tool",
