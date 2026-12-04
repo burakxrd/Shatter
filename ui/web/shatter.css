@@ -40,7 +40,9 @@ button, [role=button] { cursor: pointer; }
 :disabled { cursor: default; }
 textarea { resize: vertical; }
 input::placeholder, textarea::placeholder { opacity: 1; color: var(--text-faint); }
-::-webkit-inner-spin-button, ::-webkit-outer-spin-button { height: auto; }
+/* WebKitGTK paints the spin buttons as white squares on the dark theme;
+ * the arrow keys and the mouse wheel still step the value. */
+::-webkit-inner-spin-button, ::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 [type=search] { -webkit-appearance: textfield; outline-offset: -2px; }
 ::-webkit-search-decoration { -webkit-appearance: none; }
 hr { height: 0; color: inherit; border-top-width: 1px; }
@@ -277,12 +279,39 @@ body.logs-open .main { margin-right: 420px; }
     gap: 10px;
     cursor: pointer;
 }
+/* Drawn here, not left to the platform: WebKitGTK paints native checkboxes
+ * as white squares that ignore the dark theme (Ubuntu). */
 .check input {
+    appearance: none;
+    -webkit-appearance: none;
     width: 16px;
     height: 16px;
-    margin-top: 1px;
-    accent-color: var(--accent);
+    margin: 1px 0 0;
     flex-shrink: 0;
+    display: grid;
+    place-content: center;
+    background: var(--surface-2);
+    border: 1px solid var(--control-line);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 120ms, border-color 120ms;
+}
+.check input::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    background: var(--on-accent);
+    /* a check mark */
+    clip-path: polygon(14% 44%, 0 59%, 40% 100%, 100% 22%, 86% 8%, 39% 70%);
+    transform: scale(0);
+    transition: transform 120ms;
+}
+.check:hover input { border-color: var(--control-line-hover); }
+.check input:checked { background: var(--accent); border-color: var(--accent); }
+.check input:checked::before { transform: scale(1); }
+.check input:disabled { opacity: 0.55; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+    .check input, .check input::before { transition: none; }
 }
 .check-text { display: flex; align-items: center; gap: 6px; }
 

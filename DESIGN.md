@@ -226,6 +226,12 @@ Small, consistent corners: 6px for controls (buttons, inputs, segments), 8px for
 - **Focus:** the border turns ember with a 3px Ember Soft ring.
 - **Disabled:** 55% opacity.
 
+### Checkbox
+- **Style:** drawn, never the platform's: a 16px Surface 2 box with a Control Edge border and a 4px radius; checked, it fills ember with an On Ember check mark. Hover brightens the border; focus gets the ember outline every control gets. Disabled: 55% opacity. Number fields hide their spin buttons for the same reason (WebKitGTK paints both as white squares).
+
+### Banner
+- **Style:** a one-line warning above the Crack view's panels: a Warning-tinted hairline and wash, a warning icon, the reason in plain words, and one button that leads to the fix (Open Settings). Only for what blocks a run, such as a missing tool.
+
 ### Segmented control
 - **Style:** an Ink track with a Control Edge border and 2px inset; the checked option gets Surface High. It is a radio group: arrow keys, Home and End move the choice, and only the checked option is in the Tab order.
 
@@ -233,7 +239,7 @@ Small, consistent corners: 6px for controls (buttons, inputs, segments), 8px for
 - **Style:** 40px icon buttons on the rail, Smoke at rest, Bone on hover. The current view is ember with a 2px ember bar on the left edge.
 
 ### Run panel (signature)
-- **Style:** the live state of a run: an 8px ember dot that breathes while running (warning yellow and still when paused), a mono percentage, a 6px progress bar, and tabular stats (speed, ETA, recovered). With reduced motion the dot is still.
+- **Style:** the live state of a run: an 8px ember dot that breathes while running (warning yellow and still when paused), a mono elapsed time and percentage (the clock holds while paused), a 6px progress bar, and tabular stats (speed, ETA, recovered, and when hashcat last saved its position). With reduced motion the dot is still.
 
 ## Do's and Don'ts
 
