@@ -292,6 +292,7 @@ class TestCheckpointCrack:
         # run and keep nothing (Windows test 2, finding 61).
         mgr = _make_manager(restore_path=None)
         mgr.checkpoint_age.return_value = "off"
+        mgr.active_process_alive = True
         mixin = FakeCrackMixin(mgr)
         result = mixin.checkpoint_crack()
         mgr.checkpoint.assert_not_called()

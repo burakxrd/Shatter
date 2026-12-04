@@ -472,7 +472,9 @@ class CrackMixin:
 
         # A hashcat run without a session name runs with --restore-disable:
         # Save & exit would end it and keep nothing, so leave it running.
-        if self._crack_manager.checkpoint_age() == "off":
+        # Only asked of a live process: before that the age may still describe
+        # the previous run, and "nothing to save yet" is the answer.
+        if self._crack_manager.active_process_alive and self._crack_manager.checkpoint_age() == "off":
             return self._checkpoint_refused(
                 "This run has no session name, so there is nothing to save. "
                 "Use Stop to end it, or set a session name in Settings before the next Start.")
