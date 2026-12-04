@@ -42,6 +42,20 @@ def test_john_show_2john_line_strips_trailing_fields(path):
     assert _john_show_pairs([line], hl) == [("secret.zip/notes.txt", "pa:ss")]
 
 
+NTLMV2 = ("USER1::Domain:1122334455667788:5E4AB1BF243DCA304A00ADEF78DC38DF:"
+          "0101000000000000BB50305495AACA01338BC7B090A62856")
+
+
+def test_john_show_multi_field_hash_keeps_colon_password():
+    # A hash spread over several fields (NetNTLMv2): John drops the empty
+    # second field and prints the rest after the plain, so the trailing count
+    # still matches and a ':' in the password survives. Output checked
+    # against john 1.9.0-jumbo-1 --show.
+    hl = load_hashlist(NTLMV2 + "\n", None, "yes")
+    line = "USER1:pa:ss:" + NTLMV2.split("::", 1)[1]
+    assert _john_show_pairs([line], hl) == [("USER1", "pa:ss")]
+
+
 def test_john_show_label_keeps_space_password():
     hl = load_hashlist("aaa\nbbb\n", None)
     assert _john_show_pairs(["#2: "], hl) == [("#2", " ")]
