@@ -189,15 +189,18 @@ def test_john_on_path_is_not_an_error(monkeypatch, tmp_path, caplog):
 
 # ── a folder change never keeps the earlier folder's binary ──
 
+HC = "hashcat.exe" if sys.platform == "win32" else "hashcat"
+JOHN = "john.exe" if sys.platform == "win32" else "john"
+
 def test_empty_hashcat_folder_drops_the_old_binary(tmp_path):
     old = tmp_path / "old"
     old.mkdir()
-    (old / "hashcat").write_text("")
+    (old / HC).write_text("")
     empty = tmp_path / "empty"
     empty.mkdir()
     mgr = CrackManager()
     mgr.set_tool_paths(old, None)
-    assert mgr.hc_engine.hashcat_exe == old / "hashcat"
+    assert mgr.hc_engine.hashcat_exe == old / HC
     mgr.set_tool_paths(empty, None)
     assert mgr.hc_engine.hashcat_exe is None
 
@@ -206,7 +209,7 @@ def test_new_john_folder_drops_the_old_binary(monkeypatch, tmp_path):
     monkeypatch.setattr("shutil.which", lambda name: None)
     old = tmp_path / "a"
     old.mkdir()
-    (old / "john").write_text("")
+    (old / JOHN).write_text("")
     new = tmp_path / "b"
     new.mkdir()
     mgr = CrackManager()
