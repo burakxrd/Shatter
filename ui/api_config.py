@@ -131,6 +131,9 @@ class ConfigMixin:
             if found:
                 tool_paths.hashcat_exe = found
                 tool_paths.hashcat_dir = found.parent
+                if hc_path and Path(hc_path) != found.parent:
+                    log.warning("Hashcat path %s invalid; using %s", hc_path, found.parent)
+                    self._warn(f"Hashcat at {hc_path} could not be used; using {found.parent} instead.")
             elif hc_path:
                 # Keep the user's choice so they can download into it later.
                 tool_paths.hashcat_dir = Path(hc_path)
@@ -146,6 +149,9 @@ class ConfigMixin:
             found = tool_paths.find_jtr()
             if found:
                 tool_paths.jtr_dir = found
+                if jtr_path and Path(jtr_path) != found:
+                    log.warning("JtR path %s invalid; using %s", jtr_path, found)
+                    self._warn(f"John the Ripper at {jtr_path} could not be used; using {found} instead.")
             elif jtr_path:
                 tool_paths.jtr_dir = Path(jtr_path)
                 log.warning("JtR path set but validation failed: %s", jtr_path)

@@ -142,11 +142,15 @@ def _safe_extract_zip(archive: Path, dest: Path) -> None:
 def _extract_7z(archive: Path, dest: Path) -> None:
     """Extract a .7z archive into dest, refusing anything that escapes it.
 
-    The archive is unpacked into a scratch dir inside dest first; every path
-    (symlinks included) must resolve inside that dir before it is moved in.
+    Links are refused before extraction: an archive with a link "a -> /etc"
+    and a file "a/x" would write through the link while it is unpacked,
+    before any check on the result could run. hashcat's releases have none.
+    The archive is then unpacked into a scratch dir inside dest; every path
+    must resolve inside that dir before it is moved in.
     """
     import os
     import shutil
+    _refuse_7z_links(archive)
     tmp = dest / ".extract_tmp"
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
@@ -160,6 +164,35 @@ def _extract_7z(archive: Path, dest: Path) -> None:
         _merge_into(tmp, dest)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _refuse_7z_links(archive: Path) -> None:
+    """Raise ValueError if the .7z holds a symlink or junction (headers only).
+
+    Fails closed: an archive whose headers cannot be read is refused, since
+    the check after extraction would come too late to stop a write through
+    a link.
+    """
+    try:
+        import py7zr
+    except ImportError:
+        raise ImportError(
+            "py7zr is needed to check .7z downloads (pip install py7zr), or "
+            "download hashcat manually from https://hashcat.net/hashcat/ "
+            "and set the path in Settings → Tool Paths."
+        )
+    try:
+        with py7zr.SevenZipFile(archive, "r") as z:
+            members = list(z.files)
+    except Exception as e:
+        raise ValueError(
+            f"Could not check {archive.name} for links ({e}); it was not extracted. "
+            "Download hashcat manually from https://hashcat.net/hashcat/ and set "
+            "the path in Settings → Tool Paths."
+        ) from e
+    for f in members:
+        if f.is_symlink or f.is_junction:
+            raise ValueError(f"Refusing an archive that contains a link: {f.filename}")
 
 
 def _merge_into(src: Path, dst: Path) -> None:
@@ -239,6 +272,34 @@ def _extract_7z_raw(archive: Path, dest: Path) -> None:
         raise
 
 
+def _fetch_and_extract(
+    asset: dict,
+    dest_dir: Path,
+    on_progress: Callable[[int, int], None] | None,
+    is_cancelled: Callable[[], bool] | None,
+) -> None:
+    """Download a release asset into dest_dir, verify it, extract it there
+    (.7z or .zip) and delete the archive."""
+    url = asset["browser_download_url"]
+    filename = asset["name"]
+    log.info("Downloading %s from %s", filename, url)
+
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    archive_path = dest_dir / filename
+
+    digest = _download_file(url, archive_path, on_progress, is_cancelled)
+    verify_download(archive_path, asset, digest)
+
+    log.info("Extracting %s...", filename)
+    try:
+        if filename.endswith(".7z"):
+            _extract_7z(archive_path, dest_dir)
+        else:
+            _safe_extract_zip(archive_path, dest_dir)
+    finally:
+        archive_path.unlink(missing_ok=True)
+
+
 def download_hashcat(
     dest_dir: Path,
     on_progress: Callable[[int, int], None] | None = None,
@@ -278,24 +339,7 @@ def download_hashcat(
     if not asset:
         raise FileNotFoundError("No hashcat download found in latest GitHub release.")
 
-    url = asset["browser_download_url"]
-    filename = asset["name"]
-    log.info("Downloading %s from %s", filename, url)
-
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    archive_path = dest_dir / filename
-
-    digest = _download_file(url, archive_path, on_progress, is_cancelled)
-    verify_download(archive_path, asset, digest)
-
-    # Extract
-    log.info("Extracting %s...", filename)
-    if filename.endswith(".7z"):
-        _extract_7z(archive_path, dest_dir)
-    else:
-        _safe_extract_zip(archive_path, dest_dir)
-
-    archive_path.unlink(missing_ok=True)
+    _fetch_and_extract(asset, dest_dir, on_progress, is_cancelled)
 
     # Find hashcat binary in extracted contents
     exe_name = "hashcat.exe" if sys.platform == "win32" else "hashcat"
@@ -362,20 +406,7 @@ def download_jtr(
             f"Available assets: {available}"
         )
 
-    url = asset["browser_download_url"]
-    filename = asset["name"]
-    log.info("Downloading %s from %s", filename, url)
-
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    archive_path = dest_dir / filename
-
-    digest = _download_file(url, archive_path, on_progress, is_cancelled)
-    verify_download(archive_path, asset, digest)
-
-    log.info("Extracting %s...", filename)
-    _safe_extract_zip(archive_path, dest_dir)
-
-    archive_path.unlink(missing_ok=True)
+    _fetch_and_extract(asset, dest_dir, on_progress, is_cancelled)
 
     # Find the "run" directory containing *2john tools
     markers = ["zip2john.exe", "zip2john", "office2john.py", "rar2john.exe"]

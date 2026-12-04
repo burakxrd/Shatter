@@ -200,25 +200,37 @@ Implemented on `feat/packaging`:
   release asset (hashcat has it; John's older assets do not, so those are
   logged as unverified).
 
-## 11. Deferred minors from the review
+## 11. Deferred minors from the review — done (2026-12-04)
 
-Small, independent fixes; good first issues.
+- 7z extraction refuses archives that contain links, from the headers,
+  before anything is written (a member could otherwise be written through a
+  link while the archive is unpacked); the docstring says so.
+- A custom charset may start with `-`: it always follows its `-1`..`-4`
+  option, where hashcat reads it as the option's argument.
+- A speed test that fails (or cannot start) no longer says "Benchmark
+  complete."
+- A saved tool path that is invalid and replaced by a discovered one shows a
+  warning naming both paths.
+- `CrackManager.stop()` also stops the other engine if it still runs.
+- `api_crack.py` and `crack_manager.py` use public properties
+  (`starting`, `active_process_alive`, `last_session`,
+  `last_restore_file`, `JtrEngine.available`) instead of private
+  attributes.
+- `download_hashcat` / `download_jtr` share `_fetch_and_extract`; the
+  archive is deleted even when extraction fails.
+- The "already running" message no longer shows internal state (it goes to
+  the log).
+- John found on PATH (distro packages) is logged as such, not as "not
+  found".
+- `core/jtr_engine.py` imports are at the top.
 
-- 7z extraction: the containment check only catches symlinks inside the
-  scratch folder; tighten it or correct the docstring.
-- A custom charset that starts with `-` is rejected although hashcat accepts
-  it after `-1`.
-- The speed test failure path also prints "Benchmark complete."
-- An invalid saved tool path is replaced by a discovered one without a
-  warning; show a toast naming both paths.
-- `CrackManager.stop()` stops only the active engine; stop both.
-- Private attribute reach-through (`hc_engine._last_session`,
-  `process._active_proc`) in `api_crack.py` and `crack_manager.py`.
-- `download_hashcat` / `download_jtr` are copy-pasted; share one helper.
-- The "already running" message exposes internal debug state.
-- `CrackManager.set_tool_paths` logs "John executable not found" although
-  john is found on PATH.
-- `import re` placement in `core/jtr_engine.py`.
+## 11a. Found later
+
+- Checkboxes render as the platform's own white squares on Ubuntu (seen in
+  the release workflow's screenshot); draw them with the design system's
+  Control Edge border and an ember check, so every platform matches.
+- First release: after the Windows batch test, tag `v1.0.0` (it must match
+  `pyproject.toml`); the release workflow publishes the packages.
 
 ## 12. Demo GIFs for the README (after everything above)
 
