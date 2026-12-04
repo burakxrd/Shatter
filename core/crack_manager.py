@@ -577,17 +577,21 @@ class CrackManager:
         on_output(f"[*] Queue saved: {where}. Restore it with {queue.session}.queue.json.\n")
         return True
 
-    def _keep_failed_queue(self, queue: QueueFile, i: int, on_output) -> bool:
-        """A restored queue's step failed: save the queue at that step and keep
-        its .restore and potfile, so Restore can retry it."""
+    def _keep_restored_queue(self, queue: QueueFile, i: int, on_output,
+                             outcome: str) -> bool:
+        """A restored queue's step failed or was stopped: save the queue at
+        that step and keep its .restore and potfile. The saved queue existed
+        before this run, so only Delete in Saved sessions removes it."""
         queue.current = i
         try:
             queue.save(queue_file_path(queue.session))
         except OSError as e:
             on_output(f"[!] Could not update the queue: {e}. Its files are kept.\n")
             return True
-        on_output(f"[*] Queue kept at step {i + 1}: fix the cause, then restore "
-                  f"{queue.session}.queue.json again.\n")
+        hint = ("fix the cause, then restore it again" if outcome == "failed"
+                else "restore it to go on, or delete it in Saved sessions")
+        on_output(f"[*] Queue kept at step {i + 1}: {hint} "
+                  f"({queue.session}.queue.json).\n")
         return True
 
     def _new_queue(self, hash_value: str, m_value: str, settings: dict,
@@ -636,8 +640,8 @@ class CrackManager:
 
         first_run, when given, runs the first step instead of a fresh
         run_crack (Restore resumes it from hashcat's .restore). restored marks
-        a queue brought back by Restore: a failed step then keeps its files,
-        so the user can retry once the cause is fixed.
+        a queue brought back by Restore: a failed or stopped step then keeps
+        its files, so the user can restore it again.
         """
         eng = self.hc_engine
         saved = False
@@ -706,8 +710,8 @@ class CrackManager:
                     step_state(i, outcome if outcome == "failed" else "waiting")
                     if outcome == "failed":
                         on_output(f"[!] Step {i + 1} failed: the queue stops here.\n")
-                        if restored:
-                            saved = self._keep_failed_queue(queue, i, on_output)
+                    if restored:
+                        saved = self._keep_restored_queue(queue, i, on_output, outcome)
                     return
                 step_state(i, "done")
                 if self._collector.all_cracked:

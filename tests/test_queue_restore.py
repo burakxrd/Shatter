@@ -204,3 +204,64 @@ def test_speed_probe_error_ends_cleanly(env):
     mgr.run_speed_probe("0", "1", False, out.append, lambda h, k: got.append((h, k)))
     assert got == [(None, "optimized")] and any("not configured" in o for o in out)
     assert not mgr.is_running
+
+
+# ── Stop on a restored queue keeps it (Windows test batch 2, open item 11) ──
+
+def test_stopped_restore_keeps_queue_and_checkpoint(env):
+    """Stop while the restored step resumes: the saved queue was there before
+    this run, so it stays for a later Restore instead of being deleted."""
+    mgr, calls, saved, restore, tmp = env
+    saved()
+    rf = tmp / "s" / "q1.restore"
+    rf.write_text("x")
+    eng = mgr.hc_engine
+
+    def stopped_restore(session, restore_file):
+        calls.append(("restore", session))
+        eng.last_outcome = "stopped"
+        eng._on_done()
+    eng.run_restore = stopped_restore
+    out = restore(rf)
+    assert calls == [("restore", "q1")]
+    assert out["done"] == 1 and not mgr.is_running
+    assert rf.exists()
+    q = QueueFile.load(queue_file_path("q1"))
+    assert q.current == 1
+    assert any("Queue kept" in t for t in out["text"])
+
+
+def test_stopped_later_step_of_restore_saves_that_step(env):
+    """Stop in step 3 after the restored step 2 finished: the kept queue
+    resumes at step 3."""
+    mgr, calls, saved, restore, tmp = env
+    saved()
+    eng = mgr.hc_engine
+
+    def crack(hash_value, m_value, settings):
+        calls.append(("crack", settings["outfile_suffix"]))
+        eng.last_outcome = "stopped" if settings["outfile_suffix"] == "_s3" else "exhausted"
+        eng._on_done()
+    eng.run_crack = crack
+    restore(queue_file_path("q1"))
+    q = QueueFile.load(queue_file_path("q1"))
+    assert q.current == 2
+    assert q.states[1] == "done" and q.states[2] == "waiting"
+
+
+def test_stopped_fresh_queue_still_cleans_up(env):
+    """A new queue has no saved state to lose: Stop discards it as before."""
+    mgr, calls, saved, restore, tmp = env
+    eng = mgr.hc_engine
+
+    def crack(hash_value, m_value, settings):
+        eng.prepare_input(hash_value, m_value, settings)
+        (tmp / "s" / "fresh.restore").write_text("x")
+        eng.last_outcome = "stopped"
+        eng._on_done()
+    eng.run_crack = crack
+    mgr.mark_starting()
+    mgr.run_queue(f"{A}\n{B}", "0", {"session_name": "fresh", "device": "1"}, STEPS,
+                  lambda t: None, lambda: None)
+    assert not queue_file_path("fresh").exists()
+    assert not (tmp / "s" / "fresh.restore").exists()
