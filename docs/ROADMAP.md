@@ -108,8 +108,11 @@ Not fixed in PR #1. Details are in the review notes, findings 49–55.
 9. **`build.py` resets `dist/Shatter/temp/`.** PyInstaller cleans the
    output folder, so tool paths and sessions of a test build are lost on
    every rebuild. Users who run the exe once are not affected. Done
-   2026-12-04: `build.py` sets the folder aside during the build and packing
-   (so no package carries it) and puts it back, even when the build fails.
+   2026-12-04: `build.py` renames `temp/` and the downloaded tool folders
+   (`hashcat/`, `johntheripper/`) aside during the build and packing, so no
+   package carries them, and back afterwards, even when the build fails. It
+   never deletes them: what cannot go back stays in `dist/.shatter-kept/`,
+   and the next build refuses to start until that folder is sorted out.
 
 ---
 
