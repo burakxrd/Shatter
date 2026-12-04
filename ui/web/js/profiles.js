@@ -71,6 +71,7 @@ async function refreshProfiles(token) {
         }
         const card = document.createElement('div');
         card.className = 'profile-card';
+        card.dataset.profile = l.name;
         const name = document.createElement('h3');
         name.className = 'profile-name';
         name.textContent = l.name;
@@ -86,11 +87,29 @@ async function refreshProfiles(token) {
         use.title = `Load ${l.name} into the queue`;
         use.disabled = queue.running;
         use.onclick = () => useProfile(l.name);
+        card._useBtn = use;
         card.append(name, desc, time, use);
         cards.push(card);
     }
     document.getElementById('profiles-grid').replaceChildren(...cards);
+    markActiveProfile();
     renderProfilesNote(mode, info);
+}
+
+/** The profile whose steps the queue holds, unchanged, shows as Selected. */
+function markActiveProfile() {
+    const key = JSON.stringify(queue.steps);
+    const active = queue.steps.length
+        ? laddersCache.find((l) => l.builtin && JSON.stringify(l.steps) === key) : null;
+    for (const card of document.getElementById('profiles-grid').children) {
+        const on = !!active && card.dataset.profile === active.name;
+        card.classList.toggle('is-active', on);
+        const btn = card._useBtn;
+        if (btn) {
+            btn.textContent = on ? 'Selected' : 'Use';
+            btn.setAttribute('aria-pressed', String(on));
+        }
+    }
 }
 
 function renderProfilesNote(mode, info) {

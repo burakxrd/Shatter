@@ -153,6 +153,8 @@ class SettingsStore {
             lbl.textContent = `${n} rules: ` + this.rulePaths.map((r) => r.split(/[\\/]/).pop()).join(', ');
         }
         lbl.title = this.rulePaths.join('\n');
+        document.getElementById('btn-clear-rules')?.classList.toggle('hidden', n === 0);
+        checkPayloadFiles();
     }
 
     /** Attach auto-save listeners to all form elements. */

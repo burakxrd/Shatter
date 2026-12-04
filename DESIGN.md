@@ -233,6 +233,18 @@ Small, consistent corners: 6px for controls (buttons, inputs, segments), 8px for
 ### Banner
 - **Style:** a one-line warning above the Crack view's panels: a Warning-tinted hairline and wash, a warning icon, the reason in plain words, and one button that leads to the fix (Open Settings). Only for what blocks a run, such as a missing tool.
 
+### Start bar
+- **Style:** Start and Saved sessions stick to the bottom of the Crack view over a short fade into Ink, so they stay in reach however long the form grows.
+
+### Profile cards
+- **Style:** four equal cards; the time line keeps two lines, so every full-width Use button sits on one line. The profile the queue holds, unchanged, shows Ember Soft with an Ember Line border and its button reads Selected.
+
+### Command line
+- **Style:** the command is tokenized: flags in ember, their values in Bone at 600, paths in Smoke, so `-a 0 -m 1400 -w 2` read at a glance among long paths. Flags and values never break across lines; paths may.
+
+### File warnings
+- **Style:** a wordlist or rule file the backend cannot read keeps its name, struck through in Warning, with "Can't read this file" beside it. Clear rules shows only when there are rules.
+
 ### Segmented control
 - **Style:** an Ink track with a Control Edge border and 2px inset; the checked option gets Surface High. It is a radio group: arrow keys, Home and End move the choice, and only the checked option is in the Tab order.
 

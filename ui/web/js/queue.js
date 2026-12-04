@@ -111,6 +111,7 @@ function queueIconButton(label, title, onClick, disabled) {
 }
 
 function renderQueue() {
+    if (typeof markActiveProfile === 'function') markActiveProfile();
     const n = queue.steps.length;
     document.getElementById('queue-panel').classList.toggle('hidden', n === 0);
     let count = n ? `${n} step${n === 1 ? '' : 's'}` : '';

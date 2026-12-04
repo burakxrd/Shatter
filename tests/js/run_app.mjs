@@ -55,7 +55,9 @@ const byId = (id) => {
 for (const t of ['hashcat', 'jtr']) byId(`dl-progress-${t}`).classList.add('hidden');
 
 const toasts = [];
-const api = {};
+const api = {
+    check_files: async (paths) => ({ success: true, error: null, data: Object.fromEntries(paths.map((p) => [p, true])) }),
+};
 const sandbox = {
     console,
     setTimeout, clearTimeout, setInterval, clearInterval,
@@ -82,6 +84,12 @@ for (const src of scripts) {
 vm.runInContext('showToast = (m, k) => __toasts.push([m, k]);', Object.assign(sandbox, { __toasts: toasts }));
 
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
+function makeCard(name) {
+    const card = byId(`card:${name}`);
+    card.dataset.profile = name;
+    card._useBtn = byId(`card-btn:${name}`);
+    return card;
+}
 
 let keySeq = 0;
 function row(account, password, key) {
@@ -812,6 +820,37 @@ const scenarios = {
         await sandbox.deletePotfileEntry('aa', 'p1', btn);
         assert(JSON.stringify(args) === '["aa","p1"]', JSON.stringify(args));
         assert(toasts.some(([m]) => /Entry deleted/.test(m)), JSON.stringify(toasts));
+    },
+    // An unreadable wordlist is flagged next to its name; Clear rules only with rules.
+    async payload_flags_unreadable_files() {
+        api.check_files = async (paths) => ({ success: true, error: null,
+            data: Object.fromEntries(paths.map((p) => [p, !p.startsWith('C:')])) });
+        vm.runInContext("store.wordlistPath = 'C:\\\\W\\\\rockyou.txt'; store.rulePaths = []", sandbox);
+        sandbox.setPayloadValue('wordlist-path', vm.runInContext('store.wordlistPath', sandbox));
+        vm.runInContext('store.updateRuleLabel()', sandbox);
+        await frame();
+        assert(!byId('wordlist-path-warn').classList.contains('hidden'), 'no warning');
+        assert(byId('wordlist-path').classList.contains('is-missing'), 'name not marked');
+        assert(byId('btn-clear-rules').classList.contains('hidden'), 'Clear rules shown with no rules');
+        vm.runInContext("store.wordlistPath = '/w/rockyou.txt'; store.rulePaths = ['/r/best64.rule']", sandbox);
+        sandbox.setPayloadValue('wordlist-path', '/w/rockyou.txt');
+        vm.runInContext('store.updateRuleLabel()', sandbox);
+        await frame();
+        assert(byId('wordlist-path-warn').classList.contains('hidden'), 'warning stayed');
+        assert(!byId('btn-clear-rules').classList.contains('hidden'), 'Clear rules hidden with a rule');
+    },
+    // The profile the queue holds shows as Selected; editing the queue clears it.
+    async active_profile_marked() {
+        const steps = [{ attack_mode: '3', mask: '?a?a' }];
+        vm.runInContext(`laddersCache = ${JSON.stringify([{ name: 'Short brute force', builtin: true, steps }])}`, sandbox);
+        const card = makeCard('Short brute force');
+        byId('profiles-grid').children = [card];
+        vm.runInContext(`queue.steps = ${JSON.stringify(steps)}`, sandbox);
+        sandbox.markActiveProfile();
+        assert(card.classList.contains('is-active') && card._useBtn.textContent === 'Selected', card._useBtn.textContent);
+        vm.runInContext("queue.steps.push({ attack_mode: '3', mask: '?d' })", sandbox);
+        sandbox.markActiveProfile();
+        assert(!card.classList.contains('is-active') && card._useBtn.textContent === 'Use', card._useBtn.textContent);
     },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
