@@ -638,7 +638,7 @@ body.logs-open .main { margin-right: 420px; }
 
 .toasts {
     position: fixed;
-    top: 48px;
+    top: 12px;
     right: 16px;
     display: flex;
     flex-direction: column;

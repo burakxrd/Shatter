@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 INK = (0x0C, 0x0B, 0x0A)
 
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19   # Windows 10 1809-1909
 DWMWA_CAPTION_COLOR = 35
 DWMWA_SYSTEMBACKDROP_TYPE = 38
 DWMSBT_NONE = 1
@@ -35,6 +36,8 @@ def colorref(rgb: tuple[int, int, int]) -> int:
 def prefer_dark_gtk() -> None:
     """Linux: ask GTK for the dark variant of the theme (after GTK starts)."""
     try:
+        import gi
+        gi.require_version("Gtk", "3.0")   # pywebview's GTK backend is GTK 3
         from gi.repository import Gtk
         settings = Gtk.Settings.get_default()
         if settings is not None:
@@ -43,46 +46,66 @@ def prefer_dark_gtk() -> None:
         log.debug("Could not ask GTK for a dark theme: %s", e)
 
 
-def dark_title_bar_windows(title: str) -> None:
-    """Windows: dark title bar on this process's visible windows named title."""
+def _window_handles(window, title: str) -> list[int]:
+    """The window's own HWND (pywebview's WinForms form), or, if that is not
+    reachable, this process's visible top-level windows named title."""
+    try:
+        return [int(window.native.Handle.ToInt64())]
+    except Exception:
+        pass
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    pid = os.getpid()
+    found: list[int] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd):
+            buf = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, buf, 256)
+            if buf.value == title:
+                found.append(hwnd)
+        return True
+
+    user32.EnumWindows(visit, 0)
+    return found
+
+
+def dark_title_bar_windows(window, title: str) -> None:
+    """Windows: a dark title bar on the app window, repainted at once."""
     try:
         import ctypes
         from ctypes import wintypes
 
         user32 = ctypes.windll.user32
         dwm = ctypes.windll.dwmapi
-        pid = os.getpid()
-        found: list[int] = []
 
-        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        def visit(hwnd, _):
-            owner = wintypes.DWORD()
-            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-            if owner.value == pid and user32.IsWindowVisible(hwnd):
-                buf = ctypes.create_unicode_buffer(256)
-                user32.GetWindowTextW(hwnd, buf, 256)
-                if buf.value == title:
-                    found.append(hwnd)
-            return True
-
-        user32.EnumWindows(visit, 0)
-
-        def set_attr(hwnd, attr, value):
+        def set_attr(hwnd, attr, value) -> bool:
             v = ctypes.c_int(value)
-            # Returns an HRESULT; older Windows ignores attributes it lacks.
-            dwm.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(v), ctypes.sizeof(v))
+            hr = dwm.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(v), ctypes.sizeof(v))
+            return hr == 0   # S_OK; older Windows rejects attributes it lacks
 
-        for hwnd in found:
-            set_attr(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, 1)
+        handles = _window_handles(window, title)
+        for hwnd in handles:
+            if not set_attr(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, 1):
+                set_attr(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_OLD, 1)
             set_attr(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_NONE)   # a solid caption, no Mica
             set_attr(hwnd, DWMWA_CAPTION_COLOR, colorref(INK))       # Windows 11
-        if not found:
-            log.debug("No window titled %r to theme", title)
+            # The frame was painted before the attributes changed: redraw it
+            # now, not at the next focus change.
+            SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED = 0x1, 0x2, 0x4, 0x10, 0x20
+            user32.SetWindowPos(wintypes.HWND(hwnd), None, 0, 0, 0, 0,
+                                SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)
+        if not handles:
+            log.warning("No window to theme: the title bar keeps the system colours.")
     except Exception as e:
-        log.debug("Could not theme the title bar: %s", e)
+        log.warning("Could not theme the title bar: %s", e)
 
 
-def apply_dark_title_bar(title: str) -> None:
+def apply_dark_title_bar(window, title: str) -> None:
     """Theme the native title bar for this platform (call once it is shown)."""
     if sys.platform == "win32":
-        dark_title_bar_windows(title)
+        dark_title_bar_windows(window, title)

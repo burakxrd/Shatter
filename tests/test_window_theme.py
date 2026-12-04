@@ -20,8 +20,18 @@ def test_ink_matches_the_css_background():
 
 def test_apply_never_raises(monkeypatch):
     monkeypatch.setattr(wt.sys, "platform", "win32")
-    wt.apply_dark_title_bar("Shatter")   # no windll off Windows: logged, not raised
-    wt.prefer_dark_gtk()
+    wt.apply_dark_title_bar(object(), "Shatter")   # no windll off Windows: logged, not raised
+
+
+def test_prefer_dark_gtk_pins_gtk3(monkeypatch):
+    """Never load an unpinned Gtk (GTK 4 would block pywebview's GTK 3)."""
+    import types
+    calls = []
+    fake_gi = types.SimpleNamespace(require_version=lambda ns, v: calls.append((ns, v)))
+    monkeypatch.setitem(sys.modules, "gi", fake_gi)
+    monkeypatch.setitem(sys.modules, "gi.repository", types.SimpleNamespace())
+    wt.prefer_dark_gtk()   # the Gtk import then fails: logged, not raised
+    assert calls == [("Gtk", "3.0")]
 
 
 def test_no_custom_title_bar_or_resize_handles():

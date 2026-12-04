@@ -18,7 +18,7 @@ class HashcatBridge {
                 }
                 return res.data;
             }
-            // Fallback for methods that don't return the envelope (minimize, close)
+            // Fallback for methods that don't return the envelope
             return res;
         } catch (e) {
             console.error(`API call failed: ${method}`, e);

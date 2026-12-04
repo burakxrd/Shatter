@@ -256,11 +256,10 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
 
     # ── Window Management ──
 
-    def close(self):
-        # Kill any running engine process before destroying the window
+    def on_closing(self) -> None:
+        """The window is closing (native close button, Alt+F4): stop any
+        running engine now rather than at interpreter exit."""
         try:
             self._crack_manager.stop()
         except Exception:
-            pass
-        if self._window:
-            self._window.destroy()
+            log.exception("Could not stop the engine on close")

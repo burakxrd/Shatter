@@ -108,7 +108,9 @@ def main() -> None:
     )
     if sys.platform.startswith("linux"):
         prefer_dark_gtk()
-    window.events.shown += lambda: apply_dark_title_bar("Shatter")
+    window.events.shown += lambda: apply_dark_title_bar(window, "Shatter")
+    # The native close button: stop hashcat / John before the window goes.
+    window.events.closing += api.on_closing
     
     api.set_window(window)
 
