@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tarfile
 import tomllib
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).parent
@@ -128,6 +129,61 @@ def write_checksums(files: list[Path]) -> Path:
     return sums
 
 
+# What a test install keeps next to Shatter.exe (portable build): settings,
+# sessions and logs, and the tools Download puts there.
+USER_DATA = ("temp", "hashcat", "johntheripper", "john")
+KEPT_DIR_NAME = ".shatter-kept"
+
+
+@contextmanager
+def keep_user_data():
+    """A rebuild must not wipe the user data in dist/Shatter/ (PyInstaller
+    deletes the output folder). Each USER_DATA folder is renamed aside for
+    the build and packing, so no package carries it, and renamed back
+    afterwards, even when the build fails. Renames are atomic: a locked
+    file makes one fail cleanly, and nothing is ever deleted."""
+    app = DIST_DIR / APP_NAME
+    kept = DIST_DIR / KEPT_DIR_NAME
+    if kept.exists():
+        sys.exit(f"[!] {kept} holds user data from an interrupted build. Move its "
+                 f"folders back into {app} (or delete them), then build again.")
+    moved: list[str] = []
+    try:
+        for name in USER_DATA:
+            src = app / name
+            if src.is_dir() and any(src.iterdir()):
+                kept.mkdir(exist_ok=True)
+                os.rename(src, kept / name)
+                moved.append(name)
+                print(f"[*] Keeping {src} for after the build")
+        yield
+    finally:
+        _restore_user_data(app, kept, moved)
+
+
+def _restore_user_data(app: Path, kept: Path, moved: list[str]) -> None:
+    """Rename kept folders back; never raises, so a build error stays the
+    error shown. Anything that cannot go back stays in `kept`, with a message."""
+    left = []
+    for name in moved:
+        dst = app / name
+        try:
+            if dst.is_dir() and not any(dst.iterdir()):
+                dst.rmdir()          # the build's own empty folder (temp on Windows)
+            if dst.exists() or not app.is_dir():
+                raise OSError(f"{dst} exists" if dst.exists() else f"{app} is missing")
+            os.rename(kept / name, dst)
+            print(f"[+] Restored {dst}")
+        except OSError as e:
+            left.append(name)
+            print(f"[!] Could not restore {name} ({e}); it is in {kept / name}")
+    if not left:
+        try:
+            kept.rmdir()
+        except OSError:
+            pass
+
+
 def check_tag() -> None:
     """In a tag build (GitHub Actions), the tag must name pyproject's version,
     or the release would carry files with another version in their names."""
@@ -141,12 +197,13 @@ def main() -> None:
     if "--appimage" in sys.argv and IS_WIN:
         sys.exit("[!] --appimage is for Linux builds.")
     check_tag()
-    app_dir = build()
     packages: list[Path] = []
-    if "--package" in sys.argv or "--appimage" in sys.argv:
-        packages.append(pack_zip(app_dir) if IS_WIN else pack_tar(app_dir))
-    if "--appimage" in sys.argv:
-        packages.append(pack_appimage(app_dir))
+    with keep_user_data():
+        app_dir = build()
+        if "--package" in sys.argv or "--appimage" in sys.argv:
+            packages.append(pack_zip(app_dir) if IS_WIN else pack_tar(app_dir))
+        if "--appimage" in sys.argv:
+            packages.append(pack_appimage(app_dir))
     for p in packages:
         print(f"[+] {p.name}")
     if packages:
