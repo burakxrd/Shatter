@@ -81,6 +81,7 @@ vm.createContext(sandbox);
 for (const src of scripts) {
     vm.runInContext(readFileSync(join(webDir, src), 'utf8'), sandbox, { filename: src });
 }
+const REAL_TOAST = vm.runInContext('showToast.toString()', sandbox);
 vm.runInContext('showToast = (m, k) => __toasts.push([m, k]);', Object.assign(sandbox, { __toasts: toasts }));
 
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
@@ -458,6 +459,11 @@ const scenarios = {
         await sandbox.useProfile('Short brute force');
         assert(vm.runInContext('queue.steps.length', sandbox) === 1, 'not loaded');
         assert(vm.runInContext('queue.steps[0].mask', sandbox) === '?a?a', 'wrong step');
+        // Selected, pressed again: back to a single attack.
+        const card = byId('profiles-grid').children.find((c) => c.dataset.profile === 'Short brute force');
+        card.classList.add('is-active');
+        await sandbox.useProfile('Short brute force');
+        assert(vm.runInContext('queue.steps.length', sandbox) === 0, 'queue not cleared');
     },
     async measure_speed_flow() {
         setupProfiles({ hps: null, total_phrase: null });
@@ -851,6 +857,19 @@ const scenarios = {
         vm.runInContext("queue.steps.push({ attack_mode: '3', mask: '?d' })", sandbox);
         sandbox.markActiveProfile();
         assert(!card.classList.contains('is-active') && card._useBtn.textContent === 'Use', card._useBtn.textContent);
+    },
+    // At most three toasts stay on screen.
+    async toasts_capped() {
+        const real = vm.runInContext('(' + REAL_TOAST + ')', sandbox);
+        const box = byId('toast-container');
+        box.children = [];
+        box.appendChild = (n) => {
+            n.remove = () => { box.children = box.children.filter((c) => c !== n); };
+            box.children.push(n);
+            return n;
+        };
+        for (let i = 0; i < 6; i++) real(`t${i}`, 'info', 60000);
+        assert(box.children.length === 3, `${box.children.length} toasts`);
     },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {

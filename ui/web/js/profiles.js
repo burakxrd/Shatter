@@ -107,6 +107,8 @@ function markActiveProfile() {
         const btn = card._useBtn;
         if (btn) {
             btn.textContent = on ? 'Selected' : 'Use';
+            btn.title = on ? 'Selected: press again to go back to a single attack'
+                           : `Load ${card.dataset.profile} into the queue`;
             btn.setAttribute('aria-pressed', String(on));
         }
     }
@@ -140,9 +142,17 @@ function renderProfilesNote(mode, info) {
     }
 }
 
+/** Use loads the profile into the queue (the card then reads Selected);
+ *  pressing Selected again empties the queue, back to a single attack. */
 async function useProfile(name) {
     if (queue.running) return;
-    await loadLadder(name);
+    const card = [...document.getElementById('profiles-grid').children]
+        .find((c) => c.dataset.profile === name);
+    if (card && card.classList.contains('is-active')) {
+        clearQueue();
+        return;
+    }
+    await loadLadder(name, { quiet: true });
 }
 
 /** Measure the speed of the form's hash mode, or stop a measurement running. */
