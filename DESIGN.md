@@ -227,7 +227,7 @@ Small, consistent corners: 6px for controls (buttons, inputs, segments), 8px for
 - **Disabled:** 55% opacity.
 
 ### Checkbox
-- **Style:** drawn, never the platform's: a 16px Surface 2 box with a Control Edge border and a 4px radius; checked, it fills ember with an On Ember check mark. Hover brightens the border; focus gets the ember outline every control gets. Disabled: 55% opacity. Number fields hide their spin buttons for the same reason (WebKitGTK paints both as white squares).
+- **Style:** drawn, never the platform's: a 16px Surface 2 box with a Control Edge border and a 4px radius; checked, it fills ember with an On Ember check mark. Hover brightens the border; focus gets the ember outline every control gets. Locked: the whole row at 55% opacity. In forced colors the box and mark use system colours. The page declares `color-scheme: dark`, so native parts (spin buttons, scrollbars) draw dark as well.
 
 ### Banner
 - **Style:** a one-line warning above the Crack view's panels: a Warning-tinted hairline and wash, a warning icon, the reason in plain words, and one button that leads to the fix (Open Settings). Only for what blocks a run, such as a missing tool.

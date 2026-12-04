@@ -40,9 +40,7 @@ button, [role=button] { cursor: pointer; }
 :disabled { cursor: default; }
 textarea { resize: vertical; }
 input::placeholder, textarea::placeholder { opacity: 1; color: var(--text-faint); }
-/* WebKitGTK paints the spin buttons as white squares on the dark theme;
- * the arrow keys and the mouse wheel still step the value. */
-::-webkit-inner-spin-button, ::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+::-webkit-inner-spin-button, ::-webkit-outer-spin-button { height: auto; }
 [type=search] { -webkit-appearance: textfield; outline-offset: -2px; }
 ::-webkit-search-decoration { -webkit-appearance: none; }
 hr { height: 0; color: inherit; border-top-width: 1px; }
@@ -69,6 +67,7 @@ input, textarea, .selectable { user-select: text; }
     --text-dim: #a8a39b;   /* 7.4:1 on --surface */
     --text-faint: #8a857d; /* 4.9:1 on --surface, timestamps and hints only */
 
+    color-scheme: dark;   /* native parts (spin buttons, scrollbars) draw dark */
     --accent: #f97316;
     --accent-hover: #fb8a3c;
     --accent-press: #ea580c;
@@ -306,12 +305,20 @@ body.logs-open .main { margin-right: 420px; }
     transform: scale(0);
     transition: transform 120ms;
 }
-.check:hover input { border-color: var(--control-line-hover); }
+.check:hover input:not(:disabled) { border-color: var(--control-line-hover); }
 .check input:checked { background: var(--accent); border-color: var(--accent); }
 .check input:checked::before { transform: scale(1); }
-.check input:disabled { opacity: 0.55; cursor: not-allowed; }
+/* Locked (during a run): the whole row fades, as locked fields do. */
+.check:has(input:disabled) { opacity: 0.55; cursor: not-allowed; }
+.check input:disabled { cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
     .check input, .check input::before { transition: none; }
+}
+/* High Contrast: system colours replace ours; keep the mark distinct from its box. */
+@media (forced-colors: active) {
+    .check input { border-color: CanvasText; }
+    .check input:checked { background: Canvas; border-color: CanvasText; }
+    .check input::before { background: CanvasText; }
 }
 .check-text { display: flex; align-items: center; gap: 6px; }
 
