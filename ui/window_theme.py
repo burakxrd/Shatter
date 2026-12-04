@@ -33,17 +33,22 @@ def colorref(rgb: tuple[int, int, int]) -> int:
     return (b << 16) | (g << 8) | r
 
 
-def prefer_dark_gtk() -> None:
-    """Linux: ask GTK for the dark variant of the theme (after GTK starts)."""
+def prefer_dark_gtk() -> bool:
+    """Linux: ask GTK for the dark variant of the theme. Needs an open
+    display (Gtk.Settings.get_default() is None before one); runs on the
+    GTK thread. Returns False so it can be a one-shot GLib.idle_add."""
     try:
         import gi
         gi.require_version("Gtk", "3.0")   # pywebview's GTK backend is GTK 3
         from gi.repository import Gtk
         settings = Gtk.Settings.get_default()
-        if settings is not None:
+        if settings is None:
+            log.warning("No GTK display yet: the title bar keeps the system theme.")
+        else:
             settings.set_property("gtk-application-prefer-dark-theme", True)
     except Exception as e:
         log.debug("Could not ask GTK for a dark theme: %s", e)
+    return False
 
 
 def _window_handles(window, title: str) -> list[int]:
@@ -106,6 +111,13 @@ def dark_title_bar_windows(window, title: str) -> None:
 
 
 def apply_dark_title_bar(window, title: str) -> None:
-    """Theme the native title bar for this platform (call once it is shown)."""
+    """Theme the native title bar for this platform. Call it from the
+    window's shown event, when the display and the window exist."""
     if sys.platform == "win32":
         dark_title_bar_windows(window, title)
+    elif sys.platform.startswith("linux"):
+        try:
+            from gi.repository import GLib
+            GLib.idle_add(prefer_dark_gtk)   # GTK settings belong to the GTK thread
+        except Exception as e:
+            log.debug("Could not schedule the GTK dark theme: %s", e)

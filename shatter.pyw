@@ -57,7 +57,7 @@ import webview  # noqa: E402  (after the environment is set up)
 from core import BUNDLE_DIR
 from core.log_config import setup_logging
 from ui.api import Api
-from ui.window_theme import apply_dark_title_bar, prefer_dark_gtk
+from ui.window_theme import apply_dark_title_bar
 
 log = logging.getLogger(__name__)
 
@@ -106,8 +106,6 @@ def main() -> None:
         min_size=(900, 650),
         background_color="#0c0b0a",   # Ink: no white flash before the page loads
     )
-    if sys.platform.startswith("linux"):
-        prefer_dark_gtk()
     window.events.shown += lambda: apply_dark_title_bar(window, "Shatter")
     # The native close button: stop hashcat / John before the window goes.
     window.events.closing += api.on_closing
