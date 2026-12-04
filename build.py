@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tarfile
 import tomllib
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).parent
@@ -128,6 +129,31 @@ def write_checksums(files: list[Path]) -> Path:
     return sums
 
 
+@contextmanager
+def keep_user_data():
+    """A rebuild must not wipe dist/Shatter/temp/ (tool paths, sessions and
+    logs of a test install): PyInstaller deletes the output folder. The folder
+    is set aside during the build and packing, so no package carries it, and
+    put back afterwards, even when the build fails."""
+    temp = DIST_DIR / APP_NAME / "temp"
+    kept = DIST_DIR / ".shatter-temp-kept"
+    # A kept folder left by a run that died is the user's data: never
+    # overwrite it; it is what gets put back.
+    if not kept.exists() and temp.is_dir() and any(temp.iterdir()):
+        shutil.move(str(temp), str(kept))
+        print(f"[*] Keeping {temp} for after the build")
+    try:
+        yield
+    finally:
+        if kept.is_dir():
+            if (DIST_DIR / APP_NAME).is_dir():
+                shutil.rmtree(temp, ignore_errors=True)   # the build's empty one
+                shutil.move(str(kept), str(temp))
+                print(f"[+] Restored {temp}")
+            else:
+                print(f"[!] Build output missing; your data is in {kept}")
+
+
 def check_tag() -> None:
     """In a tag build (GitHub Actions), the tag must name pyproject's version,
     or the release would carry files with another version in their names."""
@@ -141,12 +167,13 @@ def main() -> None:
     if "--appimage" in sys.argv and IS_WIN:
         sys.exit("[!] --appimage is for Linux builds.")
     check_tag()
-    app_dir = build()
     packages: list[Path] = []
-    if "--package" in sys.argv or "--appimage" in sys.argv:
-        packages.append(pack_zip(app_dir) if IS_WIN else pack_tar(app_dir))
-    if "--appimage" in sys.argv:
-        packages.append(pack_appimage(app_dir))
+    with keep_user_data():
+        app_dir = build()
+        if "--package" in sys.argv or "--appimage" in sys.argv:
+            packages.append(pack_zip(app_dir) if IS_WIN else pack_tar(app_dir))
+        if "--appimage" in sys.argv:
+            packages.append(pack_appimage(app_dir))
     for p in packages:
         print(f"[+] {p.name}")
     if packages:

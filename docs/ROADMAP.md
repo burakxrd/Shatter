@@ -107,7 +107,9 @@ Not fixed in PR #1. Details are in the review notes, findings 49–55.
    "Stopping cracking…" and the status "Stopping…" at once.
 9. **`build.py` resets `dist/Shatter/temp/`.** PyInstaller cleans the
    output folder, so tool paths and sessions of a test build are lost on
-   every rebuild. Users who run the exe once are not affected.
+   every rebuild. Users who run the exe once are not affected. Done
+   2026-12-04: `build.py` sets the folder aside during the build and packing
+   (so no package carries it) and puts it back, even when the build fails.
 
 ---
 

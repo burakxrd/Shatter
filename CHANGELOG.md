@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Attack queue** — hashcat steps run one after another on the same target, ending early when everything is cracked; built-in ladders, saved queues, result rows tagged with their step; Save & exit and Restore continue from the running step
 - **Attack profiles** — the built-in ladders as one-click cards with a plain description and an estimated time on the selected device; Measure speed benchmarks the hash mode; the queue shows per-step and total time estimates
 - **Command preview** — the exact hashcat/john command before Start (one per queue step), with Explain (each option in plain words) and Copy
+- **`build.py` keeps `dist/Shatter/temp/`** across rebuilds (tool paths and sessions of a test build), and leaves it out of the packages
 - **Missing-tool banner** on the Crack view, with the same reason when Start is pressed
 - **Delete one potfile entry** from the Potfile view
 - **Elapsed time** in the run panel; Stop says "Stopping…" at once
