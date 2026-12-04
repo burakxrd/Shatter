@@ -27,6 +27,7 @@ def test_7z_reinstall_keeps_existing_potfile(tmp_path, monkeypatch):
     def fake(archive, target):
         (target / "hashcat-7").mkdir()
         (target / "hashcat-7" / "hashcat.bin").write_text("new")
+    monkeypatch.setattr(dl, "_refuse_7z_links", lambda a: None)   # fake archive path
     monkeypatch.setattr(dl, "_extract_7z_raw", fake)
     dl._extract_7z(tmp_path / "a.7z", dest)
 

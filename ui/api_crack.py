@@ -128,12 +128,10 @@ class CrackMixin:
 
     def _engine_running_error(self):
         """Return a standardised 'already running' error response."""
-        debug = (
-            f"hc={self._crack_manager.hc_engine.is_running} "
-            f"jtr={self._crack_manager.jtr_engine.is_running} "
-            f"starting={self._crack_manager._starting}"
-        )
-        msg = f"Engine is already running. Please stop it first. ({debug})"
+        m = self._crack_manager
+        log.info("Start refused: hc=%s jtr=%s starting=%s",
+                 m.hc_engine.is_running, m.jtr_engine.is_running, m.starting)
+        msg = "Another run is still running. Stop it first."
         if hasattr(self, "_error_response"):
             return self._error_response(msg)
         return _err(msg)
@@ -198,20 +196,32 @@ class CrackMixin:
                 return
 
             if t == "error":
+                failed.append(True)
                 self._emit_event(ev)
                 return
 
             # Ignore everything else (separators, log noise, status lines, etc.)
 
+        failed = []
+
         def _done():
-            self._emit_event({"type": "success", "data": {"message": "Benchmark complete."}})
+            # Only a speed test that reported no error is "complete".
+            if not failed:
+                self._emit_event({"type": "success", "data": {"message": "Benchmark complete."}})
             self._emit_event({"type": "status", "data": {"status": "Stopped"}})
+
+        def _run(*args):
+            try:
+                self._crack_manager.run_benchmark(*args)
+            except Exception:
+                failed.append(True)   # _spawn_worker reports it, then calls _done
+                raise
 
         self._emit_event({"type": "separator"})
         self._emit_event({"type": "info", "data": {"message": f"Speed Test — Device #{device_id}"}})
         self._crack_manager.mark_starting()
 
-        self._spawn_worker(self._crack_manager.run_benchmark, (device_id, _out, _done), _done)
+        self._spawn_worker(_run, (device_id, _out, _done), _done)
         return _ok({"status": "running"})
 
     def list_sessions(self) -> dict:
@@ -444,10 +454,9 @@ class CrackMixin:
         # If the engine is still starting (process not yet spawned), wait briefly
         # so the CTRL_BREAK signal has a target. Retry up to 3 times (1.5s total).
         for attempt in range(3):
-            proc = self._crack_manager._active_engine.process._active_proc
-            if proc is not None and proc.poll() is None:
+            if self._crack_manager.active_process_alive:
                 break  # process is alive, proceed
-            if not self._crack_manager._starting and not self._crack_manager.is_running:
+            if not self._crack_manager.starting and not self._crack_manager.is_running:
                 break  # nothing to checkpoint
             time.sleep(0.5)
 

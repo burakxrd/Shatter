@@ -77,6 +77,10 @@ _VALIDATORS = {
 }
 
 
+# Values that only ever follow their own option in the argv.
+_OPTION_ARGUMENTS = {"custom_charset"}
+
+
 def require(arg_name: str, value: str) -> str:
     """Return value if it is valid for arg_name, otherwise raise ValueError."""
     valid, err = validate_cli_arg(arg_name, str(value))
@@ -94,8 +98,10 @@ def validate_cli_arg(arg_name: str, value: str) -> tuple[bool, str]:
     if not value or not value.strip():
         return False, f"{arg_name} cannot be empty."
 
-    # Option injection protection — values starting with '-'
-    if value.startswith("-"):
+    # Option injection protection — values starting with '-'. A custom
+    # charset is always passed right after its option (-1 VALUE), where
+    # hashcat reads it as the option's argument, so '-' is a literal there.
+    if value.startswith("-") and arg_name not in _OPTION_ARGUMENTS:
         return False, f"{arg_name} cannot start with '-' (potential option injection)."
 
     validator = _VALIDATORS.get(arg_name)

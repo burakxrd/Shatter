@@ -83,6 +83,16 @@ class HashcatEngine(BaseEngine):
         return self.process.is_running
 
     @property
+    def last_session(self) -> str | None:
+        """The session name of the last run or restore (None if unnamed)."""
+        return self._last_session
+
+    @property
+    def last_restore_file(self) -> Path | None:
+        """Where hashcat keeps the last run's checkpoint."""
+        return self._last_restore_file
+
+    @property
     def is_paused(self) -> bool:
         return self.process.is_paused
 

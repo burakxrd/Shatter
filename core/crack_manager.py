@@ -173,11 +173,7 @@ class CrackManager:
         return bool(exe) and Path(exe).is_file()
 
     def _jtr_available(self) -> bool:
-        try:
-            self.jtr_engine._get_jtr_exe()
-            return True
-        except FileNotFoundError:
-            return False
+        return self.jtr_engine.available
 
     def resolve_engine(self, settings: dict, m_value: str) -> str:
         """Pick the engine for a run. "auto" (the default) uses John when the
@@ -232,8 +228,11 @@ class CrackManager:
             exe_path = run_dir / exe_name if run_dir.is_dir() else jtr_dir / exe_name
             if exe_path.is_file():
                 self.jtr_engine.jtr_exe = exe_path
+            elif self.jtr_engine.available:
+                # Distro packages: *2john tools in jtr_dir, john on PATH.
+                log.info("John from PATH; tools folder %s", jtr_dir)
             else:
-                log.error("John executable not found in %s", jtr_dir)
+                log.error("John executable not found in %s or on PATH", jtr_dir)
 
     def _is_executable(self, path: Path) -> bool:
         """Checks if the file is executable."""
@@ -312,7 +311,13 @@ class CrackManager:
         self.hc_engine.run_restore(session_name, restore_file_path)
 
     def stop(self) -> None:
+        """Stop the active engine, and the other one too if it still runs
+        (a John step can follow a hashcat step, and a stale one would be
+        left behind)."""
         self._active_engine.stop()
+        for engine in (self.hc_engine, self.jtr_engine):
+            if engine is not self._active_engine and engine.is_running:
+                engine.stop()
 
     def pause(self) -> bool:
         return self._active_engine.pause()
@@ -338,6 +343,16 @@ class CrackManager:
         self._starting = False
 
     @property
+    def starting(self) -> bool:
+        """True between mark_starting() and the engine's start (or failure)."""
+        return self._starting
+
+    @property
+    def active_process_alive(self) -> bool:
+        """True while the active engine's process exists and has not exited."""
+        return self._active_engine.is_running
+
+    @property
     def is_running(self) -> bool:
         """Check if any engine is currently running."""
         return self.hc_engine.is_running or self.jtr_engine.is_running or self._starting
@@ -345,8 +360,8 @@ class CrackManager:
     @property
     def last_session_info(self) -> tuple[str | None, str | None]:
         """Returns (session_name, restore_file_path) from the last crack command."""
-        rf = self.hc_engine._last_restore_file
-        return (self.hc_engine._last_session, str(rf) if rf else None)
+        rf = self.hc_engine.last_restore_file
+        return (self.hc_engine.last_session, str(rf) if rf else None)
 
     @property
     def running_engine_name(self) -> str | None:

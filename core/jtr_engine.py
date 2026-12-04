@@ -1,21 +1,19 @@
 import logging
+import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 from core import TEMP_DIR
+from core.engine_base import BaseEngine
+from core.hashlist import HashList, load_hashlist, write_john_input
 from core.process import ManagedProcess
+from core.sanitizer import require
 
 log = logging.getLogger(__name__)
 
-import re
-
 _JTR_SUMMARY = re.compile(r"^\d+ password hash(es)? cracked")
-
-from core.engine_base import BaseEngine
-from core.hashlist import HashList, load_hashlist, write_john_input
-from core.sanitizer import require
 
 class JtrEngine(BaseEngine):
     """Manages John the Ripper command building and execution using ManagedProcess."""
@@ -28,6 +26,15 @@ class JtrEngine(BaseEngine):
         self.last_hashlist: HashList | None = None
         self.last_input: Path | None = None
         self._list_original: Path | None = None
+
+    @property
+    def available(self) -> bool:
+        """True when a john binary can be found (configured folder or PATH)."""
+        try:
+            self._get_jtr_exe()
+            return True
+        except FileNotFoundError:
+            return False
 
     def _get_jtr_exe(self) -> Path:
         if self.jtr_exe and self.jtr_exe.is_file():
