@@ -111,6 +111,7 @@ function queueIconButton(label, title, onClick, disabled) {
 }
 
 function renderQueue() {
+    if (typeof markActiveProfile === 'function') markActiveProfile();
     const n = queue.steps.length;
     document.getElementById('queue-panel').classList.toggle('hidden', n === 0);
     let count = n ? `${n} step${n === 1 ? '' : 's'}` : '';
@@ -197,12 +198,13 @@ async function toggleLadderMenu() {
     document.getElementById('btn-load-ladder').setAttribute('aria-expanded', 'true');
 }
 
-async function loadLadder(name) {
+async function loadLadder(name, { quiet = false } = {}) {
     let l = laddersCache.find((x) => x.name === name);
     if (!l) l = (await refreshLadders()).find((x) => x.name === name);
     if (!l) return;
     const replaced = queue.steps.length;
     setQueueSteps(l.steps.map((st) => ({ ...st })));
+    if (quiet) return;
     showToast(replaced
         ? `Loaded ${name} (replaced ${replaced} step${replaced === 1 ? '' : 's'}).`
         : `Loaded ${name}.`, 'success');

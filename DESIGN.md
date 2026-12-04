@@ -3,16 +3,16 @@ name: Shatter
 description: One desktop window from an encrypted file or a capture to a cracked password.
 colors:
   ink-bg: "#0c0b0a"
-  surface: "#151413"
-  surface-raised: "#1c1b19"
-  surface-high: "#252321"
-  line: "rgba(255, 244, 230, 0.07)"
-  line-strong: "rgba(255, 244, 230, 0.14)"
-  control-line: "#6b665f"
+  surface: "#1a1816"
+  surface-raised: "#221f1c"
+  surface-high: "#2c2825"
+  line: "rgba(255, 244, 230, 0.08)"
+  line-strong: "rgba(255, 244, 230, 0.15)"
+  control-line: "#726d66"
   control-line-hover: "#8a857d"
   text: "#ece9e4"
   text-dim: "#a8a39b"
-  text-faint: "#8a857d"
+  text-faint: "#938e86"
   ember: "#f97316"
   ember-hover: "#fb8a3c"
   ember-press: "#ea580c"
@@ -120,12 +120,12 @@ Shatter is a workbench for long runs, often at night: a hash goes in, a GPU work
 
 The same screens serve pentesters who know hashcat and learners who do not, so density is moderate and every control has a plain label, with the exact flags one level down (the command panel, info tips). The established identity is dark with an orange accent; it is refined, not replaced (owner decision, 2026-12-02).
 
-Components are quiet and precise (owner decision, 2026-12-03): thin borders, small radii, flat surfaces, one filled button per screen.
+Components are quiet and precise (owner decision, 2026-12-03): thin borders, small radii, flat surfaces, one filled button per screen. The ember identity of the first version comes back (owner decision, 2026-12-05, "uygulamanın ikonuyla uyumlu olsun, turuncu rengi görelim"): the logo heads the rail, section titles are ember, Start is a wide glowing bar, and panels sit clearly above the background.
 
 **Key Characteristics:**
-- Warm near-black surfaces (#0c0b0a to #252321), never blue-grey.
+- Warm near-black surfaces (#0c0b0a to #2c2825), panels clearly lifted off the background, never blue-grey.
 - One accent, ember orange (#f97316), spent on action, result, focus and liveness.
-- Flat panels separated by 1px hairlines; shadows only on things that float.
+- Flat panels separated by 1px hairlines; shadows only on things that float, plus the ember glow (below).
 - Inter for the interface, JetBrains Mono for hashes, commands, paths and numbers.
 - Plain words first, flags second.
 
@@ -139,14 +139,14 @@ A warm-neutral dark palette with a single ember accent; status colors are reserv
 
 ### Neutral
 - **Ink** (#0c0b0a): the window background, input wells, the rail.
-- **Surface** (#151413): panels.
-- **Surface Raised** (#1c1b19): buttons, toasts, dialogs, table row hover.
-- **Surface High** (#252321): hover on raised things, the checked segment, tooltips.
+- **Surface** (#1a1816): panels.
+- **Surface Raised** (#221f1c): buttons, toasts, dialogs, table row hover.
+- **Surface High** (#2c2825): hover on raised things, the checked segment, tooltips.
 - **Hairline** (rgba(255, 244, 230, 0.07)) and **Hairline Strong** (rgba(255, 244, 230, 0.14)): panel, tooltip, toast and dialog borders.
-- **Control Edge** (#6b665f) and **Control Edge Hover** (#8a857d): the border of anything you can operate (fields, buttons, segments, chips); 3.2:1 on Surface and 3.5:1 on Ink, so a control's edge meets WCAG 1.4.11.
+- **Control Edge** (#726d66) and **Control Edge Hover** (#8a857d): the border of anything you can operate (fields, buttons, segments, chips); 3.45:1 on Surface, 3.2:1 on Surface Raised and 3.8:1 on Ink, so a control's edge meets WCAG 1.4.11.
 - **Bone** (#ece9e4): primary text, 15.2:1 on Surface.
 - **Ash** (#a8a39b): secondary text and labels, 7.3:1 on Surface.
-- **Smoke** (#8a857d): timestamps, hints and placeholders only, 5.0:1 on Surface (4.3:1 on Surface High, so never put it there at rest).
+- **Smoke** (#938e86): timestamps, hints, placeholders and table heads only, 5.4:1 on Surface and 5.0:1 on Surface Raised (4.5:1 on Surface High, so never put it there at rest).
 
 ### Window chrome
 - The platform's own frame and title bar, themed dark: on Windows 11 the caption is Ink (#0c0b0a); on Windows 10 and Linux it is the system's dark variant. The page draws no title bar of its own.
@@ -155,7 +155,7 @@ A warm-neutral dark palette with a single ember accent; status colors are reserv
 - **Success** (#4ade80), **Danger** (#f87171), **Warning** (#fbbf24), **Info** (#93c5fd), each with a 10% soft fill and a ~40% line for tinted states.
 
 ### Named Rules
-**The Ember Budget Rule.** One filled ember control per screen (Start). Everything else that is "on" uses Ember Soft with Ember Line, or ember text. If two things glow, neither is urgent.
+**The Ember Budget Rule.** One filled ember control per screen (Start). Everything else that is "on" uses Ember Soft with Ember Line, or ember text. Only Start glows at full strength; the rail item and the live run panel glow softly.
 
 **The Warm Black Rule.** Neutrals carry a faint warm cast (rgba 255, 244, 230 for lines). No cool greys or slate.
 
@@ -168,7 +168,7 @@ A warm-neutral dark palette with a single ember accent; status colors are reserv
 
 ### Hierarchy
 - **Headline** (600, 20px, -0.01em): the view title (Crack, Potfile, Saved sessions, Settings).
-- **Title** (600, 13px): panel titles.
+- **Section** (700, 11.5px, 0.07em, uppercase, ember): panel titles; the page's orange thread.
 - **Body** (400, 14px, 1.45): running text and controls; buttons use 500 at 13px (12px small).
 - **Label** (500, 12px): field labels in Ash.
 - **Mono** (400, 13px, tabular-nums): hashes, the command, paths, numbers in tables and the run panel.
@@ -185,16 +185,17 @@ A native window frame, then a 56px icon rail on the left and a scrolling main co
 
 ## Elevation & Depth
 
-Flat by default: depth comes from tonal steps (Ink, Surface, Surface Raised, Surface High) and 1px hairlines. Shadows appear only on elements that float above the page.
+Flat by default: depth comes from tonal steps (Ink, Surface, Surface Raised, Surface High) and 1px hairlines. Shadows appear only on elements that float above the page, and as ember glow on the three things that carry the identity.
 
 ### Shadow Vocabulary
 - **Tooltip** (`box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45)`): info tips.
 - **Toast** (`box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45)`): notifications.
 - **Drawer** (`box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45)`): the event log.
 - **Dialog** (`box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5)`): confirmations.
+- **Ember glow** (`0 0 0 1px` ember at 35% plus `0 10px 28px -10px` ember at 60%): the Start bar; a softer `0 0 18px -4px` on the current rail item, and `0 0 32px -16px` with an Ember Line border on the run panel while a run is going. The progress fill is an Ember Deep to Ember Glow gradient with a 10px glow.
 
 ### Named Rules
-**The Float Only Rule.** Panels and buttons never cast shadows; only tooltips, toasts, menus, drawers and dialogs do.
+**The Float Only Rule.** Panels and buttons never cast dark shadows; only tooltips, toasts, menus, drawers and dialogs do. Ember glow is light, not depth, and is kept to Start, the current rail item and the live run panel.
 
 ## Shapes
 
@@ -231,6 +232,18 @@ Small, consistent corners: 6px for controls (buttons, inputs, segments), 8px for
 
 ### Banner
 - **Style:** a one-line warning above the Crack view's panels: a Warning-tinted hairline and wash, a warning icon, the reason in plain words, and one button that leads to the fix (Open Settings). Only for what blocks a run, such as a missing tool.
+
+### Start bar
+- **Style:** Start and Saved sessions stick to the bottom of the Crack view over a short fade into Ink, so they stay in reach however long the form grows.
+
+### Profile cards
+- **Style:** four equal cards; the time line keeps two lines, so every full-width Use button sits on one line. The profile the queue holds, unchanged, shows Ember Soft with an Ember Line border and its button reads Selected.
+
+### Command line
+- **Style:** the command is tokenized: flags in ember, their values in Bone at 600, paths in Smoke, so `-a 0 -m 1400 -w 2` read at a glance among long paths. Flags and values never break across lines; paths may.
+
+### File warnings
+- **Style:** a wordlist or rule file the backend cannot read keeps its name, struck through in Warning, with "Can't read this file" beside it. Clear rules shows only when there are rules.
 
 ### Segmented control
 - **Style:** an Ink track with a Control Edge border and 2px inset; the checked option gets Surface High. It is a radio group: arrow keys, Home and End move the choice, and only the checked option is in the Tab order.

@@ -29,7 +29,20 @@ function renderCommand(res) {
         label.classList.toggle('hidden', !c.label);
         const code = document.createElement('code');
         code.className = 'command-text mono';
-        code.textContent = c.text;
+        if (c.tokens && c.tokens.length) {
+            // Flags and their values stand out; long paths step back.
+            const spans = [];
+            c.tokens.forEach((tok, i) => {
+                if (i) spans.push(document.createTextNode(' '));
+                const span = document.createElement('span');
+                span.className = `tok-${tok.k}`;
+                span.textContent = tok.t;
+                spans.push(span);
+            });
+            code.replaceChildren(...spans);
+        } else {
+            code.textContent = c.text;
+        }
         const explain = document.createElement('dl');
         explain.className = 'command-explain';
         explain.classList.toggle('hidden', !commandExplainOpen);

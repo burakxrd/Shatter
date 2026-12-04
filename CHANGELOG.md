@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Attack queue** — hashcat steps run one after another on the same target, ending early when everything is cracked; built-in ladders, saved queues, result rows tagged with their step; Save & exit and Restore continue from the running step
 - **Attack profiles** — the built-in ladders as one-click cards with a plain description and an estimated time on the selected device; Measure speed benchmarks the hash mode; the queue shows per-step and total time estimates
 - **Command preview** — the exact hashcat/john command before Start (one per queue step), with Explain (each option in plain words) and Copy
+- **Form polish**: Start sticks to the bottom; profile cards align, Use is full width and the loaded profile shows as Selected; the command highlights flags and values over paths; an unreadable wordlist or rule file is flagged next to its name; Clear rules only with rules; device names fit
+- **Ember identity back**: the logo heads the rail, section titles are ember, Start is a wide glowing bar, the run panel and progress glow, and panels sit clearly above the background
 - **Checkboxes drawn in CSS**, so they match the dark theme on every platform (WebKitGTK drew white squares); the page declares `color-scheme: dark`, so native parts such as spin buttons draw dark too
 - **`build.py` keeps a test build's data** across rebuilds: `temp/` (settings, sessions) and downloaded tools; packages never include them
 - **Missing-tool banner** on the Crack view, with the same reason when Start is pressed
