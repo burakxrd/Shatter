@@ -30,6 +30,18 @@ def test_john_show_pwdump_strips_trailing_fields():
     assert _john_show_pairs([line], hl) == [("admin", "pa:ss")]
 
 
+ZIP = "$pkzip$1*1*2*0*19*d*1578f9cc*0*27*0*19*1578*b059eb*$/pkzip$"
+
+
+@pytest.mark.parametrize("path", [r"C:\Users\x\secret.zip", "/home/x/secret.zip"])
+def test_john_show_2john_line_strips_trailing_fields(path):
+    # zip2john writes label:hash:file:archive::path; john --show prints the
+    # fields after the hash behind the password (Windows test 2, finding 60).
+    hl = load_hashlist(f"secret.zip/notes.txt:{ZIP}:notes.txt:secret.zip::{path}\n", None)
+    line = f"secret.zip/notes.txt:pa:ss:notes.txt:secret.zip::{path}"
+    assert _john_show_pairs([line], hl) == [("secret.zip/notes.txt", "pa:ss")]
+
+
 def test_john_show_label_keeps_space_password():
     hl = load_hashlist("aaa\nbbb\n", None)
     assert _john_show_pairs(["#2: "], hl) == [("#2", " ")]
