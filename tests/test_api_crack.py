@@ -287,6 +287,19 @@ class TestCheckpointCrack:
         result = mixin.checkpoint_crack()
         assert result["success"] is True
 
+    def test_run_without_session_name_is_not_ended(self):
+        # hashcat runs with --restore-disable then: Save & exit would end the
+        # run and keep nothing (Windows test 2, finding 61).
+        mgr = _make_manager(restore_path=None)
+        mgr.checkpoint_age.return_value = "off"
+        mixin = FakeCrackMixin(mgr)
+        result = mixin.checkpoint_crack()
+        mgr.checkpoint.assert_not_called()
+        assert result["data"]["requested"] is False
+        warnings = [e["data"]["message"] for e in mixin.emitted if e["type"] == "warning"]
+        assert warnings and "session name" in warnings[0]
+        assert "session name" in result["data"]["reason"]   # the page shows it as a toast
+
 
 # ---------------------------------------------------------------------------
 # _engine_running_error helper

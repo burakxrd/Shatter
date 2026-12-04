@@ -219,6 +219,9 @@ async function checkpointCrack() {
     const res = await bridge.checkpointCrack();
     // hashcat may take a moment to reach a restore point; say it is saving.
     if (res && res.requested) document.getElementById('run-status').textContent = 'Saving…';
+    // Refused (no session name, or hashcat not started yet): say why, also
+    // with the event log closed.
+    else if (res && res.reason) showToast(res.reason, 'warning', 7000);
 }
 
 let isBenchmarking = false;

@@ -124,6 +124,16 @@ function setupSessions() {
 }
 
 const scenarios = {
+    // A refused Save & exit says why even with the event log closed
+    // (Windows test 2, finding 61).
+    async refused_checkpoint_shows_toast() {
+        api.checkpoint_crack = async () => ({ success: true, error: null,
+            data: { requested: false, reason: 'This run has no session name, so there is nothing to save.' } });
+        byId('run-status').textContent = 'Running';
+        await sandbox.checkpointCrack();
+        assert(toasts.some(([m, k]) => /no session name/.test(m) && k === 'warning'), `toasts: ${JSON.stringify(toasts)}`);
+        assert(byId('run-status').textContent === 'Running', 'status changed for a refused Save & exit');
+    },
     // A speed test after a run that ended "Stopped" must still end: its own
     // final "Stopped" is not a repeat (Windows test 2, finding 59).
     async speed_test_ends_after_a_stopped_run() {
