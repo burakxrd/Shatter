@@ -19,6 +19,7 @@ hashcat/
 
 # John the Ripper binaries
 johntheripper/
+wordlists/
 
 # IDE
 .vscode/

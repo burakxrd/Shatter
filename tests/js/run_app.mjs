@@ -871,6 +871,24 @@ const scenarios = {
         for (let i = 0; i < 6; i++) real(`t${i}`, 'info', 60000);
         assert(box.children.length === 3, `${box.children.length} toasts`);
     },
+    // Settings lists the SecLists wordlists; a finished download becomes the wordlist.
+    async wordlists_render_and_use() {
+        api.list_wordlists = async () => ({ success: true, error: null, data: { lists: [
+            { id: 'rockyou', name: 'rockyou', words: '14.3 million', size: '134 MB', about: 'x', path: null },
+            { id: 'ncsc-100k', name: 'NCSC', words: '100,000', size: '0.8 MB', about: 'y', path: '/d/wordlists/ncsc.txt' }] } });
+        let asked = null;
+        api.download_wordlist = async (id) => { asked = id; return { success: true, error: null, data: {} }; };
+        await sandbox.refreshWordlists();
+        const rows = byId('wordlist-catalog').children;
+        assert(rows.length === 2, `${rows.length} rows`);
+        assert(rows[1].children[1].textContent === 'Use', rows[1].children[1].textContent);
+        await sandbox.downloadWordlist('rockyou', 'rockyou');
+        assert(asked === 'rockyou', String(asked));
+        vm.runInContext('store.wordlistPath = null', sandbox);
+        sandbox.onWordlistDone('rockyou', true, '/d/wordlists/rockyou.txt');
+        assert(vm.runInContext('store.wordlistPath', sandbox) === '/d/wordlists/rockyou.txt', 'not set as wordlist');
+        assert(byId('wl-progress').classList.contains('hidden'), 'progress still shown');
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
         // The toast and status come before the backend answers.

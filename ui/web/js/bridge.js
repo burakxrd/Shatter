@@ -60,6 +60,9 @@ class HashcatBridge {
     getPotfile() { return this._call('get_potfile'); }
     clearPotfile() { return this._call('clear_potfile'); }
     checkFiles(paths) { return this._call('check_files', paths); }
+    listWordlists() { return this._call('list_wordlists'); }
+    downloadWordlist(id) { return this._call('download_wordlist', id); }
+    cancelWordlistDownload() { return this._call('cancel_wordlist_download'); }
     deletePotfileEntry(hash, password) { return this._call('delete_potfile_entry', hash, password); }
     downloadHashcat() { return this._call('download_hashcat'); }
     downloadJtr() { return this._call('download_jtr'); }

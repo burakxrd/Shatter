@@ -131,7 +131,7 @@ def write_checksums(files: list[Path]) -> Path:
 
 # What a test install keeps next to Shatter.exe (portable build): settings,
 # sessions and logs, and the tools Download puts there.
-USER_DATA = ("temp", "hashcat", "johntheripper", "john")
+USER_DATA = ("temp", "hashcat", "johntheripper", "john", "wordlists")
 KEPT_DIR_NAME = ".shatter-kept"
 
 

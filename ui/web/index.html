@@ -448,6 +448,19 @@
                             </div>
                         </div>
                     </div>
+
+                    <div class="panel">
+                        <div class="panel-head">
+                            <h2 class="panel-title">Wordlists
+                                <span class="info-tip" tabindex="0" data-tip="Well-known password lists from SecLists, checked against a recorded SHA-256. They are saved in Shatter's wordlists folder; Use makes one the wordlist of the Attack panel.">i</span>
+                            </h2>
+                        </div>
+                        <div id="wordlist-catalog" class="wl-list"></div>
+                        <div id="wl-progress" class="dl hidden">
+                            <div class="progress"><div id="wl-bar" class="progress-fill"></div></div>
+                            <div class="dl-meta"><span id="wl-status">Preparing download…</span><button class="btn btn-sm btn-ghost" onclick="cancelWordlistDownload()">Cancel</button></div>
+                        </div>
+                    </div>
                 </div>
             </section>
         </main>

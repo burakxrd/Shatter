@@ -69,6 +69,95 @@ async function cancelDownload(tool) {
     await bridge.cancelDownload(tool);
 }
 
+// ── Wordlists ──
+
+let wordlistDownloading = null;   // the id being downloaded
+
+async function refreshWordlists() {
+    const res = await bridge.listWordlists();
+    if (!res) return;
+    const rows = res.lists.map((w) => {
+        const row = document.createElement('div');
+        row.className = 'wl-row';
+        const text = document.createElement('div');
+        text.className = 'wl-text';
+        const name = document.createElement('div');
+        name.className = 'wl-name';
+        name.textContent = w.name;
+        const meta = document.createElement('span');
+        meta.className = 'wl-meta';
+        meta.textContent = `${w.words} passwords · ${w.size}`;
+        name.append(' ', meta);
+        const about = document.createElement('p');
+        about.className = 'wl-about';
+        about.textContent = w.about;
+        text.append(name, about);
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-sm';
+        if (w.path) {
+            const inUse = store.wordlistPath === w.path;
+            btn.textContent = inUse ? 'In use' : 'Use';
+            btn.disabled = inUse;
+            btn.title = w.path;
+            btn.onclick = () => useWordlist(w.path);
+        } else {
+            btn.innerHTML = '<svg><use href="#i-download"/></svg>Download';
+            btn.disabled = !!wordlistDownloading;
+            btn.onclick = () => downloadWordlist(w.id, w.name);
+        }
+        row.append(text, btn);
+        return row;
+    });
+    document.getElementById('wordlist-catalog').replaceChildren(...rows);
+}
+
+function useWordlist(path) {
+    store.wordlistPath = path;
+    setPayloadValue('wordlist-path', path);
+    store.save();
+    scheduleEstimates();
+    showToast(`Wordlist set to ${path.split(/[\\/]/).pop()}.`, 'success');
+    refreshWordlists();
+}
+
+async function downloadWordlist(id, name) {
+    if (wordlistDownloading) return;
+    wordlistDownloading = id;
+    document.getElementById('wl-status').textContent = `Downloading ${name}…`;
+    document.getElementById('wl-bar').style.width = '0%';
+    document.getElementById('wl-progress').classList.remove('hidden');
+    refreshWordlists();
+    if (await bridge.downloadWordlist(id) === null) {
+        wordlistDownloading = null;
+        document.getElementById('wl-progress').classList.add('hidden');
+        refreshWordlists();
+    }
+}
+
+async function cancelWordlistDownload() {
+    document.getElementById('wl-status').textContent = 'Cancelling…';
+    await bridge.cancelWordlistDownload();
+}
+
+window.onWordlistProgress = function (id, pct) {
+    document.getElementById('wl-bar').style.width = `${pct}%`;
+    const status = document.getElementById('wl-status');
+    if (!/Cancelling/.test(status.textContent)) status.textContent = `Downloading… ${pct}%`;
+};
+
+window.onWordlistDone = function (id, ok, detail) {
+    wordlistDownloading = null;
+    document.getElementById('wl-progress').classList.add('hidden');
+    if (ok) {
+        // A wordlist the form has none of yet becomes its wordlist.
+        if (!store.wordlistPath) useWordlist(detail);
+        else showToast('Wordlist downloaded. Press Use to pick it.', 'success');
+    } else {
+        showToast(detail, detail === 'Download cancelled.' ? 'info' : 'error', 7000);
+    }
+    refreshWordlists();
+};
+
 // ── Potfile ──
 
 async function refreshPotfile() {
