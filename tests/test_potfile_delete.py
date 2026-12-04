@@ -4,6 +4,8 @@ import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.potfile_parser import remove_potfile_entry
@@ -39,7 +41,10 @@ def test_keeps_mode_and_writes_through_a_symlink(tmp_path):
     real.write_bytes(b"aa:p1\nbb:p2\n")
     os.chmod(real, 0o644)
     link = tmp_path / "hashcat.potfile"
-    link.symlink_to(real)
+    try:
+        link.symlink_to(real)
+    except OSError:
+        pytest.skip("symlinks need Developer Mode or admin rights on Windows")
     assert remove_potfile_entry(link, "aa", "p1") == 1
     assert link.is_symlink()
     assert real.read_bytes() == b"bb:p2\n"
