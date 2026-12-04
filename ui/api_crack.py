@@ -33,6 +33,9 @@ class CrackMixin:
         def _out(line):
             ev = parser_func(line)
             if ev:
+                if ev["type"] == "progress" and engine_name != "jtr":
+                    # How much Save & exit would keep: hashcat's last save.
+                    ev["data"]["saved_ago"] = self._crack_manager.checkpoint_age()
                 self._emit_event(ev)
                 
         return _out
@@ -462,11 +465,15 @@ class CrackMixin:
             time.sleep(0.5)
 
         session_name, restore_path = self._crack_manager.last_session_info
-        self._crack_manager.checkpoint()
+        if not self._crack_manager.checkpoint():
+            self._emit_event({"type": "warning", "data": {
+                "message": "Nothing to save yet: hashcat has not started. Try Save & exit again in a moment."
+            }})
+            return _ok({"requested": False})
         if restore_path:
             self._emit_event({"type": "info", "data": {
                 "message": f"Checkpoint requested \u2014 saving to: {restore_path}"
             }})
         else:
             self._emit_event({"type": "info", "data": {"message": "Checkpoint requested."}})
-        return _ok()
+        return _ok({"requested": True})

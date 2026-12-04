@@ -74,9 +74,9 @@ class BaseEngine(ABC):
         pass
 
     @abstractmethod
-    def checkpoint(self) -> None:
-        """Takes a manual checkpoint (save) for the engine."""
-        pass
+    def checkpoint(self) -> bool:
+        """Asks the engine to save and stop; True if a process got the request."""
+        return False
 
     @abstractmethod
     def check_potfile(self, hash_value: str, mode: str, settings: dict) -> str | None:

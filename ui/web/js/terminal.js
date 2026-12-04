@@ -2,6 +2,16 @@
 // Classic script: shares the page's global scope with the other js/ files
 // (index.html loads them in order).
 
+/** "Not yet", "12 s ago", "3 min ago" for the run panel's Last saved stat. */
+function formatSavedAgo(seconds) {
+    if (seconds === null || seconds === undefined) return 'Not yet';
+    if (seconds === 'off') return 'Off (no session name)';
+    const s = Math.round(Number(seconds));
+    if (s < 60) return `${s} s ago`;
+    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+    return `${Math.floor(s / 3600)} h ago`;
+}
+
 // ═══════════════════════════════════════════════
 //  TerminalManager
 // ═══════════════════════════════════════════════
@@ -96,6 +106,10 @@ class TerminalManager {
 
             case 'progress':
                 this._onProgress(parseFloat(d.percent));
+                if ('saved_ago' in d) {
+                    const el = document.getElementById('run-saved');
+                    if (el) el.textContent = formatSavedAgo(d.saved_ago);
+                }
                 break;
 
             case 'eta':
@@ -312,7 +326,7 @@ class TerminalManager {
             const el = document.getElementById(id);
             if (el) el.textContent = '';
         });
-        ['log-speed', 'log-eta', 'log-recovered', 'run-speed', 'run-eta', 'run-recovered'].forEach((id) => {
+        ['log-speed', 'log-eta', 'log-recovered', 'run-speed', 'run-eta', 'run-recovered', 'run-saved'].forEach((id) => {
             const el = document.getElementById(id);
             if (el) el.textContent = '–';
         });

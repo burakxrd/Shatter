@@ -10,6 +10,12 @@ import psutil
 
 log = logging.getLogger(__name__)
 
+# hashcat's [c]heckpoint key quits at the next restore point; if none comes
+# within this many seconds (a mask with a large amplifier), fall back to the
+# signal, which keeps the position hashcat last wrote (about once a minute).
+CHECKPOINT_KEY_GRACE_S = 20.0
+
+
 class ManagedProcess:
     """
     Manages a subprocess lifecycle (start, pause, resume, checkpoint, kill).
@@ -25,12 +31,20 @@ class ManagedProcess:
         # Set by checkpoint(), so the caller can tell Save & exit from a
         # failure or exhaustion by the exit code alone.
         self._checkpoint_requested: bool = False
+        # POSIX: the pty master behind the process's stdin, when it was
+        # started with key_input=True (hashcat reads its keys from a tty only).
+        self._key_fd: int | None = None
+        self._on_output: Callable[[str], None] | None = None
+        # True from the [c] key until the process exits: hashcat is waiting
+        # for its next restore point to save and quit.
+        self._key_pending: bool = False
 
     def arm(self) -> None:
         """Clear an earlier stop or checkpoint request before a new run starts."""
         with self._proc_lock:
             self._stop_requested = False
             self._checkpoint_requested = False
+            self._key_pending = False
 
     @property
     def checkpoint_requested(self) -> bool:
@@ -57,13 +71,25 @@ class ManagedProcess:
         *,
         creation_flags: int = 0,
         store_proc: bool = False,
+        key_input: bool = False,
     ) -> int:
         """Run a subprocess and stream its stdout line-by-line.
+
+        key_input (POSIX): give the process a pseudo-terminal as stdin, so
+        checkpoint() can press hashcat's [c]heckpoint key. hashcat ignores
+        keys from a pipe.
 
         on_done is called exactly once, whatever happens.
         """
         stored = False
+        key_fd = slave_fd = None
         try:
+            if key_input and os.name == "posix":
+                import pty
+                key_fd, slave_fd = pty.openpty()
+                kwargs_stdin = {"stdin": slave_fd}
+            else:
+                kwargs_stdin = {"stdin": subprocess.DEVNULL} if key_input else {}
             # On Windows: hide the console window via STARTUPINFO instead of
             # CREATE_NO_WINDOW.  CREATE_NO_WINDOW detaches the process from any
             # console, which prevents hashcat's SetConsoleCtrlHandler from
@@ -86,8 +112,12 @@ class ManagedProcess:
                 bufsize=1,
                 errors="replace",
                 creationflags=creation_flags,
+                **kwargs_stdin,
                 **kwargs,
             )
+            if slave_fd is not None:
+                os.close(slave_fd)   # the child holds its own copy
+                slave_fd = None
 
             if store_proc:
                 with self._proc_lock:
@@ -98,6 +128,8 @@ class ManagedProcess:
                         return -1
                     self._active_proc = proc
                     self._paused = False
+                    self._key_fd = key_fd
+                    self._on_output = on_output
                     stored = True
                     if self._stop_requested:
                         proc.kill()
@@ -116,10 +148,21 @@ class ManagedProcess:
             on_output(f"[!] Process error: {e}\n")
             return -1
         finally:
-            if stored:
-                with self._proc_lock:
+            # Closed under the lock checkpoint() writes under, so a key press
+            # never lands on a closed (or reused) descriptor.
+            with self._proc_lock:
+                if stored:
                     self._active_proc = None
                     self._paused = False
+                    self._key_fd = None
+                    self._on_output = None
+                    self._key_pending = False
+                for fd in (slave_fd, key_fd):
+                    if fd is not None:
+                        try:
+                            os.close(fd)
+                        except OSError:
+                            pass
             try:
                 on_done()
             except Exception as e:
@@ -146,10 +189,21 @@ class ManagedProcess:
         )
 
     def stop(self) -> None:
-        """Kill the active process immediately (or as soon as it starts)."""
+        """Kill the active process immediately (or as soon as it starts).
+
+        While a Save & exit is waiting for hashcat's restore point, Stop
+        sends the checkpoint signal at once instead: the run ends now and
+        keeps the position hashcat last wrote, rather than losing it.
+        """
         with self._proc_lock:
-            self._stop_requested = True
             proc = self._active_proc
+            pending = self._key_pending and proc is not None and proc.poll() is None
+            if not pending:
+                self._stop_requested = True
+        if pending:
+            log.info("Stop during Save & exit: ending with the checkpoint signal.")
+            self._signal_checkpoint(proc)
+            return
         if proc is None or proc.poll() is not None:
             return
         try:
@@ -189,33 +243,85 @@ class ManagedProcess:
             log.warning("Failed to resume process: %s", e)
             return False
 
-    def checkpoint(self) -> None:
-        """
-        Send CTRL_BREAK to process for graceful shutdown with state save.
+    def checkpoint(self) -> bool:
+        """Ask the process to save its state and quit (Save & exit).
+
+        With a key pty (POSIX, key_input=True) this presses hashcat's
+        [c]heckpoint key: hashcat saves its exact position at the next
+        restore point and quits. If it is still running after
+        CHECKPOINT_KEY_GRACE_S, or without a key pty, a signal is sent
+        (SIGINT, or CTRL_BREAK on Windows), which keeps the position hashcat
+        last wrote on its own. A second call does nothing: the key toggles,
+        so pressing it twice would cancel the checkpoint.
         """
         proc = self._current_proc()
         if proc is None or proc.poll() is not None:
-            return
+            return False   # nothing running yet (or any more) to save
+        self._resume_if_paused(proc)
         with self._proc_lock:
+            if self._key_pending:
+                return True   # the key toggles: a second press would cancel it
             self._checkpoint_requested = True
-        try:
-            if self._paused:
+            if self._key_fd is not None and self._active_proc is proc:
+                try:
+                    os.write(self._key_fd, b"c")
+                    self._key_pending = True
+                except OSError as e:
+                    log.warning("Checkpoint key failed (%s); using the signal.", e)
+        if self._key_pending:
+            log.info("Checkpoint key sent; hashcat quits at its next restore point.")
+            threading.Thread(target=self._checkpoint_fallback, args=(proc,),
+                             daemon=True).start()
+            return True
+        # Without a key pty (Windows, unnamed runs): the signal, sent again on
+        # every press in case an earlier one was missed.
+        self._signal_checkpoint(proc)
+        return True
+
+    def _resume_if_paused(self, proc: subprocess.Popen) -> None:
+        if self._paused:
+            try:
                 psutil.Process(proc.pid).resume()
-                self._paused = False
-            if sys.platform == "win32":
-                # os.kill with CTRL_BREAK_EVENT works reliably with
-                # CREATE_NEW_PROCESS_GROUP even when CREATE_NO_WINDOW is set,
-                # unlike GenerateConsoleCtrlEvent which needs a console.
-                os.kill(proc.pid, signal.CTRL_BREAK_EVENT)
-            else:
-                proc.send_signal(signal.SIGINT)
-            log.info("Checkpoint signal sent.")
+            except Exception as e:
+                log.warning("Failed to resume before checkpoint: %s", e)
+            self._paused = False
+
+    def _signal_checkpoint(self, proc: subprocess.Popen) -> None:
+        self._resume_if_paused(proc)   # a stopped process would hold the signal
+        try:
+            self._send_checkpoint_signal(proc)
         except Exception as e:
             log.warning("Failed to checkpoint process: %s", e)
             try:
                 proc.kill()
             except Exception:
                 pass
+
+    def _checkpoint_fallback(self, proc: subprocess.Popen) -> None:
+        """After the key, wait for hashcat's restore point; then the signal."""
+        try:
+            proc.wait(timeout=CHECKPOINT_KEY_GRACE_S)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+        if self._current_proc() is not proc or proc.poll() is not None:
+            return
+        out = self._on_output
+        if out:
+            out(f"[*] hashcat reached no restore point within {CHECKPOINT_KEY_GRACE_S:.0f} s; "
+                "ending it with the signal. It keeps the position it last wrote, if any.\n")
+        self._signal_checkpoint(proc)
+
+    @staticmethod
+    def _send_checkpoint_signal(proc: subprocess.Popen) -> None:
+        if sys.platform == "win32":
+            # os.kill with CTRL_BREAK_EVENT works reliably with
+            # CREATE_NEW_PROCESS_GROUP even when CREATE_NO_WINDOW is set,
+            # unlike GenerateConsoleCtrlEvent which needs a console.
+            os.kill(proc.pid, signal.CTRL_BREAK_EVENT)
+        else:
+            proc.send_signal(signal.SIGINT)
+        log.info("Checkpoint signal sent.")
 
     @property
     def is_running(self) -> bool:

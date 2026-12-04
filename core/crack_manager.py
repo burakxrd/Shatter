@@ -327,12 +327,16 @@ class CrackManager:
     def resume(self) -> bool:
         return self._active_engine.resume()
 
-    def checkpoint(self) -> None:
+    def checkpoint(self) -> bool:
+        """Ask the running engine to save and stop. True when the request was
+        made: a process received it, or a queue will save before its next step."""
+        queued = False
         if getattr(self, "_queue_active", False):
             # Between two steps no hashcat runs to receive the signal: the
             # queue loop saves before starting the next step.
             self._queue_checkpoint = True
-        self._active_engine.checkpoint()
+            queued = True
+        return bool(self._active_engine.checkpoint()) or queued
 
     def mark_starting(self) -> None:
         """Sets the 'starting' flag to prevent race conditions."""
@@ -343,6 +347,16 @@ class CrackManager:
     def clear_starting(self) -> None:
         """Clears the 'starting' flag after a run failed before the engine finished."""
         self._starting = False
+
+    def checkpoint_age(self) -> float | str | None:
+        """Seconds since the running hashcat last saved its position; None if
+        not yet (or John is running); "off" for a run without a session name,
+        which hashcat runs with --restore-disable."""
+        if self._active_engine is not self.hc_engine:
+            return None
+        if self.hc_engine.last_restore_file is None:
+            return "off"
+        return self.hc_engine.checkpoint_age()
 
     @property
     def benchmark_ok(self) -> bool:
