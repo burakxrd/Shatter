@@ -124,6 +124,15 @@ function setupSessions() {
 }
 
 const scenarios = {
+    // A suspended hashcat sends no status, so Pause must not leave the last
+    // speed on screen (Windows test 2, finding 58).
+    async pause_shows_zero_speed() {
+        byId('run-speed').textContent = '12045.0 MH/s';
+        byId('log-speed').textContent = '12045.0 MH/s';
+        sandbox.setPausedUI(true);
+        assert(byId('run-speed').textContent === '0 H/s', `run panel speed while paused: ${byId('run-speed').textContent}`);
+        assert(byId('log-speed').textContent === '0 H/s', `event log speed while paused: ${byId('log-speed').textContent}`);
+    },
     // A tool downloaded in this session counts as set up at once: the banner
     // goes and Auto may pick it (Windows test 2, finding 57).
     async download_marks_tool_available() {

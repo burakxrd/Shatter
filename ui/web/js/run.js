@@ -36,6 +36,12 @@ function setPausedUI(paused) {
     btn.classList.toggle('is-active', paused);
     document.getElementById('process-controls').classList.toggle('is-paused', paused);
     document.getElementById('run-status').textContent = paused ? 'Paused' : 'Running';
+    // A suspended hashcat prints no status: don't leave its last speed up.
+    // The first status line after Resume brings the real value back.
+    if (paused) {
+        document.getElementById('run-speed').textContent = '0 H/s';
+        document.getElementById('log-speed').textContent = '0 H/s';
+    }
     setElapsedPaused(paused);
 }
 
