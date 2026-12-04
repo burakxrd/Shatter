@@ -692,6 +692,17 @@ const scenarios = {
             candidates: [{ mode: '0', name: 'MD5' }, { mode: '1000', name: 'NTLM' }] });
         assert(byId('algo-name').textContent === 'MD5 (m=0)', byId('algo-name').textContent);
     },
+    // The run panel says when hashcat last saved its position.
+    async progress_shows_last_saved() {
+        const ev = (saved_ago) => sandbox.onHashcatEvent({ type: 'progress',
+            data: { current: '1', total: '10', percent: '10.00', saved_ago } });
+        ev(null);
+        assert(byId('run-saved').textContent === 'Not yet', byId('run-saved').textContent);
+        ev(12.4);
+        assert(byId('run-saved').textContent === '12 s ago', byId('run-saved').textContent);
+        ev(125);
+        assert(byId('run-saved').textContent === '2 min ago', byId('run-saved').textContent);
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
         api.stop_crack = async () => ({ success: true, data: {}, error: null });

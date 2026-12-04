@@ -73,18 +73,16 @@ temperature abort at a low value (for example 50 °C) stops the run.
 Not fixed in PR #1. Details are in the review notes, findings 49–55.
 
 1. **Save & exit keeps at most the last minute's position (Windows and Linux).**
-   hashcat 8 does not save its position when signalled: on Windows CTRL_BREAK
-   ends it (and a GUI process without a console cannot send it at all), and on
-   Linux SIGINT ends it the same way (checked on Linux 2026-12-03: Save & exit
-   after 25 s kept position 0, after 75 s it kept 851,968 and Restore resumed
-   from there). What survives is the position hashcat writes about once a
-   minute, so a run stopped with
-   Save & exit before its first write restarts from the beginning, and any
-   run loses up to a minute. Shatter reports this honestly now. Possible
-   fixes: show "saved N s ago" next to Save & exit, or warn before the first
-   save; check whether a later hashcat adds a restore-timer option or
-   handles CTRL_BREAK; or send hashcat's own `c` (checkpoint) key through a
-   stdin pipe on Linux, where hashcat reads its keyboard from stdin.
+   hashcat 8 does not save its position when signalled; it writes it about
+   once a minute on its own. Done 2026-12-04 for Linux, and made visible on
+   both: on Linux hashcat's stdin is a pseudo-terminal and Save & exit
+   presses its `c` (checkpoint) key, so hashcat saves its exact position at
+   the next restore point and quits (measured: a wordlist run quit in 0.2 s
+   at position 944,944, where the signal kept 0). If no restore point comes
+   within 20 s (a mask with a large amplifier), the signal follows, as
+   before. On Windows hashcat cannot read keys without a console (ConPTY
+   would be needed), so Save & exit still uses CTRL_BREAK. The run panel's
+   "Last saved" stat shows how old hashcat's saved position is on both.
 2. **Window: resize only from the right and bottom edges.** Done
    2026-12-04: the window uses the native frame (it was frameless, with
    handles on two edges only).

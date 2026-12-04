@@ -33,6 +33,9 @@ class CrackMixin:
         def _out(line):
             ev = parser_func(line)
             if ev:
+                if ev["type"] == "progress" and engine_name != "jtr":
+                    # How much Save & exit would keep: hashcat's last save.
+                    ev["data"]["saved_ago"] = self._crack_manager.checkpoint_age()
                 self._emit_event(ev)
                 
         return _out

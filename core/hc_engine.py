@@ -412,7 +412,23 @@ class HashcatEngine(BaseEngine):
             on_done=lambda: None,
             creation_flags=cflags,
             store_proc=True,
+            key_input=True,   # Save & exit presses [c]heckpoint (POSIX)
         )
+
+    def checkpoint_age(self) -> float | None:
+        """Seconds since hashcat last saved a position for this run, or None
+        if no position is saved yet (the .restore says words_cur 0)."""
+        import time
+        rf = self._last_restore_file
+        if not rf:
+            return None
+        info = self.read_restore_file(rf)
+        if not info or not info["words_cur"]:
+            return None
+        try:
+            return max(0.0, time.time() - Path(rf).stat().st_mtime)
+        except OSError:
+            return None
 
     @staticmethod
     def _hashcat_exit_message(rc: int, stopped: bool = False,
@@ -425,9 +441,12 @@ class HashcatEngine(BaseEngine):
         """
         if stopped:
             return "[*] Hashcat was stopped.\n"
+        if checkpointed and rc == 3:
+            # The [c]heckpoint key: hashcat saved its position and quit.
+            return "[*] Hashcat saved its position and stopped (Save & exit).\n"
         if checkpointed and rc != 0:
-            # On Windows hashcat cannot save on a signal: Save & exit ends it,
-            # and the position it last wrote (about once a minute) is kept.
+            # A signal (Windows, or the key's fallback): hashcat ends, and the
+            # position it last wrote (about once a minute) is kept.
             return "[*] Hashcat was interrupted for Save & exit.\n"
         if rc == 1:
             return "\n    ❌  EXHAUSTED — Password not found in wordlist/mask.\n\n"
