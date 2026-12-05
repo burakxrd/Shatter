@@ -194,6 +194,7 @@ function nav(viewId) {
     document.getElementById('main-scroll-area').scrollTop = 0;
 
     if (viewId === 'potfile') refreshPotfile();
+    if (viewId === 'settings') refreshWordlists();
     if (viewId === 'sessions') refreshSessions();
 }
 
