@@ -16,7 +16,7 @@ import sys
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import urlopen, Request
 
 log = logging.getLogger(__name__)
@@ -47,8 +47,11 @@ def _download_file(
     dest: Path,
     on_progress: Callable[[int, int], None] | None = None,
     is_cancelled: Callable[[], bool] | None = None,
+    max_bytes: int | None = None,
 ) -> str:
-    """Download a file from url to dest, calling on_progress(downloaded, total) periodically."""
+    """Download a file from url to dest, calling on_progress(downloaded, total)
+    periodically. With max_bytes (a pinned file's size), a longer response
+    is cut off and deleted rather than written out in full."""
     req = Request(url, headers={"User-Agent": "Shatter/1.0"})
     with urlopen(req, timeout=600) as resp:
         total = int(resp.headers.get("Content-Length", 0))
@@ -65,6 +68,10 @@ def _download_file(
                     break
                 f.write(chunk)
                 downloaded += len(chunk)
+                if max_bytes is not None and downloaded > max_bytes:
+                    f.close()
+                    dest.unlink(missing_ok=True)
+                    raise ValueError(f"{dest.name} is larger than the pinned file; it was deleted.")
                 if on_progress:
                     on_progress(downloaded, total)
 
@@ -277,7 +284,13 @@ def _fetch_and_extract(
     archive_path = dest_dir / filename
 
     try:
-        digest = _download_file(url, archive_path, on_progress, is_cancelled)
+        digest = _download_file(url, archive_path, on_progress, is_cancelled,
+                                max_bytes=asset.get("size"))
+    except HTTPError as e:
+        archive_path.unlink(missing_ok=True)
+        raise ConnectionError(
+            f"The pinned download of {filename} returned HTTP {e.code}. Pick the "
+            "tool's folder in Settings, or update Shatter.") from e
     except URLError as e:
         archive_path.unlink(missing_ok=True)
         raise ConnectionError(

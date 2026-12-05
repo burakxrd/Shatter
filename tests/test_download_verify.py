@@ -54,3 +54,18 @@ def test_pins_are_complete():
         assert a["browser_download_url"].startswith("https://github.com/")
         assert a["browser_download_url"].endswith("/" + a["name"])
         assert a["version"] in a["browser_download_url"]
+
+
+def test_oversized_download_is_cut_off(tmp_path, monkeypatch):
+    import io
+    from core import downloader
+
+    class Resp(io.BytesIO):
+        headers = {"Content-Length": "0"}
+        def __enter__(self): return self
+        def __exit__(self, *a): self.close()
+    monkeypatch.setattr(downloader, "urlopen", lambda *a, **k: Resp(b"x" * 200_000))
+    dest = tmp_path / "a.zip"
+    with pytest.raises(ValueError, match="larger than the pinned"):
+        downloader._download_file("https://example.invalid/a.zip", dest, max_bytes=1000)
+    assert not dest.exists()
