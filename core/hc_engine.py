@@ -22,6 +22,18 @@ def _inside_temp(path: str | Path) -> bool:
     except (OSError, ValueError):
         return False
 
+
+def _into(folder: Path, value: str, fallback: str) -> str:
+    """A saved file path, kept if it is in temp/; otherwise its file name in
+    `folder` (a moved install, or a .restore from elsewhere). The name keeps
+    a queue step's _sN suffix."""
+    if _inside_temp(value):
+        return value
+    name = re.split(r"[\\/]", value)[-1]
+    if name in ("", ".", ".."):
+        name = fallback
+    return str(folder / name)
+
 from core.engine_base import BaseEngine
 
 class HashcatEngine(BaseEngine):
@@ -179,14 +191,16 @@ class HashcatEngine(BaseEngine):
         out = None
         for i, arg in enumerate(args):
             if arg == b"--outfile" and i + 1 < len(args):
-                out = Path(args[i + 1].decode("utf-8", "replace"))
+                out = args[i + 1].decode("utf-8", "replace")
                 break
             if arg.startswith(b"--outfile="):
-                out = Path(arg[len(b"--outfile="):].decode("utf-8", "replace"))
+                out = arg[len(b"--outfile="):].decode("utf-8", "replace")
                 break
-        # Shatter's runs write their outfile in temp/; a file elsewhere is
-        # not read back (a .restore can come from anyone).
-        return out if out is not None and _inside_temp(out) else None
+        if out is None:
+            return None
+        # The file the resumed run writes (safe_restore_args moves one that
+        # is outside temp/ into it): nothing outside temp/ is read back.
+        return Path(_into(TEMP_DIR, out, f"cracked_{Path(restore_file).stem}.txt"))
 
     @staticmethod
     def read_plains(path: Path | None) -> list[str]:
@@ -602,10 +616,10 @@ class HashcatEngine(BaseEngine):
                 raise ValueError(f"the file asks hashcat for {key}, which Shatter never writes.")
             if value.startswith("-") and key not in cls._CHARSET_OPTS:
                 raise ValueError(f"the value of {key} starts with '-'.")
-            if key == "--outfile" and not _inside_temp(value):
-                value = str(TEMP_DIR / f"cracked_{session}.txt")
-            elif key == "--potfile-path" and not _inside_temp(value):
-                value = str(SESSIONS_DIR / f"{session}.pot")
+            if key == "--outfile":
+                value = _into(TEMP_DIR, value, f"cracked_{session}.txt")
+            elif key == "--potfile-path":
+                value = _into(SESSIONS_DIR, value, f"{session}.pot")
             out += [key, value]
         return out
 

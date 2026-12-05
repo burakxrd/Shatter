@@ -51,16 +51,21 @@ def test_restore_args_refuse_foreign_options(temp, bad):
 
 
 def test_restore_args_move_outside_files_into_temp(temp):
-    argv = ["hashcat", "--outfile", "/home/x/.bashrc", "--potfile-path=/home/x/p.pot", "h.txt"]
-    assert HashcatEngine.safe_restore_args(argv, "job") == [
-        "--outfile", str(temp / "cracked_job.txt"),
-        "--potfile-path", str(temp / "sessions" / "job.pot"), "h.txt"]
+    argv = ["hashcat", "--outfile", "C:\\old\\temp\\cracked_q_s2.txt",
+            "--potfile-path=/old/temp/sessions/q.pot", "h.txt"]
+    assert HashcatEngine.safe_restore_args(argv, "q") == [
+        "--outfile", str(temp / "cracked_q_s2.txt"),
+        "--potfile-path", str(temp / "sessions" / "q.pot"), "h.txt"]
+    assert HashcatEngine.safe_restore_args(["hashcat", "--outfile", "/x/.."], "j") == [
+        "--outfile", str(temp / "cracked_j.txt")]
 
 
-def test_restore_outfile_outside_temp_is_not_read(temp, tmp_path_factory):
-    other = tmp_path_factory.mktemp("home") / "secrets.txt"
-    f = _restore_file(temp / "s.restore", ["hashcat", "--outfile", str(other), "h.txt"])
-    assert HashcatEngine.restore_outfile(f) is None
+def test_restore_outfile_matches_where_the_resumed_run_writes(temp, tmp_path_factory):
+    other = tmp_path_factory.mktemp("home") / "cracked_q_s2.txt"
+    f = _restore_file(temp / "q.restore", ["hashcat", "--outfile", str(other), "h.txt"])
+    assert HashcatEngine.restore_outfile(f) == temp / "cracked_q_s2.txt"
+    argv = HashcatEngine.read_restore_file(f)["argv"]
+    assert str(HashcatEngine.restore_outfile(f)) in HashcatEngine.safe_restore_args(argv, "q")
 
 
 def test_foreign_restore_is_not_run(temp):
