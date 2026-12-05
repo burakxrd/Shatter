@@ -26,6 +26,8 @@ class JtrEngine(BaseEngine):
         self.last_hashlist: HashList | None = None
         self.last_input: Path | None = None
         self._list_original: Path | None = None
+        # How the last run ended: "finished", "stopped" or "failed".
+        self.last_outcome: str = "failed"
 
     @property
     def available(self) -> bool:
@@ -227,6 +229,7 @@ class JtrEngine(BaseEngine):
     ) -> None:
         """Run a JtR crack. Callbacks must be set via set_callbacks() first."""
         self._ensure_callbacks()
+        self.last_outcome = "failed"
 
         try:
             self.prepare_input(hash_value, jtr_format, settings)
@@ -243,11 +246,24 @@ class JtrEngine(BaseEngine):
         
         cflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if sys.platform == "win32" else 0
 
+        loaded = {"none": False}
+
+        def watch(line: str) -> None:
+            if "No password hashes loaded" in line:
+                loaded["none"] = True
+            self._on_output(line)
+
         rc = self.process.stream_process(
-            cmd, cwd=self._get_jtr_cwd(), on_output=self._on_output, on_done=lambda: None,
+            cmd, cwd=self._get_jtr_cwd(), on_output=watch, on_done=lambda: None,
             creation_flags=cflags, store_proc=True,
         )
 
+        # John exits 0 when it has gone through its modes; with no hashes
+        # loaded (a wrong format) it tried nothing, which is a failure.
+        if self.process.stop_requested:
+            self.last_outcome = "stopped"
+        elif rc == 0 and not loaded["none"]:
+            self.last_outcome = "exhausted"
         self._on_output(f"\n{'─' * 60}\n")
         if rc != 0:
             self._on_output(f"[*] John the Ripper exited with code {rc}.\n")

@@ -127,14 +127,12 @@ class SettingsStore {
         if (cfg.hc_path) {
             this.hcPath = cfg.hc_path;
             document.getElementById('set-hc-path').value = this.hcPath;
-            const hcBtn = document.getElementById('btn-dl-hashcat');
-            if (hcBtn) hcBtn.innerHTML = hcBtn.innerHTML.replace('Download', 'Reinstall');
+            setToolButtonLabel('hashcat', this.hcPath);
         }
         if (cfg.jtr_path) {
             this.jtrPath = cfg.jtr_path;
             document.getElementById('set-jtr-path').value = this.jtrPath;
-            const jtrBtn = document.getElementById('btn-dl-jtr');
-            if (jtrBtn) jtrBtn.innerHTML = jtrBtn.innerHTML.replace('Download', 'Reinstall');
+            setToolButtonLabel('jtr', this.jtrPath);
         }
 
         return cfg;
@@ -188,13 +186,13 @@ const terminal = new TerminalManager(
                 updateEngineUI();
             }
         },
-        onStatusDone: (status) => {
+        onStatusDone: (status, outcome) => {
             // hashcat prints "Exhausted" in its last status block, while the
             // backend still reads the outfile and runs --show. Only the
             // backend's final "Stopped" ends a run (and a queue).
             if (status === 'Exhausted') return;
             if (isCracking) {
-                window.onCrackDone();
+                window.onCrackDone(outcome);
             }
             // Reset benchmark button if a benchmark was running
             if (typeof isBenchmarking !== 'undefined' && isBenchmarking) {

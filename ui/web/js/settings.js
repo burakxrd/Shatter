@@ -62,6 +62,24 @@ async function downloadTool(tool) {
     // Otherwise the button stays in loading state until onDownloadDone fires.
 }
 
+let _toolInstallDirs = null;
+
+/** Download, Reinstall (Shatter's own copy) or Download portable copy (a
+ *  system install, e.g. /usr/bin: the download goes beside it). */
+async function setToolButtonLabel(tool, path) {
+    const btn = document.getElementById(`btn-dl-${tool}`);
+    if (!btn) return;
+    if (!_toolInstallDirs) _toolInstallDirs = await bridge.toolInstallDirs();   // null: ask again next time
+    const own = _toolInstallDirs && _toolInstallDirs[tool];
+    const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    const label = !path ? 'Download'
+        : own && (norm(path) + '/').startsWith(norm(own) + '/') ? 'Reinstall' : 'Download portable copy';
+    // label is one of three fixed strings.
+    btn.innerHTML = `<svg><use href="#i-download"/></svg>${label}`;
+    btn.title = label === 'Download portable copy'
+        ? `Download ${tool === 'hashcat' ? 'hashcat' : 'John the Ripper'} into Shatter's folder and use it instead of ${path}` : '';
+}
+
 async function cancelDownload(tool) {
     const btn = document.getElementById(`btn-dl-${tool}`);
     const status = document.getElementById(`dl-status-${tool}`);
@@ -72,6 +90,7 @@ async function cancelDownload(tool) {
 // ── Wordlists ──
 
 let wordlistDownloading = null;   // the id being downloaded
+let wordlistDownloadName = '';    // its name, kept in the progress text
 
 async function refreshWordlists() {
     const res = await bridge.listWordlists();
@@ -79,7 +98,8 @@ async function refreshWordlists() {
     // A reload mid-download: pick the running download back up.
     if (res.downloading && !wordlistDownloading) {
         wordlistDownloading = res.downloading;
-        document.getElementById('wl-status').textContent = 'Downloading…';
+        wordlistDownloadName = (res.lists.find((w) => w.id === res.downloading) || {}).name || '';
+        document.getElementById('wl-status').textContent = `Downloading ${wordlistDownloadName}…`;
         document.getElementById('wl-progress').classList.remove('hidden');
     }
     const rows = res.lists.map((w) => {
@@ -129,6 +149,7 @@ function useWordlist(path) {
 async function downloadWordlist(id, name) {
     if (wordlistDownloading) return;
     wordlistDownloading = id;
+    wordlistDownloadName = name;
     document.getElementById('wl-status').textContent = `Downloading ${name}…`;
     document.getElementById('wl-bar').style.width = '0%';
     document.getElementById('wl-progress').classList.remove('hidden');
@@ -151,11 +172,11 @@ window.onWordlistProgress = function (id, pct) {
     if (/Cancelling/.test(status.textContent)) return;
     if (pct < 0) {   // the archive is unpacked after the download
         document.getElementById('wl-bar').style.width = '100%';
-        status.textContent = 'Unpacking…';
+        status.textContent = `Unpacking ${wordlistDownloadName}…`.replace(' …', '…');
         return;
     }
     document.getElementById('wl-bar').style.width = `${pct}%`;
-    status.textContent = `Downloading… ${pct}%`;
+    status.textContent = wordlistDownloadName ? `${wordlistDownloadName}: ${pct}%` : `Downloading… ${pct}%`;
 };
 
 window.onWordlistDone = function (id, ok, detail) {
@@ -173,50 +194,75 @@ window.onWordlistDone = function (id, ok, detail) {
 
 // ── Potfile ──
 
+let potfileEntries = [];
+// Rows put into the table; the filter reaches the rest.
+const POTFILE_RENDER_LIMIT = 500;
+
 async function refreshPotfile() {
     const tbody = document.getElementById('potfile-tbody');
-    const emptyState = document.getElementById('potfile-empty-state');
-
     tbody.innerHTML = '<tr><td colspan="3" class="dim">Loading…</td></tr>';
-    if (emptyState) emptyState.classList.add('hidden');
+    document.getElementById('potfile-empty-state').classList.add('hidden');
+    potfileEntries = (await bridge.getPotfile()) || [];
+    renderPotfileRows();
+}
 
-    const entries = await bridge.getPotfile();
-    tbody.innerHTML = '';
-
-    if (!entries || entries.length === 0) {
-        // Show empty state
-        if (emptyState) emptyState.classList.remove('hidden');
-        return;
-    }
-
-    if (emptyState) emptyState.classList.add('hidden');
-
-    entries.forEach((e) => {
+function renderPotfileRows() {
+    const tbody = document.getElementById('potfile-tbody');
+    const q = document.getElementById('potfile-filter').value.trim().toLowerCase();
+    const n = potfileEntries.length;
+    document.getElementById('potfile-count').textContent = n ? String(n) : '';
+    document.getElementById('potfile-empty-state').classList.toggle('hidden', n > 0);
+    const shown = q
+        ? potfileEntries.filter((e) => e.hash.toLowerCase().includes(q) || String(e.password).toLowerCase().includes(q))
+        : potfileEntries;
+    const rows = shown.slice(0, POTFILE_RENDER_LIMIT).map(potfileRow);
+    if (n && !shown.length) {
         const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 3;
+        td.className = 'dim';
+        td.textContent = 'No entry matches the filter.';
+        tr.appendChild(td);
+        rows.push(tr);
+    }
+    tbody.replaceChildren(...rows);
+    const more = document.getElementById('potfile-more');
+    const hidden = shown.length - rows.length;
+    more.textContent = hidden > 0 ? `Showing ${POTFILE_RENDER_LIMIT} of ${shown.length}. Filter to find the others.` : '';
+    more.classList.toggle('hidden', !(hidden > 0));
+}
 
-        const tdHash = document.createElement('td');
-        tdHash.className = 'dim';
-        tdHash.title = e.hash;
-        tdHash.textContent = e.hash;
+function potfileRow(e) {
+    const tr = document.createElement('tr');
+    const tdHash = document.createElement('td');
+    tdHash.className = 'dim';
+    tdHash.title = e.hash;
+    tdHash.textContent = e.hash;
 
-        const tdPass = document.createElement('td');
-        tdPass.title = e.password;
-        tdPass.textContent = e.password;
+    // The password is what you came for: it wraps rather than being cut.
+    const tdPass = document.createElement('td');
+    tdPass.className = 'col-wrap';
+    tdPass.textContent = e.password;
 
-        const tdDel = document.createElement('td');
-        tdDel.className = 'col-action';
-        const del = document.createElement('button');
-        del.className = 'btn btn-sm';
-        del.textContent = 'Delete';
-        del.setAttribute('aria-label', `Delete the entry for ${e.hash}`);
-        del.onclick = () => deletePotfileEntry(e.hash, e.raw ?? e.password, del);
-        tdDel.appendChild(del);
-
-        tr.appendChild(tdHash);
-        tr.appendChild(tdPass);
-        tr.appendChild(tdDel);
-        tbody.appendChild(tr);
-    });
+    const tdAct = document.createElement('td');
+    tdAct.className = 'col-action';
+    const copy = document.createElement('button');
+    copy.className = 'btn btn-sm btn-ghost';
+    copy.textContent = 'Copy';
+    copy.setAttribute('aria-label', `Copy the password for ${e.hash}`);
+    copy.onclick = async () => {
+        await copyText(e.password);
+        copy.textContent = 'Copied';
+        setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+    };
+    const del = document.createElement('button');
+    del.className = 'btn btn-sm btn-ghost';   // as in Sessions
+    del.textContent = 'Delete';
+    del.setAttribute('aria-label', `Delete the entry for ${e.hash}`);
+    del.onclick = () => deletePotfileEntry(e.hash, e.raw ?? e.password, del);
+    tdAct.append(copy, del);
+    tr.append(tdHash, tdPass, tdAct);
+    return tr;
 }
 
 /** Two clicks, as for sessions: the first arms the button for 4 s. */

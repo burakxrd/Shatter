@@ -54,10 +54,16 @@ function setElapsedPaused(paused) {
  *  password never hides the way to the next run. */
 function setRunUI(state) {
     setElapsedClock(state === 'running');
+    const wasRunning = !document.getElementById('process-controls').classList.contains('hidden');
     document.querySelector('.actions').classList.toggle('hidden', state === 'running');
     document.getElementById('process-controls').classList.toggle('hidden', state !== 'running');
     document.getElementById('cracked-reveal').classList.toggle('hidden', state !== 'result');
     updateLogsActivity();
+    // Start sits at the bottom; the run panel opens below the form, so
+    // bring it into view or Start seems to do nothing.
+    if (state === 'running' && !wasRunning) {
+        document.getElementById('process-controls').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    }
 }
 
 function updateLogsActivity() {
@@ -67,10 +73,42 @@ function updateLogsActivity() {
 
 let revealPassword = '';
 
-function showResult(password, empty = false) {
+function setRevealKind(found) {
+    const card = document.getElementById('cracked-reveal');
+    card.classList.toggle('is-not-found', !found);
+    document.getElementById('result-label').textContent = found ? 'Password found' : 'No password found';
+    document.getElementById('btn-copy-result').classList.toggle('hidden', !found);
+    // The profiles are hashcat queues: no way there for a John run.
+    document.getElementById('btn-result-profiles').classList.toggle('hidden',
+        found || effectiveEngine() !== 'hashcat');
+}
+
+function showResult(password, empty = false, row = null) {
     revealPassword = password;
+    setRevealKind(true);
     document.getElementById('cracked-password-display').textContent = empty ? '(empty)' : password;
+    // Which hash (and account) this is, under the password.
+    const cap = row ? [row.account, row.hash].filter(Boolean).join('  ·  ') : '';
+    const capEl = document.getElementById('result-caption');
+    capEl.textContent = cap;
+    capEl.title = cap;
     document.getElementById('copy-label').textContent = 'Copy';
+    setRunUI('result');
+    document.getElementById('cracked-reveal').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+}
+
+/** The end of a run that tried every candidate and found nothing. */
+function showNotFound(took, limited = false) {
+    revealPassword = '';
+    setRevealKind(false);
+    document.getElementById('cracked-password-display').textContent = limited
+        ? `Every candidate in the Skip / Limit range was tried in ${took}.`
+        : `Every candidate was tried in ${took}.`;
+    const cap = document.getElementById('result-caption');
+    cap.textContent = limited
+        ? 'Skip or Limit is set in Settings, so the rest of the keyspace was not tried.'
+        : 'A bigger wordlist, rules or a longer mask may find it: the profiles try more.';
+    cap.title = '';
     setRunUI('result');
     document.getElementById('cracked-reveal').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
 }

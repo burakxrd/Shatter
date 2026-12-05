@@ -108,7 +108,9 @@ class CrackMixin:
                     self._emit_event({"type": "success", "data": {
                         "message": f"Session saved{pos}: \"{session_name}\"  \u2192  {restore_path}"
                     }})
-            self._emit_event({"type": "status", "data": {"status": "Stopped"}})
+            # How it ended, so the page can tell "nothing found" from a Stop.
+            self._emit_event({"type": "status", "data": {
+                "status": "Stopped", "outcome": self._crack_manager.last_outcome}})
         return _done
 
     def _spawn_worker(self, target, args: tuple, on_done) -> None:

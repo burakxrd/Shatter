@@ -388,7 +388,7 @@ body.logs-open .main { margin-right: 420px; }
 .btn-danger { color: var(--danger); border-color: var(--danger-line); background: var(--danger-soft); }
 .btn-danger:hover { background: rgba(248, 113, 113, 0.18); border-color: var(--danger); }
 
-.btn.is-active { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+.btn.is-active, .btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
 
 /* Segmented control (engine picker) */
 .seg {
@@ -421,7 +421,9 @@ body.logs-open .main { margin-right: 420px; }
     gap: 10px 20px;
     margin-top: 12px;
 }
-.detect-algo { display: flex; align-items: center; gap: 6px; color: var(--text-dim); min-width: 0; }
+/* The detected type is this panel's answer: it takes its own line before
+   it would be cut to "MD5…" by the Engine and Usernames controls. */
+.detect-algo { display: flex; align-items: center; gap: 6px; color: var(--text-dim); flex: 1 1 260px; min-width: min(260px, 100%); }
 .detect-algo strong { color: var(--text); font-weight: 500; }
 .detect-algo strong.is-unknown { color: var(--warning); }
 .meta-field { display: flex; align-items: center; gap: 8px; color: var(--text-dim); font-size: 12px; }
@@ -527,6 +529,13 @@ body.logs-open .main { margin-right: 420px; }
 @keyframes result-in { from { opacity: 0; transform: translateY(4px); } }
 .result-body { flex: 1; min-width: 0; }
 .result-label { font-size: 12px; font-weight: 600; color: var(--success); }
+.result-caption { margin-top: 4px; font-size: 12px; color: var(--text-faint); }
+.result-caption:empty { display: none; }
+/* Nothing found: neutral, not a success and not an error. */
+.result.is-not-found { border-color: var(--line-strong); background: var(--surface); }
+.result.is-not-found .result-label { color: var(--text-dim); }
+.result.is-not-found .result-password { font-family: var(--font-sans); font-size: 16px; color: var(--text); }
+.result.is-not-found .result-caption { font-family: var(--font-sans); white-space: normal; }
 .result-password {
     font-family: var(--font-mono);
     font-size: 24px;
@@ -576,6 +585,21 @@ body.logs-open .main { margin-right: 420px; }
     z-index: 100;
 }
 .info-tip:hover::after, .info-tip:focus-visible::after { opacity: 1; transform: translateX(-50%); }
+/* Near an edge the bubble opens towards the page (ui.js sets the class). */
+.info-tip.tip-start::after { left: -6px; transform: translateY(2px); }
+.info-tip.tip-start:hover::after, .info-tip.tip-start:focus-visible::after { transform: none; }
+.info-tip.tip-end::after { left: auto; right: -6px; transform: translateY(2px); }
+.info-tip.tip-end:hover::after, .info-tip.tip-end:focus-visible::after { transform: none; }
+.info-tip.tip-below::after { bottom: auto; top: calc(100% + 8px); }
+/* An empty event log says what will appear in it. */
+.log-events:empty::before {
+    content: "Events from runs and speed tests appear here.";
+    display: block;
+    padding: 16px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: var(--text-faint);
+}
 
 /* ── Potfile table ── */
 
@@ -585,7 +609,7 @@ body.logs-open .main { margin-right: 420px; }
     padding: 10px 16px;
     font-size: 12px;
     font-weight: 500;
-    color: var(--text-dim);
+    color: var(--text-faint);   /* Smoke, as DESIGN.md has table heads */
     background: var(--surface-2);
     border-bottom: 1px solid var(--line);
 }
@@ -601,6 +625,9 @@ body.logs-open .main { margin-right: 420px; }
 }
 .table tbody tr:first-child td { border-top: 0; }
 .table .col-action { width: 104px; text-align: right; }
+.table .col-action-2 { width: 164px; }
+.table td.col-wrap { white-space: normal; overflow-wrap: anywhere; }
+.table-more { padding: 10px 16px; border-top: 1px solid var(--line); }
 .table td.col-action { font-family: var(--font-sans); overflow: visible; text-overflow: clip; padding-block: 6px; }
 .table tbody tr:hover td { background: var(--surface-2); }
 
@@ -752,7 +779,7 @@ body.logs-open .main { margin-right: 420px; }
 .toast-error .toast-marker { background: var(--danger); }
 .toast-warning .toast-marker { background: var(--warning); }
 .toast-error { border-color: var(--danger-line); }
-.toast-msg { flex: 1; padding-top: 1px; }
+.toast-msg { flex: 1; min-width: 0; padding-top: 1px; overflow-wrap: anywhere; }   /* a long path wraps */
 .toast-close { color: var(--text-faint); width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px; }
 .toast-close:hover { color: var(--text); background: var(--surface-3); }
 .toast-close svg { width: 12px; height: 12px; }
@@ -793,6 +820,11 @@ body.logs-open .main { margin-right: 420px; }
     .attack-grid { grid-template-columns: 1fr 1fr; }
     .attack-grid > :last-child { grid-column: 1 / -1; }
     .grid-2 { grid-template-columns: 1fr; }
+}
+
+/* Below ~1150px (rail 56 + log 420 + a usable form) the log covers the
+   page instead of squeezing it; Escape or the chevron closes it. */
+@media (max-width: 1150px) {
     .logs { width: min(420px, 100vw - 56px); }
     body.logs-open .main { margin-right: 0; }
 }
@@ -873,6 +905,7 @@ body.logs-open .main { margin-right: 420px; }
 }
 .menu-item:hover, .menu-item:focus-visible { background: var(--surface); outline: none; }
 .menu-meta { color: var(--text-dim); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.menu-empty { margin: 0; padding: 10px 12px; max-width: 280px; font-size: 12px; color: var(--text-dim); line-height: 1.45; }
 .menu-divider { height: 1px; margin: 6px 4px; background: var(--line); }
 .queue-panel { display: flex; flex-direction: column; }
 .queue-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); }

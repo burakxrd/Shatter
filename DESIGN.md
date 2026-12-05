@@ -233,6 +233,12 @@ Small, consistent corners: 6px for controls (buttons, inputs, segments), 8px for
 ### Banner
 - **Style:** a one-line warning above the Crack view's panels: a Warning-tinted hairline and wash, a warning icon, the reason in plain words, and one button that leads to the fix (Open Settings). Only for what blocks a run, such as a missing tool.
 
+### Run end card
+- **Style:** the result slot above Start. Found: Success Soft, the password in mono 24px, and under it a Smoke caption with the account and hash. Nothing found: Surface with a Line Strong border, a Mist label "No password found", the time it took in Bone 16px sans, and "See attack profiles" beside Dismiss. A Stop, Save & exit or failure ends with no card.
+
+### Saved queues menu
+- **Style:** "Load saved queue ▾" lists only queues the user saved (the built-in profiles have their cards). Empty, it says how to save one. Delete takes two clicks, like Sessions and the potfile.
+
 ### Start bar
 - **Style:** Start and Saved sessions stick to the bottom of the Crack view over a short fade into Ink, so they stay in reach however long the form grows.
 
