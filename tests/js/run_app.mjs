@@ -913,6 +913,11 @@ const scenarios = {
         sandbox.setRunUI('running');
         await sandbox.onCrackDone('stopped');
         assert(byId('cracked-reveal').classList.contains('hidden'), 'end card after a Stop');
+        // hashcat's "finished" (everything cracked) with no rows is not "not found".
+        vm.runInContext('isCracking = true', sandbox);
+        sandbox.setRunUI('running');
+        await sandbox.onCrackDone('finished');
+        assert(byId('cracked-reveal').classList.contains('hidden'), 'end card for finished');
     },
     // A found password shows which hash it is.
     async result_shows_hash_caption() {

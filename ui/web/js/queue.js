@@ -229,7 +229,11 @@ document.addEventListener('click', (e) => {
     const wrap = document.getElementById('ladder-menu').parentElement;
     if (wrap && !wrap.contains(e.target)) closeLadderMenu();
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLadderMenu(); });
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || document.getElementById('ladder-menu').classList.contains('hidden')) return;
+    closeLadderMenu();
+    e.stopImmediatePropagation();   // this Escape was the menu's, not the event log's
+});
 
 let ladderReplaceName = null;
 

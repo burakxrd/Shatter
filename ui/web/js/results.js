@@ -78,7 +78,9 @@ function setRevealKind(found) {
     card.classList.toggle('is-not-found', !found);
     document.getElementById('result-label').textContent = found ? 'Password found' : 'No password found';
     document.getElementById('btn-copy-result').classList.toggle('hidden', !found);
-    document.getElementById('btn-result-profiles').classList.toggle('hidden', found);
+    // The profiles are hashcat queues: no way there for a John run.
+    document.getElementById('btn-result-profiles').classList.toggle('hidden',
+        found || effectiveEngine() !== 'hashcat');
 }
 
 function showResult(password, empty = false, row = null) {

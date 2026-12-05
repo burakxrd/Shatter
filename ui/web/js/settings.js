@@ -69,8 +69,8 @@ let _toolInstallDirs = null;
 async function setToolButtonLabel(tool, path) {
     const btn = document.getElementById(`btn-dl-${tool}`);
     if (!btn) return;
-    if (!_toolInstallDirs) _toolInstallDirs = (await bridge.toolInstallDirs()) || {};
-    const own = _toolInstallDirs[tool];
+    if (!_toolInstallDirs) _toolInstallDirs = await bridge.toolInstallDirs();   // null: ask again next time
+    const own = _toolInstallDirs && _toolInstallDirs[tool];
     const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
     const label = !path ? 'Download'
         : own && (norm(path) + '/').startsWith(norm(own) + '/') ? 'Reinstall' : 'Download portable copy';

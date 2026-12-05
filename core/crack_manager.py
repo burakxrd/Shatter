@@ -285,6 +285,7 @@ class CrackManager:
                     on_output: Callable[[str], None], on_done: Callable[[], None],
                     on_results: Callable[[list[ResultRow], tuple[int, int]], None] | None = None) -> None:
         # Currently only supporting hashcat restore
+        self._reset_outcome()
         self._starting = True
         self._activate_engine("hashcat")
         self.hc_engine.forget_session()
@@ -384,10 +385,20 @@ class CrackManager:
         rf = self.hc_engine.last_restore_file
         return (self.hc_engine.last_session, str(rf) if rf else None)
 
+    def _reset_outcome(self) -> None:
+        """A new run starts as "failed" until an engine says otherwise, so an
+        early error never reports the previous run's ending."""
+        self.hc_engine.last_outcome = "failed"
+        self.jtr_engine.last_outcome = "failed"
+        self._queue_outcome = None
+
     @property
     def last_outcome(self) -> str:
-        """How the last run of the active engine ended: "finished",
-        "exhausted", "stopped", "saved" or "failed" (a queue: its last step)."""
+        """How the last run ended: "finished", "exhausted", "stopped",
+        "saved" or "failed" (a queue: its last step, or "finished" when the
+        potfile already had everything)."""
+        if getattr(self, "_queue_outcome", None):
+            return self._queue_outcome
         return getattr(self._active_engine, "last_outcome", "failed")
 
     @property
@@ -413,6 +424,7 @@ class CrackManager:
         on_done: Callable[[], None],
         on_results: Callable[[list[ResultRow], tuple[int, int]], None] | None = None,
     ) -> None:
+        self._reset_outcome()
         engine_choice = settings.get("engine", "hashcat")
         self._activate_engine(engine_choice)
         engine = self._active_engine
@@ -478,6 +490,7 @@ class CrackManager:
 
         Blocking: called on the API's worker thread, like run_crack.
         """
+        self._reset_outcome()
         try:
             queue = self._new_queue(hash_value, m_value, settings, steps, on_output)
         except ValueError as e:
@@ -524,6 +537,7 @@ class CrackManager:
     ) -> None:
         """Continue a queue saved by Save & exit: the running step resumes from
         hashcat's .restore when there is one, then the remaining steps run."""
+        self._reset_outcome()
         try:
             queue = self.queue_for(path)
         except ValueError as e:
@@ -672,6 +686,7 @@ class CrackManager:
                 self._potfile_check(eng, queue.m_value, queue.settings)
                 if self._collector.all_cracked:
                     on_output("[+] Everything is already cracked (from the potfile).\n")
+                    self._queue_outcome = "finished"
                     skip_rest(start)
                     return
             for i in range(start, len(queue.steps)):

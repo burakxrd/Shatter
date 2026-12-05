@@ -90,7 +90,7 @@ async function refreshProfiles(token) {
         // be refused at Start.
         const needsHashcat = effectiveEngine() !== 'hashcat';
         use.disabled = queue.running || needsHashcat;
-        if (needsHashcat) use.title = 'Profiles run with hashcat: set the engine to Auto or Hashcat';
+        if (needsHashcat) use.title = 'Profiles run with hashcat: set the engine to Hashcat';
         use.onclick = () => useProfile(l.name);
         card._useBtn = use;
         card.append(name, desc, time, use);
@@ -135,7 +135,7 @@ function renderProfilesNote(mode, info) {
     if (!mode) {
         text = effectiveEngine() === 'hashcat'
             ? 'Set the hash mode to see how long each profile takes.'
-            : 'Profiles run with hashcat: set the engine to Auto or Hashcat to use them.';
+            : 'Profiles run with hashcat: set the engine to Hashcat and enter the mode (-m) to use them.';
     } else if (info && info.limited) {
         text = 'Times are not shown while Skip or Limit is set: each step stops early.';
     } else if (hps) {

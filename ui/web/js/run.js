@@ -24,13 +24,16 @@ window.onCrackDone = async function (outcome) {
     }
     // A run that tried everything and found nothing says so: for a learner
     // it is the most common ending, and silence reads as a crash.
-    if (!results.rows.length && (outcome === 'exhausted' || outcome === 'finished')) {
+    if (!results.rows.length && outcome === 'exhausted') {
         showNotFound(took);
         return;
     }
     setRunUI('idle');
     if (results.rows.length) {
-        showToast(`${results.cracked} of ${results.total} cracked.`, 'success');
+        const clean = outcome === 'exhausted' || outcome === 'finished';
+        showToast(clean ? `${results.cracked} of ${results.total} cracked.`
+                        : `${results.cracked} of ${results.total} cracked before the run ended.`,
+                  clean ? 'success' : 'info');
         document.getElementById('results-panel').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
     }
 };
@@ -301,7 +304,7 @@ function resetBenchmarkButton() {
 // closes the event log when no dialog has it.
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-        if (isCracking || isBenchmarking) return;
+        if (isCracking || isBenchmarking || _closeConfirm) return;
         if (document.getElementById('view-dashboard').classList.contains('hidden')) return;
         e.preventDefault();
         startCrack();
