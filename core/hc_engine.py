@@ -27,8 +27,10 @@ def _into(folder: Path, value: str, fallback: str) -> str:
     """A saved file path, kept if it is in temp/; otherwise its file name in
     `folder` (a moved install, or a .restore from elsewhere). The name keeps
     a queue step's _sN suffix."""
-    if _inside_temp(value):
-        return value
+    # Only an absolute path counts: hashcat runs in its own folder, so a
+    # relative one would land somewhere other than where Shatter reads.
+    if Path(value).is_absolute() and _inside_temp(value):
+        return str(Path(value).resolve())
     name = re.split(r"[\\/]", value)[-1]
     if name in ("", ".", ".."):
         name = fallback

@@ -181,3 +181,13 @@ def test_page_has_a_local_only_csp():
 def test_window_hooks_not_exposed_to_the_page():
     from ui.api import Api
     assert not hasattr(Api, "set_window") and not hasattr(Api, "on_closing")
+
+
+def test_relative_restore_paths_are_moved(temp, monkeypatch):
+    monkeypatch.chdir(temp.parent)
+    rel = f"{temp.name}/cracked_j.txt"            # under temp/ from Shatter's cwd
+    assert HashcatEngine.safe_restore_args(["hashcat", "--outfile", rel], "j") == [
+        "--outfile", str(temp / "cracked_j.txt")]
+    up = str(temp / "sub" / ".." / "cracked_k.txt")
+    assert HashcatEngine.safe_restore_args(["hashcat", "--outfile", up], "k") == [
+        "--outfile", str((temp / "cracked_k.txt").resolve())]
