@@ -242,6 +242,36 @@ function setPayloadValue(id, path) {
     el.textContent = path ? path.split(/[\\/]/).pop() : 'No wordlist selected';
     el.title = path || '';
     el.classList.toggle('is-empty', !path);
+    checkPayloadFiles();
+}
+
+let _fileCheckSeq = 0;
+
+/** Flag a wordlist or rule file the backend cannot read (moved, another
+ *  machine's path), next to its name, before Start finds out. */
+async function checkPayloadFiles() {
+    const seq = ++_fileCheckSeq;
+    await Promise.resolve();   // one check for several changes in a row
+    if (seq !== _fileCheckSeq || !window.pywebview) return;
+    const groups = [
+        ['wordlist-path', store.wordlistPath ? [store.wordlistPath] : []],
+        ['wordlist2-path', store.wordlist2Path ? [store.wordlist2Path] : []],
+        ['rule-paths', store.rulePaths || []],
+    ];
+    const paths = groups.flatMap(([, p]) => p);
+    const res = paths.length ? await bridge.checkFiles(paths) : {};
+    if (seq !== _fileCheckSeq || res === null) return;
+    for (const [id, list] of groups) {
+        const bad = list.filter((p) => res[p] === false);
+        const warn = document.getElementById(`${id}-warn`);
+        if (!warn) continue;
+        warn.textContent = !bad.length ? ''
+            : list.length > 1 ? `Can't read ${bad.map((p) => p.split(/[\\/]/).pop()).join(', ')}`
+            : "Can't read this file";
+        warn.title = bad.join('\n');
+        warn.classList.toggle('hidden', !bad.length);
+        document.getElementById(id).classList.toggle('is-missing', bad.length > 0);
+    }
 }
 
 function clearHash() {

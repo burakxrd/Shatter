@@ -226,6 +226,16 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
     def is_running(self) -> dict:
         return _ok(self._crack_manager.is_running)
 
+    def check_files(self, paths: list) -> dict:
+        """Which of these files can be read: {path: bool}. The form uses it to
+        flag a wordlist or rule file that moved or came from another machine."""
+        import os
+        out = {}
+        for p in (paths or [])[:64]:
+            p = str(p)
+            out[p] = bool(p) and os.path.isfile(p) and os.access(p, os.R_OK)
+        return _ok(out)
+
     # ── Potfile ──
 
     def get_potfile(self) -> dict:

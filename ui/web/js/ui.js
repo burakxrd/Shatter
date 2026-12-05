@@ -37,6 +37,10 @@ function showToast(message, type = 'info', duration = 4000) {
 
     toast.append(marker, msgSpan, closeBtn);
     container.appendChild(toast);
+    // A short stack: quick clicks must not pile toasts down the window.
+    const MAX_TOASTS = 3;
+    const live = [...container.children].filter((t) => !t.classList.contains('is-leaving'));
+    live.slice(0, Math.max(0, live.length - MAX_TOASTS)).forEach((t) => t.remove());
 
     setTimeout(() => {
         toast.classList.add('is-leaving');

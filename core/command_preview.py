@@ -61,6 +61,9 @@ _HC_FLAG_HELP = {
     "--username": "Lines start with a username: hashcat skips it and keeps it with the result.",
 }
 
+_VALUE_FLAGS = {"-a", "-m", "-d", "-w", "-r", "-s", "-l", "-1", "-2", "-3", "-4",
+                "--session", "--outfile-format", "--hwmon-temp-abort", "--increment-min", "--increment-max"}
+
 _MASK_HELP = "Mask: ?l lower, ?u upper, ?d digit, ?s symbol, ?a all of them; other characters stay as they are."
 _TARGET_HELP = "The hashes to crack."
 
@@ -85,6 +88,35 @@ def ps_join(argv: list[str]) -> str:
 
 def _quote(argv: list[str]) -> str:
     return ps_join(argv) if _WINDOWS else shlex.join(argv)
+
+
+def _tokens(argv: list[str]) -> list[dict]:
+    """The command line split for display: each quoted token with a kind
+    (prog, flag, value, path, arg), so the page can make the flags stand
+    out from long paths. Joined with spaces, the texts give `text`."""
+    if _WINDOWS:
+        # One token at a time; ps_join puts "& " before a quoted first token,
+        # which only the program keeps.
+        quoted = [ps_join([t]) for t in argv]
+        quoted = [q[2:] if i and q.startswith("& ") else q for i, q in enumerate(quoted)]
+    else:
+        quoted = [shlex.quote(t) for t in argv]
+    out = []
+    prev_flag = None
+    for i, (raw, q) in enumerate(zip(argv, quoted)):
+        if i == 0:
+            kind = "prog"
+        elif raw.startswith("-"):
+            kind = "flag"
+        elif ("/" in raw or "\\" in raw) and len(raw) > 12:
+            kind = "path"
+        elif prev_flag in _VALUE_FLAGS:
+            kind = "value"
+        else:
+            kind = "arg"
+        prev_flag = raw if kind == "flag" else None
+        out.append({"t": q, "k": kind})
+    return out
 
 
 def _hashcat_parts(argv: list[str], settings: dict, target: Path) -> list[dict]:
@@ -203,7 +235,7 @@ def _hashcat_command(mgr, target_list: tuple[HashList, Path | None], m_value: st
         note = f"Shatter writes {what} to {target.name} when you press Start."
         if note not in notes:
             notes.append(note)
-    return {"label": label, "argv": argv, "text": _quote(argv),
+    return {"label": label, "argv": argv, "text": _quote(argv), "tokens": _tokens(argv),
             "parts": _hashcat_parts(argv, settings, target)}
 
 
@@ -221,7 +253,8 @@ def _john_command(mgr, target_list: tuple[HashList, Path | None], settings: dict
         notes.append(f"Shatter writes {what} to {target.name} when you press Start.")
     if (settings.get("attack_mode") or "0") == "0" and not settings.get("wordlist"):
         notes.append("Without a wordlist John runs its default modes: single, wordlist, then incremental.")
-    return {"label": "", "argv": argv, "text": _quote(argv), "parts": _john_parts(argv, target)}
+    return {"label": "", "argv": argv, "text": _quote(argv), "tokens": _tokens(argv),
+            "parts": _john_parts(argv, target)}
 
 
 def _start_problem(engine: str, m_value: str, settings: dict,

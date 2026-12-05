@@ -127,7 +127,9 @@ Open after the second batch (2026-12-04, not fixed):
     above names the temperature limit; the summary should say so too.
 11. **Stop on a resumed session deletes its checkpoint without asking.** A
     long run resumed and stopped by mistake loses its saved place. Ask
-    first, or keep a restored checkpoint on Stop.
+    first, or keep a restored checkpoint on Stop. Done 2026-12-04 (PR #18): a
+    stopped restored queue is kept at its current step; a plain restore
+    already kept its `.restore`. Deleting stays an explicit action.
 12. **Command panel: Copy right after a settings change can copy the old
     command** (the preview refreshes after a short delay).
 13. **Settings shows a saved tool path that no longer exists;** only the

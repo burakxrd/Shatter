@@ -38,6 +38,7 @@
     <div class="app-main">
         <!-- Navigation rail -->
         <nav class="rail" aria-label="Main">
+            <img class="rail-logo" src="Shatter.png" alt="Shatter" width="28" height="28">
             <button id="nav-dashboard" class="rail-btn nav-btn" onclick="nav('dashboard')" aria-current="page" title="Crack" aria-label="Crack"><svg><use href="#i-crack"/></svg></button>
             <button id="nav-potfile" class="rail-btn nav-btn" onclick="nav('potfile')" title="Potfile" aria-label="Potfile"><svg><use href="#i-list"/></svg></button>
             <button id="nav-sessions" class="rail-btn nav-btn" onclick="nav('sessions')" title="Saved sessions" aria-label="Saved sessions"><svg><use href="#i-restore"/></svg></button>
@@ -122,7 +123,7 @@
                             <h2 class="panel-title">Attack profiles
                                 <span class="info-tip" tabindex="0" data-tip="Ready-made attack plans. Use loads one into the queue below; Start queue runs it. Times come from this device's measured speed for the hash mode.">i</span>
                             </h2>
-                            <button id="btn-profiles-toggle" class="btn btn-sm btn-ghost" onclick="toggleProfiles()" aria-expanded="true" aria-controls="profiles-body">Hide</button>
+                            <button id="btn-profiles-toggle" class="btn btn-sm" onclick="toggleProfiles()" aria-expanded="true" aria-controls="profiles-body">Hide</button>
                         </div>
                         <div id="profiles-body">
                             <div class="profiles-note-row">
@@ -162,17 +163,20 @@
                             <div id="wordlist-row" class="payload-row">
                                 <button id="btn-wordlist" class="btn" onclick="selectWordlist()"><svg><use href="#i-file"/></svg><span id="wordlist-btn-label">Wordlist</span></button>
                                 <span id="wordlist-path" class="payload-value truncate is-empty">No wordlist selected</span>
+                                <span id="wordlist-path-warn" class="payload-warn hidden" role="status"></span>
                             </div>
 
                             <div id="wordlist2-row" class="payload-row hidden">
                                 <button id="btn-wordlist2" class="btn" onclick="selectWordlist2()"><svg><use href="#i-file"/></svg>Right wordlist</button>
                                 <span id="wordlist2-path" class="payload-value truncate is-empty">No wordlist selected</span>
+                                <span id="wordlist2-path-warn" class="payload-warn hidden" role="status"></span>
                             </div>
 
                             <div id="rule-section" class="payload-row">
                                 <button id="btn-add-rule" class="btn" onclick="addRule()"><svg><use href="#i-plus"/></svg>Add rule</button>
                                 <span id="rule-paths" class="payload-value truncate grow is-empty">No rules</span>
-                                <button class="btn btn-sm btn-ghost" onclick="clearRules()">Clear rules</button>
+                                <span id="rule-paths-warn" class="payload-warn hidden" role="status"></span>
+                                <button id="btn-clear-rules" class="btn btn-sm btn-ghost hidden" onclick="clearRules()">Clear rules</button>
                             </div>
 
                             <div id="mask-row">
@@ -228,7 +232,7 @@
                             <div class="row">
                                 <button id="btn-explain-command" class="btn btn-sm btn-ghost" onclick="toggleCommandExplain()" aria-pressed="false">Explain</button>
                                 <button id="btn-copy-command" class="btn btn-sm" onclick="copyCommand()" disabled>Copy</button>
-                                <button id="btn-command-toggle" class="btn btn-sm btn-ghost" onclick="toggleCommandPanel()" aria-expanded="true" aria-controls="command-body">Hide</button>
+                                <button id="btn-command-toggle" class="btn btn-sm" onclick="toggleCommandPanel()" aria-expanded="true" aria-controls="command-body">Hide</button>
                             </div>
                         </div>
                         <div id="command-body">
