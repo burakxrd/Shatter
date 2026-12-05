@@ -39,8 +39,18 @@ def test_mismatch_deletes_and_raises(tmp_path):
     assert not f.exists()
 
 
-def test_no_published_checksum_is_logged_not_fatal(tmp_path, caplog):
+def test_no_checksum_fails_closed(tmp_path):
     f = tmp_path / "x.zip"
     f.write_bytes(b"payload")
-    verify_download(f, {"name": "x.zip", "digest": None})
-    assert f.exists() and "not verified" in caplog.text
+    with pytest.raises(ValueError, match="no SHA-256"):
+        verify_download(f, {"name": "x.zip", "digest": None})
+    assert not f.exists()
+
+
+def test_pins_are_complete():
+    from core.downloader import PINNED
+    for tool, a in PINNED.items():
+        assert published_sha256(a), tool
+        assert a["browser_download_url"].startswith("https://github.com/")
+        assert a["browser_download_url"].endswith("/" + a["name"])
+        assert a["version"] in a["browser_download_url"]

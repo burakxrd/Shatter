@@ -1,56 +1,45 @@
-"""core/downloader.py — Download Hashcat & JtR from GitHub releases.
+"""core/downloader.py — Download Hashcat & JtR (Windows) from pinned releases.
 
 Handles:
-- GitHub API latest release lookup
+- The release Shatter installs, pinned by URL and SHA-256 (PINNED)
 - File download with progress reporting
-- Archive extraction (.7z via py7zr, .zip via zipfile)
+- Archive extraction (.7z via 7-Zip or py7zr, .zip via zipfile)
 - Post-extraction directory discovery
+
+A download that does not match its pinned SHA-256 is deleted and nothing is
+installed. A newer hashcat or John reaches users with a Shatter update that
+moves the pin (or by picking a folder in Settings).
 """
 
-import json
 import logging
 import sys
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
-from urllib.error import HTTPError, URLError
+from urllib.error import URLError
 from urllib.request import urlopen, Request
 
 log = logging.getLogger(__name__)
 
-_GITHUB_API = "https://api.github.com/repos/{}/releases/latest"
-_HEADERS = {"Accept": "application/vnd.github.v3+json", "User-Agent": "Shatter/1.0"}
-
-
-def _github_latest_release(repo: str) -> dict:
-    """Fetch the latest release metadata from GitHub API."""
-    url = _GITHUB_API.format(repo)
-    req = Request(url, headers=_HEADERS)
-    try:
-        with urlopen(req, timeout=15) as resp:
-            return json.loads(resp.read())
-    except HTTPError as e:
-        if e.code == 403:
-            raise ConnectionError(
-                f"GitHub API rate limit exceeded for {repo}. "
-                "Try again later or set a GITHUB_TOKEN."
-            ) from e
-        raise ConnectionError(
-            f"GitHub API returned HTTP {e.code} for {repo}: {e.reason}"
-        ) from e
-    except URLError as e:
-        raise ConnectionError(
-            f"Could not reach GitHub ({e.reason}). Check your internet connection."
-        ) from e
-
-
-def _find_asset(assets: list[dict], must_contain: list[str], extension: str) -> dict | None:
-    """Find a release asset whose name contains all given substrings and ends with extension."""
-    for asset in assets:
-        name = asset["name"].lower()
-        if name.endswith(extension) and all(p in name for p in must_contain):
-            return asset
-    return None
+# The releases Shatter installs. hashcat's SHA-256 is the one GitHub
+# publishes for the asset; John's release publishes none, so its value was
+# taken from the asset when it was pinned (2026-12-05).
+PINNED = {
+    "hashcat": {
+        "version": "8.1.0",
+        "name": "hashcat-8.1.0.7z",
+        "browser_download_url": "https://github.com/hashcat/hashcat/releases/download/v8.1.0/hashcat-8.1.0.7z",
+        "digest": "sha256:876b8f03c980580a5293334476ddf9ebf5781c4f730c87373c1b4d44eeea97a0",
+        "size": 23049543,
+    },
+    "jtr": {
+        "version": "1.9.1-ce",
+        "name": "winX64_1_JtR.zip",
+        "browser_download_url": "https://github.com/openwall/john-packages/releases/download/v1.9.1-ce/winX64_1_JtR.zip",
+        "digest": "sha256:bab72da045d151c0482eb415ce172376323f58148ba395b51e0fe93ef23eb014",
+        "size": 62900185,
+    },
+}
 
 
 def _download_file(
@@ -96,20 +85,20 @@ def published_sha256(asset: dict) -> str | None:
 
 
 def verify_download(path: Path, asset: dict, actual: str | None = None) -> None:
-    """Check a downloaded asset against its published SHA-256.
+    """Check a downloaded asset against its pinned SHA-256.
 
-    A mismatch deletes the file and raises ValueError. Without a published
-    checksum the download is kept and its SHA-256 is logged (as before).
+    A mismatch, or no checksum at all, deletes the file and raises ValueError.
     """
     expected = published_sha256(asset)
     if expected is None:
-        log.warning("%s: the release publishes no checksum; not verified.", path.name)
-        return
+        # Fail closed: nothing unverified is unpacked and run.
+        path.unlink(missing_ok=True)
+        raise ValueError(f"{path.name} has no SHA-256 to check it against; it was not installed.")
     actual = actual or _sha256(path)
     if actual != expected:
         path.unlink(missing_ok=True)
         raise ValueError(
-            f"{path.name} does not match the checksum GitHub publishes for it "
+            f"{path.name} does not match its pinned checksum "
             f"(expected {expected[:12]}..., got {actual[:12]}...). The download "
             "was deleted; try again."
         )
@@ -287,7 +276,12 @@ def _fetch_and_extract(
     dest_dir.mkdir(parents=True, exist_ok=True)
     archive_path = dest_dir / filename
 
-    digest = _download_file(url, archive_path, on_progress, is_cancelled)
+    try:
+        digest = _download_file(url, archive_path, on_progress, is_cancelled)
+    except URLError as e:
+        archive_path.unlink(missing_ok=True)
+        raise ConnectionError(
+            f"Could not reach GitHub ({e.reason}). Check your internet connection.") from e
     verify_download(archive_path, asset, digest)
 
     log.info("Extracting %s...", filename)
@@ -305,7 +299,7 @@ def download_hashcat(
     on_progress: Callable[[int, int], None] | None = None,
     is_cancelled: Callable[[], bool] | None = None,
 ) -> Path:
-    """Download the latest hashcat release and extract it.
+    """Download the pinned hashcat release and extract it.
 
     Args:
         dest_dir: Directory to extract into (e.g. APP_ROOT / "hashcat").
@@ -329,16 +323,8 @@ def download_hashcat(
             "Then set the path in Settings → Tool Paths."
         )
 
-    log.info("Fetching latest hashcat release info...")
-    release = _github_latest_release("hashcat/hashcat")
-
-    # Prefer .7z (official format)
-    asset = _find_asset(release["assets"], ["hashcat"], ".7z")
-    if not asset:
-        asset = _find_asset(release["assets"], ["hashcat"], ".zip")
-    if not asset:
-        raise FileNotFoundError("No hashcat download found in latest GitHub release.")
-
+    asset = PINNED["hashcat"]
+    log.info("Installing hashcat %s", asset["version"])
     _fetch_and_extract(asset, dest_dir, on_progress, is_cancelled)
 
     # Find hashcat binary in extracted contents
@@ -362,7 +348,7 @@ def download_jtr(
     on_progress: Callable[[int, int], None] | None = None,
     is_cancelled: Callable[[], bool] | None = None,
 ) -> Path:
-    """Download the latest John the Ripper release and extract it.
+    """Download the pinned John the Ripper release and extract it.
 
     Args:
         dest_dir: Directory to extract into (e.g. APP_ROOT / "johntheripper").
@@ -385,27 +371,8 @@ def download_jtr(
             "Then set the path in Settings → Tool Paths."
         )
 
-    log.info("Fetching latest JtR release info...")
-    release = _github_latest_release("openwall/john-packages")
-
-    # Look for Windows 64-bit build
-    # Actual asset name pattern: "winX64_1_JtR.zip"
-    asset = _find_asset(release["assets"], ["winx64"], ".zip")
-    if not asset:
-        asset = _find_asset(release["assets"], ["win64"], ".zip")
-    if not asset:
-        asset = _find_asset(release["assets"], ["win", "64"], ".zip")
-    if not asset:
-        asset = _find_asset(release["assets"], ["win", "jtr"], ".zip")
-    if not asset:
-        asset = _find_asset(release["assets"], ["windows"], ".zip")
-    if not asset:
-        available = [a["name"] for a in release["assets"]]
-        raise FileNotFoundError(
-            f"No JtR Windows download found in latest release. "
-            f"Available assets: {available}"
-        )
-
+    asset = PINNED["jtr"]
+    log.info("Installing John the Ripper %s", asset["version"])
     _fetch_and_extract(asset, dest_dir, on_progress, is_cancelled)
 
     # Find the "run" directory containing *2john tools

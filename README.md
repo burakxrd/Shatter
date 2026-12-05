@@ -99,7 +99,7 @@ Shatter/
 
 ## Quick Start
 
-Packages for every release are on the [Releases](https://github.com/burakxrd/Shatter/releases) page, with a `SHA256SUMS` file. Check a download with `sha256sum -c SHA256SUMS --ignore-missing` (Linux) or `Get-FileHash <file>` (PowerShell).
+Packages for every release are on the [Releases](https://github.com/burakxrd/Shatter/releases) page, with a `SHA256SUMS` file. Check a download with `sha256sum -c SHA256SUMS --ignore-missing` (Linux) or `Get-FileHash <file>` (PowerShell). Each file also carries a build provenance attestation: `gh attestation verify <file> --repo burakxrd/Shatter` confirms it was built by this repository's release workflow.
 
 ### Windows (Portable)
 
@@ -158,7 +158,7 @@ Requires Python 3.11+.
 
 ### Building the packages
 
-`python build.py --package` builds the one-folder app (`dist/Shatter/`) and packs it for the current platform; on Linux `--appimage` also makes the AppImage (needs `appimagetool`). Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds both platforms, checks that each package starts, and publishes them with `SHA256SUMS`.
+`python build.py --package` builds the one-folder app (`dist/Shatter/`) and packs it for the current platform; on Linux `--appimage` also makes the AppImage (needs `appimagetool`). Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds both platforms, checks that each package starts, and publishes them with `SHA256SUMS` and build provenance. Release builds install `requirements-build.lock` with `--require-hashes`; regenerate it with the command at the top of `requirements-build.in` after changing a dependency.
 
 ---
 
