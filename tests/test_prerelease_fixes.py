@@ -199,7 +199,7 @@ def test_a_new_run_does_not_report_the_last_runs_outcome():
     m.hc_engine.last_outcome = "exhausted"
     m._reset_outcome()
     assert m.last_outcome == "failed"
-    m._queue_outcome = "finished"
+    m._outcome_override = "finished"
     assert m.last_outcome == "finished"
 
 
@@ -223,3 +223,16 @@ def test_john_with_no_hashes_loaded_is_a_failure(tmp_path):
     e.process.stream_process.side_effect = run_ok
     e.run_crack("5f4dcc3b5aa765d61d8327deb882cf99", "raw-md5", {})
     assert e.last_outcome == "exhausted"
+
+
+def test_potfile_only_run_is_finished(monkeypatch):
+    import core.results as results
+    from core.crack_manager import CrackManager
+    m = CrackManager()
+    m.hc_engine.last_outcome = "stopped"          # the previous run
+    monkeypatch.setattr(m, "_potfile_check", lambda *a, **k: None)
+    monkeypatch.setattr(results.ResultCollector, "all_cracked", property(lambda self: True))
+    done = []
+    m.run_crack("5f4dcc3b5aa765d61d8327deb882cf99", "0", {"engine": "hashcat"},
+                lambda s: None, lambda: done.append(1))
+    assert done and m.last_outcome == "finished"

@@ -25,7 +25,9 @@ window.onCrackDone = async function (outcome) {
     // A run that tried everything and found nothing says so: for a learner
     // it is the most common ending, and silence reads as a crash.
     if (!results.rows.length && outcome === 'exhausted') {
-        showNotFound(took);
+        // Skip or Limit cut the keyspace: only that part was tried.
+        const s = store.getSettingsObject();
+        showNotFound(took, !!(s.skip || s.limit) && effectiveEngine() === 'hashcat');
         return;
     }
     setRunUI('idle');

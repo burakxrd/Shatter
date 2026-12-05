@@ -98,13 +98,16 @@ function showResult(password, empty = false, row = null) {
 }
 
 /** The end of a run that tried every candidate and found nothing. */
-function showNotFound(took) {
+function showNotFound(took, limited = false) {
     revealPassword = '';
     setRevealKind(false);
-    document.getElementById('cracked-password-display').textContent =
-        `Every candidate was tried in ${took}.`;
+    document.getElementById('cracked-password-display').textContent = limited
+        ? `Every candidate in the Skip / Limit range was tried in ${took}.`
+        : `Every candidate was tried in ${took}.`;
     const cap = document.getElementById('result-caption');
-    cap.textContent = 'A bigger wordlist, rules or a longer mask may find it: the profiles try more.';
+    cap.textContent = limited
+        ? 'Skip or Limit is set in Settings, so the rest of the keyspace was not tried.'
+        : 'A bigger wordlist, rules or a longer mask may find it: the profiles try more.';
     cap.title = '';
     setRunUI('result');
     document.getElementById('cracked-reveal').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });

@@ -390,15 +390,15 @@ class CrackManager:
         early error never reports the previous run's ending."""
         self.hc_engine.last_outcome = "failed"
         self.jtr_engine.last_outcome = "failed"
-        self._queue_outcome = None
+        self._outcome_override = None
 
     @property
     def last_outcome(self) -> str:
         """How the last run ended: "finished", "exhausted", "stopped",
         "saved" or "failed" (a queue: its last step, or "finished" when the
         potfile already had everything)."""
-        if getattr(self, "_queue_outcome", None):
-            return self._queue_outcome
+        if getattr(self, "_outcome_override", None):
+            return self._outcome_override
         return getattr(self._active_engine, "last_outcome", "failed")
 
     @property
@@ -458,6 +458,7 @@ class CrackManager:
                 on_output(f"[+] All {total} already cracked (from the potfile).\n")
             on_output("─" * 60 + "\n")
             on_output("[*] To crack again, turn on \"Don't use the potfile\" in Settings.\n")
+            self._outcome_override = "finished"   # no engine ran, nothing failed
             self._starting = False
             on_done()
             return
@@ -686,7 +687,7 @@ class CrackManager:
                 self._potfile_check(eng, queue.m_value, queue.settings)
                 if self._collector.all_cracked:
                     on_output("[+] Everything is already cracked (from the potfile).\n")
-                    self._queue_outcome = "finished"
+                    self._outcome_override = "finished"
                     skip_rest(start)
                     return
             for i in range(start, len(queue.steps)):

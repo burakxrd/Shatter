@@ -908,6 +908,14 @@ const scenarios = {
         assert(!byId('cracked-reveal').classList.contains('hidden'), 'no end card');
         assert(byId('result-label').textContent === 'No password found', byId('result-label').textContent);
         assert(byId('btn-copy-result').classList.contains('hidden'), 'Copy shown with no password');
+        // With Skip or Limit set only that range was tried.
+        byId('set-limit').value = '1000';
+        vm.runInContext('isCracking = true', sandbox);
+        sandbox.setRunUI('running');
+        await sandbox.onCrackDone('exhausted');
+        assert(/Skip \/ Limit range/.test(byId('cracked-password-display').textContent),
+               byId('cracked-password-display').textContent);
+        byId('set-limit').value = '';
         // A Stop is not "not found".
         vm.runInContext('isCracking = true', sandbox);
         sandbox.setRunUI('running');
