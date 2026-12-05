@@ -61,6 +61,7 @@ class HashcatBridge {
     clearPotfile() { return this._call('clear_potfile'); }
     checkFiles(paths) { return this._call('check_files', paths); }
     listWordlists() { return this._call('list_wordlists'); }
+    toolInstallDirs() { return this._call('tool_install_dirs'); }
     downloadWordlist(id) { return this._call('download_wordlist', id); }
     cancelWordlistDownload() { return this._call('cancel_wordlist_download'); }
     deletePotfileEntry(hash, password) { return this._call('delete_potfile_entry', hash, password); }
