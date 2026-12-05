@@ -56,6 +56,7 @@ for (const t of ['hashcat', 'jtr']) byId(`dl-progress-${t}`).classList.add('hidd
 
 const toasts = [];
 const api = {
+    tool_install_dirs: async () => ({ success: true, error: null, data: { hashcat: '/app/hashcat', jtr: '/app/johntheripper' } }),
     check_files: async (paths) => ({ success: true, error: null, data: Object.fromEntries(paths.map((p) => [p, true])) }),
 };
 const sandbox = {
@@ -444,7 +445,9 @@ const scenarios = {
         await sandbox.refreshProfiles();
         assert(!byId('btn-measure-speed').classList.contains('hidden'), 'measure button hidden');
         assert(byId('btn-measure-speed').textContent === 'Measure speed', byId('btn-measure-speed').textContent);
-        assert(/speed/.test(byId('profiles-grid').children[1].children[2].textContent), 'no hint on card');
+        // The note says to measure; the cards do not repeat it.
+        assert(byId('profiles-grid').children[1].children[2].textContent === '—', 'card repeats the note');
+        assert(/speed/.test(byId('profiles-note').textContent), 'no hint in the note');
     },
     async profiles_need_hashcat() {
         setupProfiles({ hps: 1e9, total_phrase: 'x' });
@@ -819,7 +822,7 @@ const scenarios = {
             data: [{ hash: 'aa', password: 'p1', source: 'hashcat' }] });
         api.delete_potfile_entry = async (h, pw) => { args = [h, pw]; return { success: true, data: { removed: 1 }, error: null }; };
         await sandbox.refreshPotfile();
-        const btn = byId('potfile-tbody').children[0].children[2].children[0];
+        const btn = byId('potfile-tbody').children[0].children[2].children[1];
         await sandbox.deletePotfileEntry('aa', 'p1', btn);
         assert(args === null, 'deleted on the first click');
         assert(btn.textContent === 'Delete?', btn.textContent);
@@ -896,6 +899,60 @@ const scenarios = {
         assert(!sandbox.document.querySelector('.actions').classList.contains('hidden'), 'Start hidden after a result');
         sandbox.setRunUI('running');
         assert(sandbox.document.querySelector('.actions').classList.contains('hidden'), 'Start shown while running');
+    },
+    // A run that tried everything and found nothing says so.
+    async exhausted_run_shows_not_found() {
+        vm.runInContext('isCracking = true', sandbox);
+        sandbox.resetResults();
+        await sandbox.onCrackDone('exhausted');
+        assert(!byId('cracked-reveal').classList.contains('hidden'), 'no end card');
+        assert(byId('result-label').textContent === 'No password found', byId('result-label').textContent);
+        assert(byId('btn-copy-result').classList.contains('hidden'), 'Copy shown with no password');
+        // A Stop is not "not found".
+        vm.runInContext('isCracking = true', sandbox);
+        sandbox.setRunUI('running');
+        await sandbox.onCrackDone('stopped');
+        assert(byId('cracked-reveal').classList.contains('hidden'), 'end card after a Stop');
+    },
+    // A found password shows which hash it is.
+    async result_shows_hash_caption() {
+        sandbox.showResult('pw', false, { account: 'bob', hash: 'aa11' });
+        assert(byId('result-caption').textContent === 'bob  ·  aa11', byId('result-caption').textContent);
+        assert(byId('result-label').textContent === 'Password found', 'label');
+    },
+    // Load saved queue lists only the user's queues; delete takes two clicks.
+    async saved_queue_menu() {
+        let deleted = null;
+        api.get_ladders = async () => ({ success: true, error: null, data: { ladders: [
+            { name: 'Quick check', builtin: true, steps: [{}], problems: [] },
+            { name: 'mine', builtin: false, steps: [{}, {}], problems: [] }] } });
+        api.delete_ladder = async (n) => { deleted = n; return { success: true, error: null, data: {} }; };
+        byId('ladder-menu').classList.add('hidden');
+        await sandbox.toggleLadderMenu();
+        const rows = byId('ladder-menu').children;
+        assert(rows.length === 1, `${rows.length} rows`);
+        const del = rows[0].children[1];
+        await del.onclick();
+        assert(deleted === null && del.textContent === 'Delete?', 'deleted on the first click');
+        await del.onclick();
+        assert(deleted === 'mine', String(deleted));
+    },
+    // Profiles stay off with John: they are hashcat queues.
+    async profiles_disabled_for_john() {
+        setupProfiles({ hps: 1e9, total_phrase: 'x' });
+        vm.runInContext("effectiveEngine = () => 'jtr'", sandbox);
+        await sandbox.refreshProfiles();
+        assert(byId('profiles-grid').children[0]._useBtn.disabled, 'Use enabled with John');
+    },
+    // Potfile: filter narrows the rows and shows the count.
+    async potfile_filter() {
+        api.get_potfile = async () => ({ success: true, error: null, data: [
+            { hash: 'aa', password: 'alpha' }, { hash: 'bb', password: 'beta' }] });
+        await sandbox.refreshPotfile();
+        assert(byId('potfile-count').textContent === '2', byId('potfile-count').textContent);
+        byId('potfile-filter').value = 'bet';
+        sandbox.renderPotfileRows();
+        assert(byId('potfile-tbody').children.length === 1, `${byId('potfile-tbody').children.length} rows`);
     },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {

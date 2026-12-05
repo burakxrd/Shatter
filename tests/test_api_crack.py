@@ -343,7 +343,7 @@ class TestWorkerExceptions:
         self._join_workers()
         errors = [e for e in api.emitted if e["type"] == "error"]
         assert any("Hashcat not configured" in e["data"]["message"] for e in errors)
-        assert {"type": "status", "data": {"status": "Stopped"}} in api.emitted
+        assert {"type": "status", "data": {"status": "Stopped", "outcome": "failed"}} in api.emitted
 
     def test_start_after_engine_exception_is_allowed(self):
         api, mgr = self._failing_api()

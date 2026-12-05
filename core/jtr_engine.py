@@ -26,6 +26,8 @@ class JtrEngine(BaseEngine):
         self.last_hashlist: HashList | None = None
         self.last_input: Path | None = None
         self._list_original: Path | None = None
+        # How the last run ended: "finished", "stopped" or "failed".
+        self.last_outcome: str = "failed"
 
     @property
     def available(self) -> bool:
@@ -227,6 +229,7 @@ class JtrEngine(BaseEngine):
     ) -> None:
         """Run a JtR crack. Callbacks must be set via set_callbacks() first."""
         self._ensure_callbacks()
+        self.last_outcome = "failed"
 
         try:
             self.prepare_input(hash_value, jtr_format, settings)
@@ -248,6 +251,10 @@ class JtrEngine(BaseEngine):
             creation_flags=cflags, store_proc=True,
         )
 
+        if self.process.stop_requested:
+            self.last_outcome = "stopped"
+        elif rc == 0:
+            self.last_outcome = "finished"
         self._on_output(f"\n{'─' * 60}\n")
         if rc != 0:
             self._on_output(f"[*] John the Ripper exited with code {rc}.\n")

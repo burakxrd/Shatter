@@ -162,16 +162,17 @@ function closeLadderMenu() {
 async function toggleLadderMenu() {
     const menu = document.getElementById('ladder-menu');
     if (!menu.classList.contains('hidden')) { closeLadderMenu(); return; }
-    const ladders = await refreshLadders();
+    // The built-in profiles have their cards above; this menu holds the
+    // queues the user saved.
+    const ladders = (await refreshLadders()).filter((l) => !l.builtin);
     menu.replaceChildren();
-    let dividerDone = false;
+    if (!ladders.length) {
+        const empty = document.createElement('p');
+        empty.className = 'menu-empty';
+        empty.textContent = 'No saved queues yet. Build a queue below and press Save as… to keep it.';
+        menu.append(empty);
+    }
     for (const l of ladders) {
-        if (!l.builtin && !dividerDone) {
-            const hr = document.createElement('div');
-            hr.className = 'menu-divider';
-            menu.append(hr);
-            dividerDone = true;
-        }
         const row = document.createElement('div');
         row.className = 'menu-row';
         const item = document.createElement('button');
@@ -184,14 +185,27 @@ async function toggleLadderMenu() {
         item.append(count);
         item.onclick = () => { closeLadderMenu(); loadLadder(l.name); };
         row.append(item);
-        if (!l.builtin) {
-            row.append(queueIconButton('✕', `Delete ${l.name}`, async () => {
-                if (await bridge.deleteLadder(l.name) !== null) {
-                    showToast(`Deleted ${l.name}.`, 'info');
-                    closeLadderMenu();
-                }
-            }));
-        }
+        const del = queueIconButton('✕', `Delete ${l.name}`, async () => {
+            // Two clicks, like Sessions and the potfile: one stray click
+            // must not lose a saved queue.
+            if (del.dataset.confirm !== '1') {
+                del.dataset.confirm = '1';
+                del.textContent = 'Delete?';
+                del.classList.add('btn-danger');
+                setTimeout(() => {
+                    if (del.dataset.confirm !== '1') return;
+                    delete del.dataset.confirm;
+                    del.textContent = '✕';
+                    del.classList.remove('btn-danger');
+                }, 4000);
+                return;
+            }
+            if (await bridge.deleteLadder(l.name) !== null) {
+                showToast(`Deleted ${l.name}.`, 'info');
+                closeLadderMenu();
+            }
+        });
+        row.append(del);
         menu.append(row);
     }
     menu.classList.remove('hidden');

@@ -95,7 +95,7 @@ class TerminalManager {
                     // Cracked status line but BEFORE Stopped. Triggering onCrackDone
                     // on Cracked would fire the reveal before the password is known.
                     if (d.status === 'Stopped' || d.status === 'Exhausted') {
-                        this._onStatusDone(d.status);
+                        this._onStatusDone(d.status, d.outcome);
                     }
                 }
                 break;
@@ -364,10 +364,17 @@ class TerminalManager {
     }
 
     _setOpen(open) {
+        const was = this._logsPanel.classList.contains('open');
         this._logsPanel.classList.toggle('open', open);
         document.body.classList.toggle('logs-open', open);
         document.getElementById('btn-logs')?.setAttribute('aria-pressed', String(open));
         updateLogsActivity();
+        if (open && !was) {
+            // Keyboard users land in the log; Escape takes them back.
+            this._logsPanel.querySelector('button')?.focus?.({ preventScroll: true });
+        } else if (!open && was && this._logsPanel.contains?.(document.activeElement)) {
+            document.getElementById('btn-logs')?.focus?.();
+        }
     }
 
     /** Open the logs panel. */

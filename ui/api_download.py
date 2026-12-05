@@ -87,6 +87,11 @@ class DownloadMixin:
     def download_jtr(self) -> dict:
         return self._start_download("jtr")
 
+    def tool_install_dirs(self) -> dict:
+        """The folders Shatter's own downloads install into, so Settings can
+        tell a reinstall from a copy next to a system install."""
+        return _ok({t: str(APP_ROOT / folder) for t, (_, folder, _, _) in _TOOLS.items()})
+
     # ── Wordlists (SecLists) ──
 
     def list_wordlists(self) -> dict:

@@ -51,7 +51,8 @@ function profileEstimateText(ladder, est, mode) {
     if (ladder.problems.some(Boolean)) return 'Needs a wordlist: choose one under Attack.';
     if (!est || est.limited) return '';
     if (est.total_phrase) return `≈ ${est.total_phrase}`;
-    if (est.hps === null || est.hps === undefined) return 'Time: measure the speed first.';
+    // The note above the cards says to measure; no need to say it four times.
+    if (est.hps === null || est.hps === undefined) return '—';
     return 'Time unknown: a wordlist or rule file is unreadable.';
 }
 
@@ -85,7 +86,11 @@ async function refreshProfiles(token) {
         use.className = 'btn btn-sm';
         use.textContent = 'Use';
         use.title = `Load ${l.name} into the queue`;
-        use.disabled = queue.running;
+        // Profiles are hashcat queues: with John they would load and then
+        // be refused at Start.
+        const needsHashcat = effectiveEngine() !== 'hashcat';
+        use.disabled = queue.running || needsHashcat;
+        if (needsHashcat) use.title = 'Profiles run with hashcat: set the engine to Auto or Hashcat';
         use.onclick = () => useProfile(l.name);
         card._useBtn = use;
         card.append(name, desc, time, use);
@@ -107,12 +112,20 @@ function markActiveProfile() {
         const btn = card._useBtn;
         if (btn) {
             btn.textContent = on ? 'Selected' : 'Use';
-            btn.title = on ? 'Selected: press again to go back to a single attack'
-                           : `Load ${card.dataset.profile} into the queue`;
+            if (!btn.disabled) {
+                btn.title = on ? 'Selected: press again to go back to a single attack'
+                               : `Load ${card.dataset.profile} into the queue`;
+            }
             btn.setAttribute('aria-pressed', String(on));
         }
     }
 }
+
+// Common hashcat modes without a salt: a list of these costs no more per
+// hash, so the note about salted lists stays off for them.
+const UNSALTED_MODES = new Set(['0', '100', '300', '600', '900', '1000', '1300', '1400', '1700',
+    '3000', '5100', '6000', '6900', '10800', '17300', '17400', '17500', '17600', '17700',
+    '17800', '17900', '18000', '31000']);
 
 function renderProfilesNote(mode, info) {
     const note = document.getElementById('profiles-note');
@@ -132,7 +145,7 @@ function renderProfilesNote(mode, info) {
         text = `Times need this device's speed for mode ${mode}.`;
     }
     const s = store.getSettingsObject();
-    if (mode && (s.hash_file_path || /\n\s*\S/.test(s.hash))) {
+    if (mode && !UNSALTED_MODES.has(String(mode)) && (s.hash_file_path || /\n\s*\S/.test(s.hash))) {
         text += ' Hash lists with salts take longer with every hash.';
     }
     note.textContent = text;

@@ -385,6 +385,12 @@ class CrackManager:
         return (self.hc_engine.last_session, str(rf) if rf else None)
 
     @property
+    def last_outcome(self) -> str:
+        """How the last run of the active engine ended: "finished",
+        "exhausted", "stopped", "saved" or "failed" (a queue: its last step)."""
+        return getattr(self._active_engine, "last_outcome", "failed")
+
+    @property
     def running_engine_name(self) -> str | None:
         """Returns the name of the running engine. None if none are running."""
         if self.hc_engine.is_running:

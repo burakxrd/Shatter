@@ -128,7 +128,7 @@
                             <h2 class="panel-title">Attack profiles
                                 <span class="info-tip" tabindex="0" data-tip="Ready-made attack plans. Use loads one into the queue below; Start queue runs it. Times come from this device's measured speed for the hash mode.">i</span>
                             </h2>
-                            <button id="btn-profiles-toggle" class="btn btn-sm" onclick="toggleProfiles()" aria-expanded="true" aria-controls="profiles-body">Hide</button>
+                            <button id="btn-profiles-toggle" class="btn btn-sm btn-ghost" onclick="toggleProfiles()" aria-expanded="true" aria-controls="profiles-body">Hide</button>
                         </div>
                         <div id="profiles-body">
                             <div class="profiles-note-row">
@@ -205,7 +205,7 @@
                         <div class="queue-add">
                             <button id="btn-add-queue" class="btn btn-sm" onclick="addToQueue()" title="Add this attack as the next step of the queue"><svg><use href="#i-plus"/></svg>Add to queue</button>
                             <div class="menu-wrap">
-                                <button id="btn-load-ladder" class="btn btn-sm btn-ghost" onclick="toggleLadderMenu()" aria-haspopup="true" aria-expanded="false">Load ladder ▾</button>
+                                <button id="btn-load-ladder" class="btn btn-sm btn-ghost" onclick="toggleLadderMenu()" aria-haspopup="true" aria-expanded="false" title="Load a queue you saved with Save as…">Load saved queue ▾</button>
                                 <div id="ladder-menu" class="menu hidden" role="menu"></div>
                             </div>
                         </div>
@@ -237,7 +237,7 @@
                             <div class="row">
                                 <button id="btn-explain-command" class="btn btn-sm btn-ghost" onclick="toggleCommandExplain()" aria-pressed="false">Explain</button>
                                 <button id="btn-copy-command" class="btn btn-sm" onclick="copyCommand()" disabled>Copy</button>
-                                <button id="btn-command-toggle" class="btn btn-sm" onclick="toggleCommandPanel()" aria-expanded="true" aria-controls="command-body">Hide</button>
+                                <button id="btn-command-toggle" class="btn btn-sm btn-ghost" onclick="toggleCommandPanel()" aria-expanded="true" aria-controls="command-body">Hide</button>
                             </div>
                         </div>
                         <div id="command-body">
@@ -250,16 +250,18 @@
                     <!-- Result: above Start, which stays for the next run -->
                     <div id="cracked-reveal" class="result hidden" role="status">
                         <div class="result-body">
-                            <div class="result-label">Password found</div>
+                            <div id="result-label" class="result-label">Password found</div>
                             <div id="cracked-password-display" class="result-password"></div>
+                            <div id="result-caption" class="result-caption mono truncate"></div>
                         </div>
-                        <button class="btn" onclick="copyPassword()"><svg><use href="#i-copy"/></svg><span id="copy-label">Copy</span></button>
+                        <button id="btn-copy-result" class="btn" onclick="copyPassword()"><svg><use href="#i-copy"/></svg><span id="copy-label">Copy</span></button>
+                        <button id="btn-result-profiles" class="btn hidden" onclick="showProfiles()">See attack profiles</button>
                         <button class="btn btn-ghost" onclick="dismissReveal()">Dismiss</button>
                     </div>
 
                     <!-- Start -->
                     <div class="actions">
-                        <button id="btn-crack" class="btn btn-primary" onclick="startCrack()"><svg><use href="#i-crack"/></svg><span id="btn-crack-label">Start cracking</span></button>
+                        <button id="btn-crack" class="btn btn-primary" onclick="startCrack()" title="Start (Ctrl+Enter)" aria-keyshortcuts="Control+Enter"><svg><use href="#i-crack"/></svg><span id="btn-crack-label">Start cracking</span></button>
                         <button id="btn-restore" class="btn" style="height:40px" onclick="nav('sessions')" title="Resume a run saved with Save &amp; exit"><svg><use href="#i-restore"/></svg>Saved sessions…</button>
                     </div>
 
@@ -311,10 +313,11 @@
             <section id="view-potfile" class="view view-wide hidden">
                 <div class="view-head">
                     <div>
-                        <h1 class="view-title">Potfile</h1>
+                        <h1 class="view-title">Potfile <span id="potfile-count" class="results-count"></span></h1>
                         <p class="view-sub">Every hash hashcat and John have cracked on this machine.</p>
                     </div>
                     <div class="row">
+                        <input type="search" id="potfile-filter" class="input results-filter" placeholder="Filter" aria-label="Filter the potfile" spellcheck="false" autocomplete="off" oninput="renderPotfileRows()">
                         <button class="btn" onclick="refreshPotfile()"><svg><use href="#i-refresh"/></svg>Refresh</button>
                         <button class="btn btn-danger" onclick="clearPotfile()">Clear potfiles</button>
                     </div>
@@ -323,10 +326,11 @@
                 <div class="table-wrap">
                     <table class="table">
                         <thead>
-                            <tr><th style="width:55%">Hash</th><th>Password</th><th class="col-action"><span class="sr-only">Delete</span></th></tr>
+                            <tr><th style="width:50%">Hash</th><th>Password</th><th class="col-action col-action-2"><span class="sr-only">Copy and delete</span></th></tr>
                         </thead>
                         <tbody id="potfile-tbody"></tbody>
                     </table>
+                    <p id="potfile-more" class="results-more table-more hidden"></p>
                     <div id="potfile-empty-state" class="empty hidden">
                         <div class="empty-title">Nothing cracked yet</div>
                         <p>Passwords appear here after a run finds them. Runs with the potfile disabled are not recorded.</p>

@@ -6,7 +6,8 @@ function dismissReveal() {
     setRunUI('idle');
 }
 
-window.onCrackDone = async function () {
+window.onCrackDone = async function (outcome) {
+    const took = formatElapsed(elapsedNow());
     isCracking = false;
     queueRunning = false;
     setFormLocked(false);
@@ -18,11 +19,28 @@ window.onCrackDone = async function () {
     // big reveal, a list keeps its table.
     if (results.rows.length === 1 && isSingleResult()) {
         const r = results.rows[0];
-        showResult(r.password, r.empty);
+        showResult(r.password, r.empty, r);
+        return;
+    }
+    // A run that tried everything and found nothing says so: for a learner
+    // it is the most common ending, and silence reads as a crash.
+    if (!results.rows.length && (outcome === 'exhausted' || outcome === 'finished')) {
+        showNotFound(took);
         return;
     }
     setRunUI('idle');
+    if (results.rows.length) {
+        showToast(`${results.cracked} of ${results.total} cracked.`, 'success');
+        document.getElementById('results-panel').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    }
 };
+
+/** From the not-found card to the profiles, which try more. */
+function showProfiles() {
+    dismissReveal();
+    if (store.profilesHidden) toggleProfiles();
+    document.getElementById('profiles-panel').scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+}
 
 // ── Execution ──
 
@@ -277,3 +295,18 @@ function resetBenchmarkButton() {
         btn.classList.remove('btn-danger');
     }
 }
+
+// ── Keyboard ──
+// Ctrl+Enter (Cmd+Enter) starts from anywhere on the Crack view; Escape
+// closes the event log when no dialog has it.
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        if (isCracking || isBenchmarking) return;
+        if (document.getElementById('view-dashboard').classList.contains('hidden')) return;
+        e.preventDefault();
+        startCrack();
+    } else if (e.key === 'Escape' && !_closeConfirm
+               && document.getElementById('logs-panel').classList.contains('open')) {
+        toggleLogs();
+    }
+});

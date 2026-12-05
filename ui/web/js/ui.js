@@ -157,7 +157,7 @@ window.onDownloadDone = function (tool, success, detail) {
             store.jtrPath = detail;
             document.getElementById('set-jtr-path').value = detail;
         }
-        if (btn) btn.innerHTML = btn.innerHTML.replace('Download', 'Reinstall');
+        setToolButtonLabel(tool, detail);
         // Let the backend confirm the new path, so the tool counts as set up
         // (banner, Auto engine) without a restart.
         applyToolPaths().then(() => { if (tool === 'hashcat') loadDevices(); });
@@ -263,4 +263,25 @@ function setButtonLoading(btn, isLoading) {
             delete btn.dataset.originalHtml;
         }
     }
+}
+
+
+// Info tips open towards the page near its edges, instead of under the
+// nav rail or above the top of the scrolling view.
+function placeInfoTip(tip) {
+    const r = tip.getBoundingClientRect();
+    const main = document.querySelector('.main')?.getBoundingClientRect();
+    const left = main ? main.left : 0;
+    const right = main ? main.right : window.innerWidth;
+    const top = main ? main.top : 0;
+    const half = 140;   // half the bubble's max width, and a margin
+    tip.classList.toggle('tip-start', r.left + r.width / 2 - half < left);
+    tip.classList.toggle('tip-end', r.right - r.width / 2 + half > right);
+    tip.classList.toggle('tip-below', r.top - top < 120);
+}
+for (const ev of ['mouseover', 'focusin']) {
+    document.addEventListener(ev, (e) => {
+        const tip = e.target.closest?.('.info-tip');
+        if (tip) placeInfoTip(tip);
+    });
 }
