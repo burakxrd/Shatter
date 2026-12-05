@@ -5,7 +5,7 @@ Each run writes its pasted hashes (target_*), its cracked passwords
 kept while a saved session (a .restore or a queue file in sessions/) may
 still need them, and for a week after their last change (a .restore kept
 outside sessions/ can still find them). Older ones are deleted at startup,
-unless another Shatter is open: its run may be using them.
+unless another Shatter process is alive: its run may be using them.
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ log = logging.getLogger(__name__)
 _SCRATCH = re.compile(r"^(?:cracked|target|show|jtr_list|jtr)_(?P<rest>.+)\.(?:txt|pot)$")
 _QUEUE_SUFFIX = ".queue.json"
 _MAX_AGE = 7 * 24 * 3600
-_PID_FILE = "shatter.pid"
 
 
 def _saved_names(sessions_dir: Path) -> set[str]:
@@ -35,29 +34,36 @@ def _saved_names(sessions_dir: Path) -> set[str]:
     return names
 
 
-def other_instance_running(temp_dir: Path) -> bool:
-    """True when the pid in temp/shatter.pid is another live Shatter."""
+def _is_shatter(proc) -> bool:
+    """A packaged Shatter (Shatter.exe, the AppImage's binary) or a source
+    run (python shatter.pyw)."""
     try:
-        pid = int((temp_dir / _PID_FILE).read_text().strip())
-    except (OSError, ValueError):
-        return False
-    if pid == os.getpid():
-        return False
-    try:
-        import psutil
-        proc = psutil.Process(pid)
-        cmd = " ".join(proc.cmdline()).lower()
-        return "shatter" in cmd or "shatter" in proc.name().lower()
+        if Path(proc.exe() or proc.name()).name.lower() in ("shatter", "shatter.exe"):
+            return True
+        return any(Path(arg).name.lower() == "shatter.pyw" for arg in proc.cmdline())
     except Exception:
         return False
 
 
-def claim_instance(temp_dir: Path) -> None:
-    """Record this process as the running Shatter (temp/shatter.pid)."""
+def other_instance_running(temp_dir: Path | None = None) -> bool:
+    """True when another Shatter process is alive. Looks at the live
+    processes rather than a pid file, which one exiting copy could
+    overwrite or leave behind."""
     try:
-        (temp_dir / _PID_FILE).write_text(str(os.getpid()))
-    except OSError as e:
-        log.debug("Could not write %s: %s", _PID_FILE, e)
+        import psutil
+    except ImportError:
+        return True   # cannot tell: do not prune
+    me = psutil.Process()
+    own = {me.pid}
+    try:
+        own |= {p.pid for p in me.parents()}   # AppImage / launcher wrappers
+        own |= {p.pid for p in me.children(recursive=True)}
+    except Exception:
+        pass
+    for proc in psutil.process_iter():
+        if proc.pid not in own and _is_shatter(proc):
+            return True
+    return False
 
 
 def _belongs_to(rest: str, saved: set[str]) -> bool:

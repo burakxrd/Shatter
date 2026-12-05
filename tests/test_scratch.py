@@ -51,10 +51,23 @@ def test_skipped_while_another_shatter_runs(tmp_path, monkeypatch):
     assert (tmp_path / "cracked_old.txt").exists()
 
 
-def test_own_or_stale_pid_is_not_another_instance(tmp_path):
-    (tmp_path / "shatter.pid").write_text(str(os.getpid()))
-    assert not scratch.other_instance_running(tmp_path)
-    (tmp_path / "shatter.pid").write_text("999999999")
-    assert not scratch.other_instance_running(tmp_path)
-    (tmp_path / "shatter.pid").write_text("junk")
-    assert not scratch.other_instance_running(tmp_path)
+def test_instance_detection(monkeypatch):
+    import psutil
+
+    class P:
+        def __init__(self, pid, exe="", cmd=()):
+            self.pid, self._exe, self._cmd = pid, exe, list(cmd)
+        def exe(self): return self._exe
+        def name(self): return Path(self._exe).name
+        def cmdline(self): return self._cmd
+
+    me = psutil.Process()
+    others = [P(me.pid, "/usr/bin/python3", ["python3", "shatter.pyw"]),
+              P(1, "/usr/bin/bash", ["bash"]),
+              P(424242, "/usr/bin/vim", ["vim", "shatter.pyw.bak"])]
+    monkeypatch.setattr(psutil, "process_iter", lambda *a, **k: iter(others))
+    assert not scratch.other_instance_running()
+    others.append(P(424243, "C:/Apps/Shatter/Shatter.exe"))
+    assert scratch.other_instance_running()
+    others[-1] = P(424243, "/usr/bin/python3", ["python3", "/src/Shatter/shatter.pyw"])
+    assert scratch.other_instance_running()
