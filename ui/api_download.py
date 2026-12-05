@@ -124,15 +124,17 @@ class DownloadMixin:
                 path = wl.download_wordlist(
                     list_id, APP_ROOT / "wordlists", on_progress, cancel.is_set,
                     on_extract=lambda: self._notify(f"onWordlistProgress({lid}, -1)"))
-                self._notify(f"onWordlistDone({lid}, true, {json.dumps(str(path))})")
+                done = f"onWordlistDone({lid}, true, {json.dumps(str(path))})"
             except InterruptedError:
-                self._notify(f"onWordlistDone({lid}, false, 'Download cancelled.')")
+                done = f"onWordlistDone({lid}, false, 'Download cancelled.')"
             except Exception as e:
                 log.exception("Wordlist %s download failed", list_id)
-                self._notify(f"onWordlistDone({lid}, false, {json.dumps(str(e))})")
-            finally:
-                with self._dl_lock:
-                    self._downloading.discard("wordlist")
+                done = f"onWordlistDone({lid}, false, {json.dumps(str(e))})"
+            # Not busy before the page hears it: onWordlistDone lists the
+            # wordlists again, and must not read this download as running.
+            with self._dl_lock:
+                self._downloading.discard("wordlist")
+            self._notify(done)
 
         threading.Thread(target=_do, daemon=True).start()
         return _ok({"status": "downloading"})

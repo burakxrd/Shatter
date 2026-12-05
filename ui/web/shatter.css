@@ -964,3 +964,6 @@ body.logs-open .main { margin-right: 420px; }
     margin-bottom: -16px;
     background: linear-gradient(to bottom, rgba(12, 11, 10, 0), var(--bg) 14px);
 }
+
+/* Scrolled into view above the sticky Start bar, not under it. */
+.result, .run-panel, .results-panel { scroll-margin-bottom: 104px; }

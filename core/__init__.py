@@ -35,3 +35,14 @@ BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.paren
 
 TEMP_DIR = APP_ROOT / "temp"
 TEMP_DIR.mkdir(parents=True, exist_ok=True)
+# temp/ holds pasted hashes, cracked passwords and potfiles: the owner's
+# alone, whatever the umask (the files inside cannot be reached through it).
+if os.name == "posix":
+    try:
+        os.chmod(TEMP_DIR, 0o700)
+    except OSError:
+        pass
+# Windows: look up programs (7z, perl, john) on PATH only, never in the
+# current folder first, where a download folder could plant one.
+if sys.platform == "win32":
+    os.environ.setdefault("NoDefaultCurrentDirectoryInExePath", "1")

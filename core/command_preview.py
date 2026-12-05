@@ -69,6 +69,7 @@ _TARGET_HELP = "The hashes to crack."
 
 
 _PS_SAFE = re.compile(r"^[A-Za-z0-9_\-./:\\=]+$")
+_PS_QUOTES = "'\u2018\u2019\u201a\u201b"
 
 
 def ps_join(argv: list[str]) -> str:
@@ -79,7 +80,13 @@ def ps_join(argv: list[str]) -> str:
     quoted program path needs the call operator &.
     """
     def q(tok: str) -> str:
-        return tok if _PS_SAFE.match(tok) else "'" + tok.replace("'", "''") + "'"
+        if _PS_SAFE.match(tok):
+            return tok
+        # PowerShell also ends a single-quoted string at the typographic
+        # quotes U+2018-U+201B; each is escaped by doubling, like '.
+        for c in _PS_QUOTES:
+            tok = tok.replace(c, c * 2)
+        return "'" + tok + "'"
     parts = [q(t) for t in argv]
     if parts and parts[0] != argv[0]:
         parts[0] = "& " + parts[0]

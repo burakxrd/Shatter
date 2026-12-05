@@ -17,7 +17,7 @@ def _api_with_dialog(path):
     api = Api()
     win = MagicMock()
     win.create_file_dialog.return_value = [path]
-    api.set_window(win)
+    api._set_window(win)
     return api
 
 

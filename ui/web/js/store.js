@@ -189,9 +189,10 @@ const terminal = new TerminalManager(
             }
         },
         onStatusDone: (status) => {
-            // In a queue a step that runs out is followed by the next step;
-            // the backend's final "Stopped" ends the run.
-            if (status === 'Exhausted' && queueRunning) return;
+            // hashcat prints "Exhausted" in its last status block, while the
+            // backend still reads the outfile and runs --show. Only the
+            // backend's final "Stopped" ends a run (and a queue).
+            if (status === 'Exhausted') return;
             if (isCracking) {
                 window.onCrackDone();
             }

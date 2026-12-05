@@ -108,9 +108,9 @@ def main() -> None:
     )
     window.events.shown += lambda: apply_dark_title_bar(window, "Shatter")
     # The native close button: stop hashcat / John before the window goes.
-    window.events.closing += api.on_closing
+    window.events.closing += api._on_closing
     
-    api.set_window(window)
+    api._set_window(window)
 
     icon = BUNDLE_DIR / "assets" / "Shatter.png"
 

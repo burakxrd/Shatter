@@ -41,7 +41,8 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         self._flush_lock = threading.Lock()
         self._FLUSH_INTERVAL = 0.05
 
-    def set_window(self, window: webview.Window):
+    # Underscored: pywebview does not expose it to the page.
+    def _set_window(self, window: webview.Window):
         self._window = window
 
     def _sync_engine_paths(self):
@@ -275,14 +276,22 @@ class Api(ConfigMixin, DownloadMixin, CrackMixin):
         return _ok({"removed": removed, "failed": failed})
 
     def clear_potfile(self) -> dict:
-        # Only the files the Potfile view shows; other installs keep theirs.
+        """Delete the potfiles the Potfile view shows (other installs keep
+        theirs). Every file is tried; failures are listed, not fatal."""
+        if self._crack_manager.is_running:
+            return _err("Stop the run first: hashcat and John write to the potfile while cracking.")
+        failed = []
         for pot in tool_paths.shown_potfiles():
-            pot.unlink(missing_ok=True)
-        return _ok()
+            try:
+                pot.unlink(missing_ok=True)
+            except OSError as e:
+                log.warning("Could not delete %s: %s", pot, e)
+                failed.append(f"{pot.name}: {e.strerror or e}")
+        return _ok({"failed": failed})
 
     # ── Window Management ──
 
-    def on_closing(self) -> None:
+    def _on_closing(self) -> None:
         """The window is closing (native close button, Alt+F4): stop any
         running engine now rather than at interpreter exit."""
         try:
