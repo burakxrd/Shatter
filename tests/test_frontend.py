@@ -81,6 +81,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
     "active_profile_marked",
     "toasts_capped",
     "wordlists_render_and_use",
+    "result_keeps_start",
 ])
 def test_app_js(scenario):
     r = subprocess.run([NODE, str(RUNNER), scenario],

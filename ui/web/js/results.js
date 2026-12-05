@@ -49,11 +49,12 @@ function setElapsedPaused(paused) {
     }
 }
 
-/** Switch the dashboard between idle (start buttons), running (run panel)
- *  and result (password panel). */
+/** Switch the dashboard between idle, running (run panel) and result
+ *  (password panel). Start stays in every state but running, so a found
+ *  password never hides the way to the next run. */
 function setRunUI(state) {
     setElapsedClock(state === 'running');
-    document.querySelector('.actions').classList.toggle('hidden', state !== 'idle');
+    document.querySelector('.actions').classList.toggle('hidden', state === 'running');
     document.getElementById('process-controls').classList.toggle('hidden', state !== 'running');
     document.getElementById('cracked-reveal').classList.toggle('hidden', state !== 'result');
     updateLogsActivity();
@@ -71,6 +72,7 @@ function showResult(password, empty = false) {
     document.getElementById('cracked-password-display').textContent = empty ? '(empty)' : password;
     document.getElementById('copy-label').textContent = 'Copy';
     setRunUI('result');
+    document.getElementById('cracked-reveal').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
 }
 
 async function copyText(text) {

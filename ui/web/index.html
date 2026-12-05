@@ -242,6 +242,16 @@
                         </div>
                     </div>
 
+                    <!-- Result: above Start, which stays for the next run -->
+                    <div id="cracked-reveal" class="result hidden" role="status">
+                        <div class="result-body">
+                            <div class="result-label">Password found</div>
+                            <div id="cracked-password-display" class="result-password"></div>
+                        </div>
+                        <button class="btn" onclick="copyPassword()"><svg><use href="#i-copy"/></svg><span id="copy-label">Copy</span></button>
+                        <button class="btn btn-ghost" onclick="dismissReveal()">Dismiss</button>
+                    </div>
+
                     <!-- Start -->
                     <div class="actions">
                         <button id="btn-crack" class="btn btn-primary" onclick="startCrack()"><svg><use href="#i-crack"/></svg><span id="btn-crack-label">Start cracking</span></button>
@@ -289,15 +299,6 @@
                         <p id="results-more" class="results-more hidden"></p>
                     </div>
 
-                    <!-- Result -->
-                    <div id="cracked-reveal" class="result hidden" role="status">
-                        <div class="result-body">
-                            <div class="result-label">Password found</div>
-                            <div id="cracked-password-display" class="result-password"></div>
-                        </div>
-                        <button class="btn" onclick="copyPassword()"><svg><use href="#i-copy"/></svg><span id="copy-label">Copy</span></button>
-                        <button class="btn btn-ghost" onclick="dismissReveal()">Dismiss</button>
-                    </div>
                 </div>
             </section>
 

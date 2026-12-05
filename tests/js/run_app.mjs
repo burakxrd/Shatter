@@ -889,6 +889,14 @@ const scenarios = {
         assert(vm.runInContext('store.wordlistPath', sandbox) === '/d/wordlists/rockyou.txt', 'not set as wordlist');
         assert(byId('wl-progress').classList.contains('hidden'), 'progress still shown');
     },
+    // A found password keeps Start on screen for the next run.
+    async result_keeps_start() {
+        sandbox.showResult('password');
+        assert(!byId('cracked-reveal').classList.contains('hidden'), 'reveal hidden');
+        assert(!sandbox.document.querySelector('.actions').classList.contains('hidden'), 'Start hidden after a result');
+        sandbox.setRunUI('running');
+        assert(sandbox.document.querySelector('.actions').classList.contains('hidden'), 'Start shown while running');
+    },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
         // The toast and status come before the backend answers.
