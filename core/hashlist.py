@@ -34,9 +34,16 @@ class Entry:
 
 
 def _norm(hash_text: str) -> str:
-    """Join key: hex-only hashes compare case-insensitively, others exactly."""
+    """Join key: hex-only hashes compare case-insensitively, others exactly.
+    In hex:salt the hex part is folded too (hashcat writes it in lower case
+    in --outfile and --show); the salt keeps its case."""
     h = hash_text.strip()
-    return h.lower() if _HEX.match(h) else h
+    if _HEX.match(h):
+        return h.lower()
+    head, sep, rest = h.partition(":")
+    if sep and _HEX.match(head):
+        return head.lower() + sep + rest
+    return h
 
 
 @dataclass

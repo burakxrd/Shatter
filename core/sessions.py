@@ -13,11 +13,7 @@ from core.attack_queue import QueueFile, step_label
 from core.estimate import count_lines
 
 # hashcat options Shatter writes that take a value (the next argument).
-_VALUE_OPTS = {
-    "-a", "-m", "-d", "-w", "--session", "--restore-file-path", "--hwmon-temp-abort",
-    "-1", "-2", "-3", "-4", "--potfile-path", "--increment-min", "--increment-max",
-    "-s", "--limit", "--outfile", "--outfile-format", "-r",
-}
+_VALUE_OPTS = hc_engine.HashcatEngine._VALUE_OPTS
 _QUEUE_SUFFIX = ".queue.json"
 # Files bigger than this are not read through to count lines: the count is
 # estimated from the average line length of the first megabyte.

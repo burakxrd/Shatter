@@ -72,7 +72,7 @@ def _make_api_with_capture():
     api = Api()
 
     mock_window = MagicMock()
-    api.set_window(mock_window)
+    api._set_window(mock_window)
 
     captured_events: list[dict] = []
 
@@ -390,7 +390,7 @@ class TestAppCloseCleanup:
         return wl
 
     def test_close_kills_running_process(self, large_wordlist):
-        """Closing the window (api.on_closing) kills any running hashcat process."""
+        """Closing the window (api._on_closing) kills any running hashcat process."""
         api, mock_window, events = _make_api_with_capture()
 
         settings = {
@@ -412,7 +412,7 @@ class TestAppCloseCleanup:
         assert api._crack_manager.is_running or api._crack_manager._starting
 
         # Simulate closing the app
-        api.on_closing()
+        api._on_closing()
 
         # Give it a moment to die
         time.sleep(1.0)

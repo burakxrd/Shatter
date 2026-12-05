@@ -28,7 +28,9 @@ def _settings(**kw):
 
 # ── Restored runs report their plains ──
 
-def test_restore_outfile_is_read_from_restore_file(tmp_path):
+def test_restore_outfile_is_read_from_restore_file(tmp_path, monkeypatch):
+    import core.hc_engine as hc
+    monkeypatch.setattr(hc, "TEMP_DIR", tmp_path)
     restore = tmp_path / "s.restore"
     out = tmp_path / "cracked_s.txt"
     restore.write_bytes(b"*\x03\x00/x\n\x10\nhashcat\n-a\n3\n--outfile\n" + str(out).encode() + b"\n--outfile-format\n2\nh.txt\n")

@@ -251,9 +251,14 @@ async function clearPotfile() {
     showConfirm(
         'This deletes the hashcat and John potfiles listed here. Hashcat and John will crack these hashes again from scratch.',
         async () => {
-            await bridge.clearPotfile();
+            const res = await bridge.clearPotfile();
             refreshPotfile();
-            showToast('Potfiles cleared.', 'success');
+            if (res === null) return;   // refused: the bridge showed why
+            if (res.failed && res.failed.length) {
+                showToast(`Could not delete ${res.failed.join('; ')}`, 'error', 8000);
+            } else {
+                showToast('Potfiles cleared.', 'success');
+            }
         },
         { title: 'Clear potfiles?', confirmLabel: 'Clear potfiles' },
     );

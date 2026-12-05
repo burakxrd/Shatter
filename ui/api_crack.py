@@ -470,6 +470,13 @@ class CrackMixin:
                 break  # nothing to checkpoint
             time.sleep(0.5)
 
+        # John keeps no position Shatter can resume (Sessions lists hashcat
+        # checkpoints only): ending the run would lose its progress.
+        if self._crack_manager.running_engine_name == "jtr":
+            return self._checkpoint_refused(
+                "Save & exit works with hashcat runs only; John's progress cannot be "
+                "resumed from Sessions. Use Pause to hold this run, or Stop to end it.")
+
         # A hashcat run without a session name runs with --restore-disable:
         # Save & exit would end it and keep nothing, so leave it running.
         # Only asked of a live process: before that the age may still describe

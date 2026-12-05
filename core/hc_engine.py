@@ -14,6 +14,28 @@ log = logging.getLogger(__name__)
 SESSIONS_DIR = TEMP_DIR / "sessions"
 SESSIONS_DIR.mkdir(exist_ok=True)
 
+
+def _inside_temp(path: str | Path) -> bool:
+    """True for a path in Shatter's temp folder (where its runs write)."""
+    try:
+        return Path(path).resolve().is_relative_to(TEMP_DIR.resolve())
+    except (OSError, ValueError):
+        return False
+
+
+def _into(folder: Path, value: str, fallback: str) -> str:
+    """A saved file path, kept if it is in temp/; otherwise its file name in
+    `folder` (a moved install, or a .restore from elsewhere). The name keeps
+    a queue step's _sN suffix."""
+    # Only an absolute path counts: hashcat runs in its own folder, so a
+    # relative one would land somewhere other than where Shatter reads.
+    if Path(value).is_absolute() and _inside_temp(value):
+        return str(Path(value).resolve())
+    name = re.split(r"[\\/]", value)[-1]
+    if name in ("", ".", ".."):
+        name = fallback
+    return str(folder / name)
+
 from core.engine_base import BaseEngine
 
 class HashcatEngine(BaseEngine):
@@ -79,6 +101,16 @@ class HashcatEngine(BaseEngine):
 
     def _checkpointed(self) -> bool:
         return getattr(self.process, "checkpoint_requested", False) is True
+
+    def _saved(self, rc: int, restore_file: Path | None) -> bool:
+        """Save & exit kept a position. A run that reached the end of its
+        keyspace first exits 0 or 1 and hashcat deletes its .restore: that
+        step finished, whatever the button said."""
+        if not self._checkpointed():
+            return False
+        if rc in (0, 1):
+            return restore_file is not None and restore_file.exists()
+        return True
 
     @property
     def is_running(self) -> bool:
@@ -158,12 +190,19 @@ class HashcatEngine(BaseEngine):
             args = Path(restore_file).read_bytes().split(b"\n")
         except OSError:
             return None
+        out = None
         for i, arg in enumerate(args):
             if arg == b"--outfile" and i + 1 < len(args):
-                return Path(args[i + 1].decode("utf-8", "replace"))
+                out = args[i + 1].decode("utf-8", "replace")
+                break
             if arg.startswith(b"--outfile="):
-                return Path(arg[len(b"--outfile="):].decode("utf-8", "replace"))
-        return None
+                out = arg[len(b"--outfile="):].decode("utf-8", "replace")
+                break
+        if out is None:
+            return None
+        # The file the resumed run writes (safe_restore_args moves one that
+        # is outside temp/ into it): nothing outside temp/ is read back.
+        return Path(_into(TEMP_DIR, out, f"cracked_{Path(restore_file).stem}.txt"))
 
     @staticmethod
     def read_plains(path: Path | None) -> list[str]:
@@ -516,14 +555,75 @@ class HashcatEngine(BaseEngine):
         return [line for line in stdout.splitlines()
                 if line.strip() and not line.startswith("Hashfile '")]
 
-    # Options in Shatter's hashcat argv that take a separate value.
-    _VALUE_OPTS = {
+    # Options in Shatter's hashcat argv that take a separate value; the one
+    # list core/sessions.py reads a saved argv with too.
+    _VALUE_OPTS = frozenset({
         "-m", "-a", "-d", "-w", "-r", "-s", "-l", "-1", "-2", "-3", "-4",
         "--session", "--outfile", "--outfile-format", "--potfile-path",
         "--restore-file-path", "--hwmon-temp-abort", "--limit", "--skip",
         "--custom-charset1", "--custom-charset2", "--custom-charset3",
-        "--custom-charset4", "--status-timer",
-    }
+        "--custom-charset4", "--status-timer", "--increment-min", "--increment-max",
+    })
+
+    # What a resumed .restore may pass on to hashcat: the options Shatter
+    # writes. A .restore can come from anyone (Browse), and hashcat would
+    # honour e.g. --debug-file or an --outfile into the home folder.
+    _RESTORE_VALUE_OK = frozenset({
+        "-m", "-a", "-d", "-w", "-r", "-s", "-l", "-1", "-2", "-3", "-4",
+        "--skip", "--limit", "--custom-charset1", "--custom-charset2",
+        "--custom-charset3", "--custom-charset4", "--increment-min", "--increment-max",
+        "--hwmon-temp-abort", "--outfile-format", "--outfile", "--potfile-path",
+    })
+    _RESTORE_FLAG_OK = frozenset({
+        "-O", "--optimized-kernel-enable", "--increment", "--potfile-disable",
+        "--self-test-disable", "--username",
+    })
+    _RESTORE_DROP_VALUE = frozenset({"--session", "--restore-file-path", "--status-timer"})
+    _RESTORE_DROP_FLAG = frozenset({"--restore", "--restore-position", "--status", "--restore-disable"})
+    _CHARSET_OPTS = frozenset({"-1", "-2", "-3", "-4", "--custom-charset1", "--custom-charset2",
+                               "--custom-charset3", "--custom-charset4"})
+
+    @classmethod
+    def safe_restore_args(cls, argv: list[str], session: str = "restored") -> list[str]:
+        """The arguments of a saved argv (program first) to run again, minus
+        the session ones Shatter sets itself. Raises ValueError for an option
+        Shatter does not write or a value that looks like an option. An
+        outfile or potfile outside Shatter's temp folder (a moved install, or
+        a file from elsewhere) is written in temp/ instead."""
+        out: list[str] = []
+        i = 1
+        while i < len(argv):
+            tok = argv[i]
+            i += 1
+            if tok.startswith("--") and "=" in tok:
+                key, value = tok.split("=", 1)
+            elif tok in cls._RESTORE_VALUE_OK or tok in cls._RESTORE_DROP_VALUE:
+                if i >= len(argv):
+                    raise ValueError(f"{tok} has no value.")
+                key, value = tok, argv[i]
+                i += 1
+            elif tok.startswith("-") and len(tok) > 1:
+                if tok in cls._RESTORE_DROP_FLAG:
+                    continue
+                if tok in cls._RESTORE_FLAG_OK:
+                    out.append(tok)
+                    continue
+                raise ValueError(f"the file asks hashcat for {tok}, which Shatter never writes.")
+            else:
+                out.append(tok)   # hash list, wordlist or mask
+                continue
+            if key in cls._RESTORE_DROP_VALUE:
+                continue
+            if key not in cls._RESTORE_VALUE_OK:
+                raise ValueError(f"the file asks hashcat for {key}, which Shatter never writes.")
+            if value.startswith("-") and key not in cls._CHARSET_OPTS:
+                raise ValueError(f"the value of {key} starts with '-'.")
+            if key == "--outfile":
+                value = _into(TEMP_DIR, value, f"cracked_{session}.txt")
+            elif key == "--potfile-path":
+                value = _into(SESSIONS_DIR, value, f"{session}.pot")
+            out += [key, value]
+        return out
 
     @staticmethod
     def restore_hash_file(restore_file: Path) -> Path | None:
@@ -603,14 +703,15 @@ class HashcatEngine(BaseEngine):
             self._last_session = None
             self._last_restore_file = None
 
+        saved = not stopped and self._saved(rc, restore_file)
         if stopped:
             self.last_outcome = "stopped"
-        elif self._checkpointed():
+        elif saved:
             self.last_outcome = "saved"
         elif rc in (0, 1):
             self.last_outcome = "finished" if rc == 0 else "exhausted"
         self._on_output(f"\n{'─' * 60}\n")
-        if msg := self._hashcat_exit_message(rc, stopped, self._checkpointed()):
+        if msg := self._hashcat_exit_message(rc, stopped, saved):
             self._on_output(msg)
         else:
             self._on_output("[+] Hashcat finished successfully.\n")
@@ -728,18 +829,13 @@ class HashcatEngine(BaseEngine):
 
         # hashcat 8's --restore only prints how to resume, then exits. Re-run
         # the saved argv instead and take just the position from the file.
-        drop_with_value = ("--session", "--restore-file-path")
-        drop = ("--restore", "--restore-position", "--status")
-        cmd = [str(self._get_hashcat_exe())]
-        args = iter(info["argv"][1:])
-        for arg in args:
-            if arg in drop_with_value:
-                next(args, None)
-            elif arg in drop or arg.startswith(
-                    ("--session=", "--restore-file-path=", "--status-timer")):
-                continue
-            else:
-                cmd.append(arg)
+        try:
+            kept = self.safe_restore_args(info["argv"], session_name)
+        except ValueError as e:
+            self._on_output(f"[!] Not resumed: {e}\n")
+            self._on_done()
+            return
+        cmd = [str(self._get_hashcat_exe()), *kept]
         cmd += [
             "--session", session_name,
             "--restore-position",
@@ -753,18 +849,18 @@ class HashcatEngine(BaseEngine):
 
         self.last_outcome = "failed"
         rc = self._run_hashcat(cmd, session_name, Path(restore_file_path))
+        saved = not self.process.stop_requested and self._saved(rc, Path(restore_file_path))
         if self.process.stop_requested:
             self.last_outcome = "stopped"
-        elif self._checkpointed():
+        elif saved:
             self.last_outcome = "saved"
         elif rc in (0, 1):
             self.last_outcome = "finished" if rc == 0 else "exhausted"
 
         self._on_output(f"\n{'─' * 60}\n")
-        if rc == 0:
+        if rc == 0 and not saved:
             self._on_output("[+] Restored session finished successfully.\n")
-        elif msg := self._hashcat_exit_message(
-                rc, self.process.stop_requested, self._checkpointed()):
+        elif msg := self._hashcat_exit_message(rc, self.process.stop_requested, saved):
             self._on_output(msg)
 
         self._on_done()
