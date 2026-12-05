@@ -76,6 +76,12 @@ let wordlistDownloading = null;   // the id being downloaded
 async function refreshWordlists() {
     const res = await bridge.listWordlists();
     if (!res) return;
+    // A reload mid-download: pick the running download back up.
+    if (res.downloading && !wordlistDownloading) {
+        wordlistDownloading = res.downloading;
+        document.getElementById('wl-status').textContent = 'Downloading…';
+        document.getElementById('wl-progress').classList.remove('hidden');
+    }
     const rows = res.lists.map((w) => {
         const row = document.createElement('div');
         row.className = 'wl-row';
@@ -140,9 +146,16 @@ async function cancelWordlistDownload() {
 }
 
 window.onWordlistProgress = function (id, pct) {
-    document.getElementById('wl-bar').style.width = `${pct}%`;
+    document.getElementById('wl-progress').classList.remove('hidden');
     const status = document.getElementById('wl-status');
-    if (!/Cancelling/.test(status.textContent)) status.textContent = `Downloading… ${pct}%`;
+    if (/Cancelling/.test(status.textContent)) return;
+    if (pct < 0) {   // the archive is unpacked after the download
+        document.getElementById('wl-bar').style.width = '100%';
+        status.textContent = 'Unpacking…';
+        return;
+    }
+    document.getElementById('wl-bar').style.width = `${pct}%`;
+    status.textContent = `Downloading… ${pct}%`;
 };
 
 window.onWordlistDone = function (id, ok, detail) {

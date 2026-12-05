@@ -90,8 +90,12 @@ class DownloadMixin:
     # ── Wordlists (SecLists) ──
 
     def list_wordlists(self) -> dict:
-        from core.wordlists import list_wordlists
-        return _ok({"lists": list_wordlists(APP_ROOT / "wordlists")})
+        from core.wordlists import list_wordlists, remove_partial
+        with self._dl_state():
+            busy = getattr(self, "_wordlist_id", None) if "wordlist" in self._downloading else None
+        if busy is None:
+            remove_partial(APP_ROOT / "wordlists")
+        return _ok({"lists": list_wordlists(APP_ROOT / "wordlists"), "downloading": busy})
 
     def download_wordlist(self, list_id: str) -> dict:
         """Download one wordlist in the background; one at a time.
@@ -103,8 +107,9 @@ class DownloadMixin:
             if "wordlist" in self._downloading:
                 return _err("A wordlist download is already in progress.")
             self._downloading.add("wordlist")
+            self._wordlist_id = list_id
             cancel = self._cancel_events.setdefault("wordlist", threading.Event())
-        cancel.clear()
+            cancel.clear()
         lid = json.dumps(list_id)
 
         def on_progress(downloaded, total):
@@ -114,7 +119,9 @@ class DownloadMixin:
         def _do():
             try:
                 import core.wordlists as wl
-                path = wl.download_wordlist(list_id, APP_ROOT / "wordlists", on_progress, cancel.is_set)
+                path = wl.download_wordlist(
+                    list_id, APP_ROOT / "wordlists", on_progress, cancel.is_set,
+                    on_extract=lambda: self._notify(f"onWordlistProgress({lid}, -1)"))
                 self._notify(f"onWordlistDone({lid}, true, {json.dumps(str(path))})")
             except InterruptedError:
                 self._notify(f"onWordlistDone({lid}, false, 'Download cancelled.')")
@@ -129,8 +136,9 @@ class DownloadMixin:
         return _ok({"status": "downloading"})
 
     def cancel_wordlist_download(self) -> dict:
-        self._dl_state()
-        self._cancel_events.setdefault("wordlist", threading.Event()).set()
+        with self._dl_state():
+            if "wordlist" in self._downloading:
+                self._cancel_events["wordlist"].set()
         return _ok()
 
     def cancel_download(self, tool: str | None = None) -> dict:

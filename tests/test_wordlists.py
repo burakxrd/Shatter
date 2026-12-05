@@ -39,8 +39,9 @@ def _tar_gz(members: dict[str, bytes], symlink: str | None = None) -> bytes:
     return buf.getvalue()
 
 
-def _pin(monkeypatch, list_id, payload):
-    entry = dict(wl.CATALOG[list_id], sha256=hashlib.sha256(payload).hexdigest())
+def _pin(monkeypatch, list_id, payload, final=None):
+    entry = dict(wl.CATALOG[list_id], sha256=hashlib.sha256(payload).hexdigest(),
+                 final_bytes=len(final if final is not None else payload))
     monkeypatch.setitem(wl.CATALOG, list_id, entry)
 
 
@@ -63,8 +64,8 @@ def test_checksum_mismatch_keeps_nothing(tmp_path, monkeypatch):
 
 
 def test_rockyou_member_is_streamed_out_under_a_fixed_name(tmp_path, monkeypatch):
-    payload = _tar_gz({"rockyou.txt": b"iloveyou\nprincess\n", "../evil.txt": b"x"})
-    _pin(monkeypatch, "rockyou", payload)
+    payload = _tar_gz({"../evil.txt": b"x", "./rockyou.txt": b"iloveyou\nprincess\n"})
+    _pin(monkeypatch, "rockyou", payload, final=b"iloveyou\nprincess\n")
     monkeypatch.setattr(wl, "_download_file", _fake_download(payload))
     p = wl.download_wordlist("rockyou", tmp_path)
     assert p == tmp_path / "rockyou.txt" and p.read_bytes() == b"iloveyou\nprincess\n"
@@ -89,10 +90,22 @@ def test_cancel_and_unknown_id(tmp_path, monkeypatch):
         wl.download_wordlist("nope", tmp_path)
 
 
-def test_list_marks_installed(tmp_path):
+def test_missing_member_is_explained(tmp_path, monkeypatch):
+    payload = _tar_gz({"other.txt": b"x"})
+    _pin(monkeypatch, "rockyou", payload)
+    monkeypatch.setattr(wl, "_download_file", _fake_download(payload))
+    with pytest.raises(ValueError, match="has no rockyou.txt"):
+        wl.download_wordlist("rockyou", tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_list_marks_installed_only_at_the_verified_size(tmp_path, monkeypatch):
+    monkeypatch.setitem(wl.CATALOG, "rockyou", dict(wl.CATALOG["rockyou"], final_bytes=1))
     (tmp_path / "rockyou.txt").write_text("x")
+    (tmp_path / "darkweb2017_top-10000.txt").write_text("")   # truncated
     rows = {r["id"]: r for r in wl.list_wordlists(tmp_path)}
     assert rows["rockyou"]["path"] == str(tmp_path / "rockyou.txt")
+    assert rows["darkweb-10k"]["path"] is None
     assert rows["xato-1m"]["path"] is None
     assert set(rows) == set(wl.CATALOG)
 
@@ -100,3 +113,10 @@ def test_list_marks_installed(tmp_path):
 def test_every_pin_is_a_sha256():
     for e in wl.CATALOG.values():
         assert len(e["sha256"]) == 64 and int(e["sha256"], 16) >= 0
+
+
+def test_remove_partial(tmp_path):
+    (tmp_path / "rockyou.txt.tar.gz.part").write_text("x")
+    (tmp_path / "keep.txt").write_text("x")
+    wl.remove_partial(tmp_path)
+    assert [p.name for p in tmp_path.iterdir()] == ["keep.txt"]
