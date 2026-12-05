@@ -120,3 +120,19 @@ def test_remove_partial(tmp_path):
     (tmp_path / "keep.txt").write_text("x")
     wl.remove_partial(tmp_path)
     assert [p.name for p in tmp_path.iterdir()] == ["keep.txt"]
+
+
+def test_listing_keeps_the_part_of_a_running_download(tmp_path, monkeypatch):
+    import ui.api_download as apid
+    monkeypatch.setattr(apid, "APP_ROOT", tmp_path)
+    (tmp_path / "wordlists").mkdir()
+    part = tmp_path / "wordlists" / "rockyou.txt.tar.gz.part"
+    part.write_text("x")
+    api = apid.DownloadMixin()
+    api._downloading.add("wordlist")
+    api._wordlist_id = "rockyou"
+    assert api.list_wordlists()["data"]["downloading"] == "rockyou"
+    assert part.exists()
+    api._downloading.discard("wordlist")
+    assert api.list_wordlists()["data"]["downloading"] is None
+    assert not part.exists()

@@ -91,10 +91,12 @@ class DownloadMixin:
 
     def list_wordlists(self) -> dict:
         from core.wordlists import list_wordlists, remove_partial
+        # Under the lock: a download starting now marks itself busy first,
+        # so its .part file is never taken for a leftover.
         with self._dl_state():
             busy = getattr(self, "_wordlist_id", None) if "wordlist" in self._downloading else None
-        if busy is None:
-            remove_partial(APP_ROOT / "wordlists")
+            if busy is None:
+                remove_partial(APP_ROOT / "wordlists")
         return _ok({"lists": list_wordlists(APP_ROOT / "wordlists"), "downloading": busy})
 
     def download_wordlist(self, list_id: str) -> dict:
