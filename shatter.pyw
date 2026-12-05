@@ -65,6 +65,16 @@ def main() -> None:
     setup_logging(debug="--debug" in sys.argv)
     log.info("Shatter starting…")
 
+    # Drop week-old files of finished runs (their hashes and cracked
+    # passwords) that no saved session needs; skipped if another Shatter runs.
+    try:
+        from core import TEMP_DIR
+        from core.hc_engine import SESSIONS_DIR
+        from core.scratch import prune_scratch
+        prune_scratch(TEMP_DIR, SESSIONS_DIR)
+    except Exception:
+        log.exception("Could not prune temp/")
+
     # API Bridge
     api = Api()
 

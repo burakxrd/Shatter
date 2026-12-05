@@ -23,10 +23,11 @@ log = logging.getLogger(__name__)
 #  Common search locations (Windows-focused)
 # ──────────────────────────────────────────────
 
+# Only folders other accounts cannot write: any local user may create
+# C:\hashcat or C:\Tools, and a planted hashcat.exe there would run as
+# whoever starts Shatter. Such installs are picked once with Browse.
 _HASHCAT_SEARCH = [
     APP_ROOT / "hashcat",
-    Path("C:/hashcat"),
-    Path("C:/Tools/hashcat"),
     Path("C:/Program Files/hashcat"),
     Path("C:/Program Files (x86)/hashcat"),
 ]
@@ -34,8 +35,6 @@ _HASHCAT_SEARCH = [
 _JTR_SEARCH = [
     APP_ROOT / "johntheripper" / "run",
     APP_ROOT / "john" / "run",
-    Path("C:/john/run"),
-    Path("C:/Tools/john/run"),
     Path("C:/Program Files/john/run"),
     Path("C:/Program Files (x86)/john/run"),
 ]
