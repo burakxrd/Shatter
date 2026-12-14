@@ -206,3 +206,15 @@ def test_log_file_debug_lines_only_with_debug(tmp_path, monkeypatch, debug, kept
             h.close()
         root.handlers = saved_handlers
         root.setLevel(saved_level)
+
+
+# ── 72: a *2john Perl script without Perl says that Perl is missing ──
+
+def test_missing_perl_is_named(tmp_path, monkeypatch):
+    import shutil
+    from core import extractor
+    (tmp_path / "7z2john.pl").write_text("#!/usr/bin/perl\n")
+    real_which = shutil.which
+    monkeypatch.setattr(shutil, "which", lambda n, *a, **k: None if n == "perl" else real_which(n, *a, **k))
+    with pytest.raises(FileNotFoundError, match="Perl"):
+        extractor.resolve_tool(tmp_path, "7z2john", ".pl")
