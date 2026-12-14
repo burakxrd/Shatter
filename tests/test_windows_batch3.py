@@ -161,3 +161,21 @@ def test_key_checkpoint_before_the_restore_file_is_sent(tmp_path):
     api, mgr = _checkpoint_api(tmp_path, by_signal=False, restore_exists=False)
     api.checkpoint_crack()
     mgr.checkpoint.assert_called_once()
+
+
+# ── 65: Office and PDF hashes get the mode of their version ──
+
+@pytest.mark.parametrize("version, mode", [("2007", "9400"), ("2010", "9500"), ("2013", "9600")])
+def test_office_mode_follows_the_version(version, mode):
+    from core.detector import detect_hash_type, extract_m_value
+    h = f"$office$*{version}*100000*256*16*f92a7063d65515970c98514525ef0f79*ae0aed5b47*6a38b77c60"
+    assert extract_m_value(detect_hash_type(h)) == mode
+
+
+@pytest.mark.parametrize("head, mode", [("1*2*40", "10400"), ("2*3*128", "10500"),
+                                        ("4*4*128", "10500"), ("5*5*256", "10600"),
+                                        ("5*6*256", "10700")])
+def test_pdf_mode_follows_the_revision(head, mode):
+    from core.detector import detect_hash_type, extract_m_value
+    h = f"$pdf${head}*-1028*1*16*c015cff8dbf99345ac91c84a45667784*32*1f300cd939dd5cf0920c787f12d16be2"
+    assert extract_m_value(detect_hash_type(h)) == mode
