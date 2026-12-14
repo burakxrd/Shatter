@@ -221,7 +221,8 @@ def session_files(name: str) -> list[Path]:
     """The files of a checkpoint that Delete removes (never results)."""
     folder = hc_engine.SESSIONS_DIR
     files = [folder / f"{name}.restore", folder / f"{name}{_QUEUE_SUFFIX}",
-             hc_engine.TEMP_DIR / f"target_{name}.txt"]
+             hc_engine.TEMP_DIR / f"target_{name}.txt",
+             hc_engine.TEMP_DIR / f"show_{name}.txt"]   # the "hashcat --show" list
     queue = folder / f"{name}{_QUEUE_SUFFIX}"
     try:
         pot = QueueFile.load(queue).potfile if queue.is_file() else None
