@@ -210,11 +210,13 @@ function renderPotfileRows() {
     const tbody = document.getElementById('potfile-tbody');
     const q = document.getElementById('potfile-filter').value.trim().toLowerCase();
     const n = potfileEntries.length;
-    document.getElementById('potfile-count').textContent = n ? String(n) : '';
     document.getElementById('potfile-empty-state').classList.toggle('hidden', n > 0);
     const shown = q
         ? potfileEntries.filter((e) => e.hash.toLowerCase().includes(q) || String(e.password).toLowerCase().includes(q))
         : potfileEntries;
+    // While filtering: how many match, out of how many.
+    document.getElementById('potfile-count').textContent =
+        !n ? '' : q ? `${shown.length} / ${n}` : String(n);
     const rows = shown.slice(0, POTFILE_RENDER_LIMIT).map(potfileRow);
     if (n && !shown.length) {
         const tr = document.createElement('tr');

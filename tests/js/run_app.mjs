@@ -997,6 +997,11 @@ const scenarios = {
         byId('potfile-filter').value = 'bet';
         sandbox.renderPotfileRows();
         assert(byId('potfile-tbody').children.length === 1, `${byId('potfile-tbody').children.length} rows`);
+        // While filtering the count says how many match, out of how many.
+        assert(byId('potfile-count').textContent === '1 / 2', byId('potfile-count').textContent);
+        byId('potfile-filter').value = 'zzz';
+        sandbox.renderPotfileRows();
+        assert(byId('potfile-count').textContent === '0 / 2', byId('potfile-count').textContent);
     },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {
