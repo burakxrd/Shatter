@@ -78,6 +78,11 @@ def _h_version(s, m):
 def _h_device(s, m):
     if "skipped" in s.lower():
         return None
+    if not (m.group(4) or m.group(5)):
+        # A device line always has memory or compute units. Without them it is
+        # a backend message in the same form, e.g. on Windows
+        # "* Device #1: CUDA SDK Toolkit not installed or incorrectly installed."
+        return {"type": "info", "data": {"message": f"Device #{m.group(1)}: {m.group(2).strip()}"}}
     return {"type": "device_info", "data": {
         "id": m.group(1),
         "name": m.group(2).strip().rstrip(","),

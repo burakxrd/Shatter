@@ -97,3 +97,20 @@ def test_john_crack_line_still_parsed():
     ev = parse_jtr_line("secret123        (enc.zip/note.txt)\n")
     assert ev["type"] == "hash_cracked"
     assert ev["data"] == {"hash": "enc.zip/note.txt", "password": "secret123"}
+
+
+# ── 62: hashcat's CUDA SDK warning is not a device ──
+
+def test_cuda_sdk_warning_is_not_a_device():
+    from core.hc_event_parser import parse_hc_line
+    ev = parse_hc_line("* Device #1: CUDA SDK Toolkit not installed or incorrectly installed.\n")
+    assert not ev or ev.get("type") != "device_info"
+
+
+def test_real_device_lines_still_parsed():
+    from core.hc_event_parser import parse_hc_line
+    ev = parse_hc_line("* Device #01: NVIDIA GeForce RTX 5060 Laptop GPU, "
+                       "8000/8123 MB (2030 MB allocatable), 26MCU\n")
+    assert ev["type"] == "device_info"
+    assert ev["data"]["name"] == "NVIDIA GeForce RTX 5060 Laptop GPU"
+    assert ev["data"]["memory_total"] == "8123"
