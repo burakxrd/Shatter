@@ -114,3 +114,50 @@ def test_real_device_lines_still_parsed():
     assert ev["type"] == "device_info"
     assert ev["data"]["name"] == "NVIDIA GeForce RTX 5060 Laptop GPU"
     assert ev["data"]["memory_total"] == "8123"
+
+
+# ── 63: Save & exit by signal before hashcat wrote its .restore ──
+
+def _checkpoint_api(tmp_path, *, by_signal, restore_exists):
+    from unittest.mock import MagicMock
+    from ui.api_crack import CrackMixin
+
+    class Api(CrackMixin):
+        def __init__(self, mgr):
+            self._crack_manager = mgr
+            self.emitted = []
+
+        def _emit_event(self, ev):
+            self.emitted.append(ev)
+
+    restore = tmp_path / "job.restore"
+    if restore_exists:
+        restore.write_bytes(b"x")
+    mgr = MagicMock()
+    mgr.active_process_alive = True
+    mgr.running_engine_name = "hashcat"
+    mgr.checkpoint_age.return_value = None
+    mgr.checkpoint_by_signal = by_signal
+    mgr.last_session_info = ("job", str(restore))
+    return Api(mgr), mgr
+
+
+def test_signal_checkpoint_before_the_restore_file_is_refused(tmp_path):
+    api, mgr = _checkpoint_api(tmp_path, by_signal=True, restore_exists=False)
+    res = api.checkpoint_crack()
+    assert res["data"]["requested"] is False
+    assert "Nothing to save yet" in res["data"]["reason"]
+    mgr.checkpoint.assert_not_called()
+
+
+def test_signal_checkpoint_after_the_restore_file_is_sent(tmp_path):
+    api, mgr = _checkpoint_api(tmp_path, by_signal=True, restore_exists=True)
+    api.checkpoint_crack()
+    mgr.checkpoint.assert_called_once()
+
+
+def test_key_checkpoint_before_the_restore_file_is_sent(tmp_path):
+    # The [c] key makes hashcat save at its next restore point: nothing is lost.
+    api, mgr = _checkpoint_api(tmp_path, by_signal=False, restore_exists=False)
+    api.checkpoint_crack()
+    mgr.checkpoint.assert_called_once()

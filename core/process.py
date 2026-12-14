@@ -102,6 +102,13 @@ class ManagedProcess:
         with self._proc_lock:
             return self._stop_requested
 
+    @property
+    def checkpoint_by_key(self) -> bool:
+        """True when Save & exit presses hashcat's [c] key (a key pty, POSIX);
+        False when it can only send the signal (Windows, unnamed runs)."""
+        with self._proc_lock:
+            return self._key_fd is not None
+
     def _current_proc(self) -> subprocess.Popen | None:
         with self._proc_lock:
             return self._active_proc

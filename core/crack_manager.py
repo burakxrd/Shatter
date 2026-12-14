@@ -370,6 +370,13 @@ class CrackManager:
         return self._starting
 
     @property
+    def checkpoint_by_signal(self) -> bool:
+        """True when Save & exit on the running hashcat can only send the
+        signal: hashcat then keeps only a position it has already written."""
+        return (self._active_engine is self.hc_engine
+                and not self.hc_engine.process.checkpoint_by_key)
+
+    @property
     def active_process_alive(self) -> bool:
         """True while the active engine's process exists and has not exited."""
         return self._active_engine.is_running
