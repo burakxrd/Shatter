@@ -106,7 +106,7 @@ def verify_download(path: Path, asset: dict, actual: str | None = None) -> None:
         path.unlink(missing_ok=True)
         raise ValueError(
             f"{path.name} does not match its pinned checksum "
-            f"(expected {expected[:12]}..., got {actual[:12]}...). The download "
+            f"(SHA-256 expected {expected}, got {actual}). The download "
             "was deleted; try again."
         )
     log.info("%s: SHA-256 matches the published checksum.", path.name)

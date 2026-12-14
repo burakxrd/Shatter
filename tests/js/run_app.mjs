@@ -179,6 +179,24 @@ const scenarios = {
         assert(sandbox.jtrAvailable() === true, 'John still counted as missing after its download');
         assert(byId('tool-banner').classList.contains('hidden'), 'missing-tools banner still shown');
     },
+    // A saved tool folder that no longer holds the tool: Settings says so
+    // and offers Download, not Reinstall (ROADMAP 13 and 18).
+    async stale_tool_path_is_flagged() {
+        let ok = false;
+        api.set_tool_paths = async (hc, jtr) => ({ success: true, error: null, data: {
+            hc_path: '/app/hashcat/hashcat-8.1.0', jtr_path: '', hashcat_available: ok, jtr_available: false } });
+        api.get_devices = async () => ({ success: true, error: null, data: [] });
+        await sandbox.applyToolPaths();
+        await frame();
+        const label = () => byId('btn-dl-hashcat').innerHTML;
+        assert(/Download/.test(label()) && !/Reinstall/.test(label()), `label: ${label()}`);
+        assert(!byId('path-note-hashcat').classList.contains('hidden'), 'no note for the missing tool');
+        ok = true;
+        await sandbox.applyToolPaths();
+        await frame();
+        assert(/Reinstall/.test(label()), `label once found: ${label()}`);
+        assert(byId('path-note-hashcat').classList.contains('hidden'), 'note kept once found');
+    },
     // The backend refuses a second download while one is running. The button
     // must come back instead of spinning forever (Windows test, step 2).
     async refused_download_resets_button() {
@@ -618,6 +636,18 @@ const scenarios = {
         assert(copied === 'hashcat a\nhashcat b', JSON.stringify(copied));
         assert(toasts.some(([m]) => /copied/i.test(m)), JSON.stringify(toasts));
     },
+    // Copy right after a settings change copies the new command, not the
+    // one the delayed preview has not replaced yet (ROADMAP 12).
+    async command_copy_is_current() {
+        let copied, current = 'hashcat old';
+        sandbox.navigator.clipboard.writeText = async (t) => { copied = t; };
+        api.preview_command = async () => ({ success: true, error: null, data: { engine: 'hashcat',
+            error: null, notes: [], commands: [{ label: '', argv: [], text: current, parts: [] }] } });
+        await sandbox.refreshCommand();
+        current = 'hashcat new';   // a setting changed; the preview has not refreshed yet
+        await sandbox.copyCommand();
+        assert(copied === 'hashcat new', JSON.stringify(copied));
+    },
     async command_hidden_skips_preview() {
         let calls = 0;
         api.preview_command = async () => { calls++; return { success: true, error: null,
@@ -997,6 +1027,11 @@ const scenarios = {
         byId('potfile-filter').value = 'bet';
         sandbox.renderPotfileRows();
         assert(byId('potfile-tbody').children.length === 1, `${byId('potfile-tbody').children.length} rows`);
+        // While filtering the count says how many match, out of how many.
+        assert(byId('potfile-count').textContent === '1 / 2', byId('potfile-count').textContent);
+        byId('potfile-filter').value = 'zzz';
+        sandbox.renderPotfileRows();
+        assert(byId('potfile-count').textContent === '0 / 2', byId('potfile-count').textContent);
     },
     // Stop gives visible feedback even with the event log closed.
     async stop_shows_toast() {

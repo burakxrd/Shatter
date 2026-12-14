@@ -20,6 +20,13 @@ async function applyToolPaths() {
     updateEngineUI();
     document.getElementById('set-hc-path').value = res.hc_path || '';
     document.getElementById('set-jtr-path').value = res.jtr_path || '';
+    // A saved folder that no longer holds the tool stays (a download may go
+    // into it), but Settings says so and offers Download, not Reinstall.
+    for (const [tool, path, ok] of [['hashcat', res.hc_path, store.hcAvailable],
+                                    ['jtr', res.jtr_path, store.jtrAvailable]]) {
+        document.getElementById(`path-note-${tool}`).classList.toggle('hidden', !(path && !ok));
+        await setToolButtonLabel(tool, path, ok);
+    }
     store.save();
 }
 
@@ -64,15 +71,16 @@ async function downloadTool(tool) {
 
 let _toolInstallDirs = null;
 
-/** Download, Reinstall (Shatter's own copy) or Download portable copy (a
- *  system install, e.g. /usr/bin: the download goes beside it). */
-async function setToolButtonLabel(tool, path) {
+/** Download (no tool, or none found at the saved path), Reinstall (Shatter's
+ *  own copy) or Download portable copy (a system install, e.g. /usr/bin: the
+ *  download goes beside it). */
+async function setToolButtonLabel(tool, path, available = true) {
     const btn = document.getElementById(`btn-dl-${tool}`);
     if (!btn) return;
     if (!_toolInstallDirs) _toolInstallDirs = await bridge.toolInstallDirs();   // null: ask again next time
     const own = _toolInstallDirs && _toolInstallDirs[tool];
     const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-    const label = !path ? 'Download'
+    const label = !path || !available ? 'Download'
         : own && (norm(path) + '/').startsWith(norm(own) + '/') ? 'Reinstall' : 'Download portable copy';
     // label is one of three fixed strings.
     btn.innerHTML = `<svg><use href="#i-download"/></svg>${label}`;
@@ -210,11 +218,13 @@ function renderPotfileRows() {
     const tbody = document.getElementById('potfile-tbody');
     const q = document.getElementById('potfile-filter').value.trim().toLowerCase();
     const n = potfileEntries.length;
-    document.getElementById('potfile-count').textContent = n ? String(n) : '';
     document.getElementById('potfile-empty-state').classList.toggle('hidden', n > 0);
     const shown = q
         ? potfileEntries.filter((e) => e.hash.toLowerCase().includes(q) || String(e.password).toLowerCase().includes(q))
         : potfileEntries;
+    // While filtering: how many match, out of how many.
+    document.getElementById('potfile-count').textContent =
+        !n ? '' : q ? `${shown.length} / ${n}` : String(n);
     const rows = shown.slice(0, POTFILE_RENDER_LIMIT).map(potfileRow);
     if (n && !shown.length) {
         const tr = document.createElement('tr');

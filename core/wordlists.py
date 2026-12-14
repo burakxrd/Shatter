@@ -123,8 +123,8 @@ def download_wordlist(
         digest = _download_file(url, download, on_progress, is_cancelled)
         if digest != entry["sha256"]:
             raise ValueError(
-                f"{entry['name']} does not match its recorded checksum (expected "
-                f"{entry['sha256'][:12]}..., got {digest[:12]}...). The download was deleted; try again.")
+                f"{entry['name']} does not match its recorded checksum (SHA-256 expected "
+                f"{entry['sha256']}, got {digest}). The download was deleted; try again.")
         if "archive_member" in entry:
             if on_extract:
                 on_extract()
