@@ -11,6 +11,7 @@ from core.attack_queue import (STEP_KEYS, QueueFile, default_session_name,
 from core.hc_engine import HashcatEngine
 from core.hashlist import JOHN_LABEL, HashList, load_hashlist
 from core.jtr_engine import JtrEngine
+from core.john_formats import john_format_for
 from core.jtr_event_parser import parse_jtr_line
 from core.results import ResultCollector, ResultRow
 
@@ -443,7 +444,12 @@ class CrackManager:
         self.hc_engine.forget_session()
         self.hc_engine.last_outfile = None
 
-        mode = settings.get("jtr_format") if engine_choice == "jtr" else m_value
+        if engine_choice == "jtr":
+            mode, note = john_format_for(settings, m_value)
+            if note:
+                on_output(f"[*] {note}\n")
+        else:
+            mode = m_value
 
         # 1. The list and its collector; callbacks watch the output for rows.
         try:

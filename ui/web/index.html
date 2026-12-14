@@ -121,6 +121,10 @@
                         </div>
                         <div id="mode-candidates" class="mode-candidates hidden" role="group" aria-label="Hash types with this format"></div>
                         <p id="engine-note" class="engine-note hidden"></p>
+                        <p id="engine-suggest" class="engine-note engine-suggest hidden">
+                            <span>Hashcat cracks this hash type on the GPU, usually much faster than John.</span>
+                            <button type="button" class="btn btn-sm btn-ghost" onclick="useHashcatEngine()">Use Hashcat</button>
+                        </p>
                     </div>
 
                     <!-- Attack profiles -->

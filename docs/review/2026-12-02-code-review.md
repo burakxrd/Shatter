@@ -357,10 +357,14 @@ potfiles, sessions and tool folders were backed up first and restored after.
     split (property of the hash)"; the crack-line rule read it as
     `password (account)`, so the run ended with that sentence as the
     password and a results row. "Note: " lines are info.
-67. **Open: John does not get the detected format.** Detection says raw MD5,
-    but a John run is started without `--format`, so John guesses (LM for
-    32 hex digits) and finds nothing. Not fixed: the hashcat mode to John
-    format mapping needs a table of its own.
+67. **John did not get the detected format.** Detection says raw MD5,
+    but a John run was started without `--format`, so John guessed (LM for
+    32 hex digits) and found nothing. Fixed after the batch (2026-12-14,
+    `fix/john-format`): `core/john_formats.py` maps the detected mode to
+    John's name (each checked against `john --list=formats`, the raw ones by
+    cracking a sample); a Format the user sets wins, and an unknown mode is
+    left to John with a note. The page suggests hashcat when John is chosen
+    by hand for a hash hashcat knows.
 68. **Stop and Pause did not reach John's worker.** John's Windows build is a
     launcher chain: `john.exe` starts a process that starts
     `john-avx2-omp.exe` and exits. Stop killed `john.exe` only, so the worker

@@ -145,7 +145,10 @@ the fixes in review findings 62–72. Open, not fixed:
 
 15. **John does not get the detected format** (finding 67). A John run has
     no `--format`, so John guesses (LM for 32 hex digits) and misses. Map the
-    detected hashcat mode to a John format.
+    detected hashcat mode to a John format. Done 2026-12-14: a John run without
+    a Format gets the John name of the detected hashcat mode
+    (`core/john_formats.py`), and the log says so; with John chosen by hand
+    for a hash hashcat knows, the page suggests hashcat ("Use Hashcat").
 16. **Potfile Copy and count** (step 46). Copy per row gives the password
     only, the checklist expected `hash:password`; the count ignores the
     filter. Decide which is wanted.

@@ -458,6 +458,28 @@ const scenarios = {
         assert(byId('profiles-grid').children[1].children[2].textContent === '—', 'card repeats the note');
         assert(/speed/.test(byId('profiles-note').textContent), 'no hint in the note');
     },
+    // John forced on a hash hashcat knows: suggest hashcat, one click away.
+    async john_suggests_hashcat() {
+        vm.runInContext("store.hcAvailable = true; store.jtrAvailable = true; "
+            + "store.engine = 'jtr'; store.engineHint = null", sandbox);
+        byId('hash-mode').value = '0';
+        sandbox.updateEngineUI();
+        assert(!byId('engine-suggest').classList.contains('hidden'), 'no hashcat suggestion');
+        sandbox.useHashcatEngine();
+        assert(vm.runInContext('store.engine', sandbox) === 'hashcat', 'engine not switched');
+        assert(byId('engine-suggest').classList.contains('hidden'), 'suggestion still shown');
+        // Not for a *2john hash, nor without hashcat, nor with no known mode.
+        vm.runInContext("store.engine = 'jtr'; store.engineHint = 'jtr'", sandbox);
+        sandbox.updateEngineUI();
+        assert(byId('engine-suggest').classList.contains('hidden'), 'shown for *2john output');
+        vm.runInContext("store.engineHint = null; store.hcAvailable = false", sandbox);
+        sandbox.updateEngineUI();
+        assert(byId('engine-suggest').classList.contains('hidden'), 'shown without hashcat');
+        vm.runInContext("store.hcAvailable = true", sandbox);
+        byId('hash-mode').value = '';
+        sandbox.updateEngineUI();
+        assert(byId('engine-suggest').classList.contains('hidden'), 'shown with no mode');
+    },
     async profiles_need_hashcat() {
         setupProfiles({ hps: 1e9, total_phrase: 'x' });
         vm.runInContext("store.engine = 'jtr'", sandbox);

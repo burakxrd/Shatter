@@ -425,6 +425,11 @@ function updateEngineUI() {
     }
     note.textContent = text;
     note.classList.toggle('hidden', !text);
+    // John chosen by hand for a hash hashcat knows: hashcat is the faster
+    // engine. Not for *2john output, which John's own formats describe.
+    const mode = document.getElementById('hash-mode').value.trim();
+    document.getElementById('engine-suggest').classList.toggle('hidden',
+        !(store.engine === 'jtr' && hcAvailable() && mode && store.engineHint !== 'jtr'));
     updateToolBanner();
     scheduleEstimates();
 }
@@ -460,6 +465,13 @@ document.getElementById('engine-seg').addEventListener('click', (e) => {
     updateEngineUI();
     store.save();
 });
+
+/** The engine suggestion's button: switch to hashcat. */
+function useHashcatEngine() {
+    store.engine = 'hashcat';
+    updateEngineUI();
+    store.save();
+}
 
 radioGroupKeys('engine-seg');
 radioGroupKeys('usernames-seg');
