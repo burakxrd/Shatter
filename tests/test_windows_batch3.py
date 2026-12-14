@@ -48,6 +48,16 @@ def _kill_quietly(pid):
         pass
 
 
+def _status_becomes(pid, stopped, timeout=3):
+    """SIGSTOP and SIGCONT arrive asynchronously on POSIX: poll the status."""
+    end = time.time() + timeout
+    while True:
+        is_stopped = psutil.Process(pid).status() == psutil.STATUS_STOPPED
+        if is_stopped == stopped or time.time() >= end:
+            return is_stopped == stopped
+        time.sleep(0.05)
+
+
 def _wait_gone(pid, timeout=10):
     end = time.time() + timeout
     while time.time() < end:
@@ -81,9 +91,9 @@ def test_pause_suspends_the_workers_child():
     time.sleep(1.5)   # a run being paused is past its start-up
     try:
         assert mp.pause()
-        assert psutil.Process(worker).status() == psutil.STATUS_STOPPED
+        assert _status_becomes(worker, stopped=True)
         assert mp.resume()
-        assert psutil.Process(worker).status() != psutil.STATUS_STOPPED
+        assert _status_becomes(worker, stopped=False)
     finally:
         mp.stop()
         t.join(timeout=10)
@@ -140,9 +150,9 @@ def test_pause_suspends_a_worker_whose_parent_exited():
     t, worker = _start_launcher(mp)
     try:
         assert mp.pause()
-        assert psutil.Process(worker).status() == psutil.STATUS_STOPPED
+        assert _status_becomes(worker, stopped=True)
         assert mp.resume()
-        assert psutil.Process(worker).status() != psutil.STATUS_STOPPED
+        assert _status_becomes(worker, stopped=False)
     finally:
         mp.stop()
         t.join(timeout=10)
