@@ -82,3 +82,18 @@ def test_pause_suspends_the_workers_child():
         t.join(timeout=10)
         if psutil.pid_exists(worker):
             psutil.Process(worker).kill()
+
+
+# ── 66: John's "Note: ... (property of the hash)" is not a cracked password ──
+
+def test_john_note_line_is_not_a_crack():
+    from core.jtr_event_parser import parse_jtr_line
+    ev = parse_jtr_line("Note: Passwords longer than 7 split (property of the hash)\n")
+    assert not ev or ev.get("type") != "hash_cracked"
+
+
+def test_john_crack_line_still_parsed():
+    from core.jtr_event_parser import parse_jtr_line
+    ev = parse_jtr_line("secret123        (enc.zip/note.txt)\n")
+    assert ev["type"] == "hash_cracked"
+    assert ev["data"] == {"hash": "enc.zip/note.txt", "password": "secret123"}

@@ -83,6 +83,10 @@ def _h_nothing_left(s, m):
     return {"type": "info", "data": {"message": "Already cracked: every hash is in John's potfile. Open the Potfile view to see it."}}
 
 
+def _h_note(s, m):
+    return {"type": "info", "data": {"message": s.strip()}}
+
+
 def _h_nothing_loaded(s, m):
     return {"type": "error", "data": {"message": "John loaded no hashes: the format is not recognised. Set the Format field or check the hash."}}
 
@@ -102,6 +106,8 @@ _RULES: list[tuple] = [
     # ── "(see FAQ)" status lines: they end in "(...)" like a cracked line ──
     ("No password hashes left to crack",                               _h_nothing_left),
     ("No password hashes loaded",                                      _h_nothing_loaded),
+    # "Note: Passwords longer than 7 split (property of the hash)" (LM)
+    ("Note: ",                                                         _h_note),
 
     # ── JtR structured output ──
     (re.compile(r'^(\d+)g\s+(\d+:\d+:\d+:\d+)\s+DONE\s+(.*)'),        _h_status_done),
