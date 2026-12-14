@@ -10,6 +10,11 @@ import psutil
 
 log = logging.getLogger(__name__)
 
+# hashcat's [c]heckpoint key quits at the next restore point; if none comes
+# within this many seconds (a mask with a large amplifier), fall back to the
+# signal, which keeps the position hashcat last wrote (about once a minute).
+CHECKPOINT_KEY_GRACE_S = 20.0
+
 _CREATE_SUSPENDED = 0x00000004
 
 
