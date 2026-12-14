@@ -218,3 +218,10 @@ def test_missing_perl_is_named(tmp_path, monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda n, *a, **k: None if n == "perl" else real_which(n, *a, **k))
     with pytest.raises(FileNotFoundError, match="Perl"):
         extractor.resolve_tool(tmp_path, "7z2john", ".pl")
+
+
+# ── 64: hashcat's exit 2 names the temperature limit ──
+
+def test_abort_message_names_the_temperature_limit():
+    from core.hc_engine import HashcatEngine
+    assert "temperature" in HashcatEngine._hashcat_exit_message(2).lower()
