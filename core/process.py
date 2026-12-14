@@ -10,6 +10,50 @@ import psutil
 
 log = logging.getLogger(__name__)
 
+
+def _process_tree(pid: int) -> list[psutil.Process]:
+    """The process and every process it started, parent first.
+
+    John's Windows build is a launcher: john.exe starts the CPU build
+    (john-avx2-omp.exe) as a child and waits, so Stop, Pause and Resume
+    must reach the children too."""
+    try:
+        parent = psutil.Process(pid)
+        return [parent] + parent.children(recursive=True)
+    except psutil.Error:
+        return []
+
+
+def _suspend_tree(pid: int) -> None:
+    tree = _process_tree(pid)
+    if not tree:
+        raise psutil.NoSuchProcess(pid)
+    for p in tree:
+        try:
+            p.suspend()
+        except psutil.NoSuchProcess:
+            pass
+
+
+def _resume_tree(pid: int) -> None:
+    for p in reversed(_process_tree(pid)):
+        try:
+            p.resume()
+        except psutil.NoSuchProcess:
+            pass
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:
+    """Kill proc and the processes it started. The children are listed
+    before the parent dies: afterwards they can no longer be found by it."""
+    children = _process_tree(proc.pid)[1:]
+    proc.kill()
+    for child in children:
+        try:
+            child.kill()
+        except psutil.NoSuchProcess:
+            pass
+
 # hashcat's [c]heckpoint key quits at the next restore point; if none comes
 # within this many seconds (a mask with a large amplifier), fall back to the
 # signal, which keeps the position hashcat last wrote (about once a minute).
@@ -132,7 +176,7 @@ class ManagedProcess:
                     self._on_output = on_output
                     stored = True
                     if self._stop_requested:
-                        proc.kill()
+                        _kill_tree(proc)
                         log.info("Stop was requested before the process started; killed.")
 
             for line in proc.stdout:  # type: ignore[union-attr]
@@ -208,9 +252,9 @@ class ManagedProcess:
             return
         try:
             if self._paused:
-                psutil.Process(proc.pid).resume()
+                _resume_tree(proc.pid)
                 self._paused = False
-            proc.kill()
+            _kill_tree(proc)
             log.info("Process killed.")
         except Exception as e:
             log.warning("Failed to stop process: %s", e)
@@ -221,7 +265,7 @@ class ManagedProcess:
         if proc is None or proc.poll() is not None or self._paused:
             return False
         try:
-            psutil.Process(proc.pid).suspend()
+            _suspend_tree(proc.pid)
             self._paused = True
             log.info("Process paused.")
             return True
@@ -235,7 +279,7 @@ class ManagedProcess:
         if proc is None or proc.poll() is not None or not self._paused:
             return False
         try:
-            psutil.Process(proc.pid).resume()
+            _resume_tree(proc.pid)
             self._paused = False
             log.info("Process resumed.")
             return True
@@ -281,7 +325,7 @@ class ManagedProcess:
     def _resume_if_paused(self, proc: subprocess.Popen) -> None:
         if self._paused:
             try:
-                psutil.Process(proc.pid).resume()
+                _resume_tree(proc.pid)
             except Exception as e:
                 log.warning("Failed to resume before checkpoint: %s", e)
             self._paused = False
@@ -293,7 +337,7 @@ class ManagedProcess:
         except Exception as e:
             log.warning("Failed to checkpoint process: %s", e)
             try:
-                proc.kill()
+                _kill_tree(proc)
             except Exception:
                 pass
 
