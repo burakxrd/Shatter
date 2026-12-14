@@ -25,7 +25,7 @@ def setup_logging(*, debug: bool = False) -> None:
     Configure root logger with console + rotating file handlers.
 
     Args:
-        debug: If True, console also shows DEBUG level.
+        debug: If True, the console and the log file also get DEBUG lines.
     """
     root = logging.getLogger()
     root.setLevel(logging.DEBUG)
@@ -34,12 +34,15 @@ def setup_logging(*, debug: bool = False) -> None:
     if root.handlers:
         return
 
-    # ── File handler (full debug) ──
+    # ── File handler (info; full debug with --debug) ──
+    # Not DEBUG by default: name-that-hash logs every hash it is given (and
+    # its whole answer) at DEBUG on the root logger, which put the user's
+    # hashes in shatter.log on every keystroke.
     fh = RotatingFileHandler(
         LOG_FILE, maxBytes=MAX_BYTES, backupCount=BACKUP_COUNT,
         encoding="utf-8",
     )
-    fh.setLevel(logging.DEBUG)
+    fh.setLevel(logging.DEBUG if debug else logging.INFO)
     fh.setFormatter(logging.Formatter(FMT_FILE, datefmt="%Y-%m-%d %H:%M:%S"))
     root.addHandler(fh)
 

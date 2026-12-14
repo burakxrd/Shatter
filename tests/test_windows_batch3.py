@@ -179,3 +179,30 @@ def test_pdf_mode_follows_the_revision(head, mode):
     from core.detector import detect_hash_type, extract_m_value
     h = f"$pdf${head}*-1028*1*16*c015cff8dbf99345ac91c84a45667784*32*1f300cd939dd5cf0920c787f12d16be2"
     assert extract_m_value(detect_hash_type(h)) == mode
+
+
+# ── 69: the log file keeps libraries' debug lines (with hashes) out ──
+
+@pytest.mark.parametrize("debug, kept", [(False, False), (True, True)])
+def test_log_file_debug_lines_only_with_debug(tmp_path, monkeypatch, debug, kept):
+    import logging
+    from core import log_config
+    root = logging.getLogger()
+    saved_handlers, saved_level = root.handlers[:], root.level
+    root.handlers = []
+    monkeypatch.setattr(log_config, "LOG_FILE", tmp_path / "shatter.log")
+    try:
+        log_config.setup_logging(debug=debug)
+        # name-that-hash logs every hash it looks at on the root logger
+        logging.debug("5f4dcc3b5aa765d61d8327deb882cf99")
+        logging.getLogger("core.x").info("an info line")
+        for h in root.handlers:
+            h.flush()
+        text = (tmp_path / "shatter.log").read_text(encoding="utf-8")
+        assert ("5f4dcc3b5aa765d61d8327deb882cf99" in text) is kept
+        assert "an info line" in text
+    finally:
+        for h in root.handlers:
+            h.close()
+        root.handlers = saved_handlers
+        root.setLevel(saved_level)
