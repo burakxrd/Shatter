@@ -49,6 +49,14 @@ def _set_program_name() -> None:
         pass
 
 
+# The built app runs John's .py extractors with its own Python
+# (core/script_runner.py): handled before any GUI module is loaded.
+from core.script_runner import RUN_FLAG  # noqa: E402
+
+if sys.argv[1:2] == [RUN_FLAG]:
+    from core.script_runner import run_2john_script
+    sys.exit(run_2john_script(sys.argv[2:]))
+
 _use_host_gtk()
 _set_program_name()
 
