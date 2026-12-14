@@ -193,16 +193,30 @@ def check_tag() -> None:
             sys.exit(f"[!] Tag {tag} does not match pyproject.toml version {version()}.")
 
 
+def parse_args(argv: list[str]):
+    """Unknown arguments are an error, and --help builds nothing."""
+    import argparse
+    p = argparse.ArgumentParser(
+        prog="build.py", description="Build Shatter's one-folder app (dist/Shatter/).",
+        epilog="Every package gets a line in dist/SHA256SUMS.")
+    p.add_argument("--package", action="store_true",
+                   help="also pack it: Windows zip, or Linux tar.gz")
+    p.add_argument("--appimage", action="store_true",
+                   help="(Linux) also pack the tar.gz and an AppImage (needs appimagetool)")
+    return p.parse_args(argv)
+
+
 def main() -> None:
-    if "--appimage" in sys.argv and IS_WIN:
+    args = parse_args(sys.argv[1:])
+    if args.appimage and IS_WIN:
         sys.exit("[!] --appimage is for Linux builds.")
     check_tag()
     packages: list[Path] = []
     with keep_user_data():
         app_dir = build()
-        if "--package" in sys.argv or "--appimage" in sys.argv:
+        if args.package or args.appimage:
             packages.append(pack_zip(app_dir) if IS_WIN else pack_tar(app_dir))
-        if "--appimage" in sys.argv:
+        if args.appimage:
             packages.append(pack_appimage(app_dir))
     for p in packages:
         print(f"[+] {p.name}")
