@@ -40,6 +40,14 @@ def _start_parent(mp):
     return t, int(lines[0].strip())
 
 
+def _kill_quietly(pid):
+    """Test cleanup: the worker may end between a check and the kill."""
+    try:
+        psutil.Process(pid).kill()
+    except psutil.NoSuchProcess:
+        pass
+
+
 def _wait_gone(pid, timeout=10):
     end = time.time() + timeout
     while time.time() < end:
@@ -64,8 +72,7 @@ def test_stop_kills_the_workers_child():
         t.join(timeout=10)
         assert _wait_gone(worker), "Stop left the worker process running"
     finally:
-        if psutil.pid_exists(worker):
-            psutil.Process(worker).kill()
+        _kill_quietly(worker)
 
 
 def test_pause_suspends_the_workers_child():
@@ -80,8 +87,7 @@ def test_pause_suspends_the_workers_child():
     finally:
         mp.stop()
         t.join(timeout=10)
-        if psutil.pid_exists(worker):
-            psutil.Process(worker).kill()
+        _kill_quietly(worker)
 
 
 # John's launcher goes one step further: john.exe starts a process that
@@ -125,8 +131,7 @@ def test_stop_kills_a_worker_whose_parent_exited():
         t.join(timeout=10)
         assert _wait_gone(worker), "Stop left the orphaned worker running"
     finally:
-        if psutil.pid_exists(worker):
-            psutil.Process(worker).kill()
+        _kill_quietly(worker)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="job objects are Windows only")
@@ -141,8 +146,7 @@ def test_pause_suspends_a_worker_whose_parent_exited():
     finally:
         mp.stop()
         t.join(timeout=10)
-        if psutil.pid_exists(worker):
-            psutil.Process(worker).kill()
+        _kill_quietly(worker)
 
 
 # ── 66: John's "Note: ... (property of the hash)" is not a cracked password ──
