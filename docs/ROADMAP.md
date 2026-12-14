@@ -132,9 +132,11 @@ Open after the second batch (2026-12-04, not fixed):
     stopped restored queue is kept at its current step; a plain restore
     already kept its `.restore`. Deleting stays an explicit action.
 12. **Command panel: Copy right after a settings change can copy the old
-    command** (the preview refreshes after a short delay).
+    command** (the preview refreshes after a short delay). Done 2026-12-14:
+    Copy asks for the command of the form as it is.
 13. **Settings shows a saved tool path that no longer exists;** only the
-    banner says the tool is not set up.
+    banner says the tool is not set up. Done 2026-12-14: a note under the
+    path says the tool was not found there, and the button says Download.
 14. **Not checked by eye:** the Snap Layouts flyout and a real contrast
     theme (their preconditions were checked: native maximize button,
     forced-colors emulation).
@@ -151,13 +153,18 @@ the fixes in review findings 62–72. Open, not fixed:
     for a hash hashcat knows, the page suggests hashcat ("Use Hashcat").
 16. **Potfile Copy and count** (step 46). Copy per row gives the password
     only, the checklist expected `hash:password`; the count ignores the
-    filter. Decide which is wanted.
+    filter. Decide which is wanted. Done 2026-12-14: Copy stays the password
+    (what a row's Copy is for; Copy all and export give `hash:password`), and
+    the count reads "matches / entries" while filtering.
 17. **The built exe needs a system Python for `.py` *2john tools** (Office
     files), and `.7z` / `.pdf` need Perl on PATH. Bundle or explain in
     Settings.
-18. **A saved tool path to a deleted folder still shows "Reinstall".**
-19. **`build.py` ignores its arguments** (`--help` starts a build).
-20. **A checksum mismatch shows only 12 hex digits** of each SHA-256.
+18. **A saved tool path to a deleted folder still shows "Reinstall".** Done
+    2026-12-14, with item 13.
+19. **`build.py` ignores its arguments** (`--help` starts a build). Done
+    2026-12-14: argparse; unknown arguments are an error.
+20. **A checksum mismatch shows only 12 hex digits** of each SHA-256. Done
+    2026-12-14: both full values are shown.
 
 ---
 

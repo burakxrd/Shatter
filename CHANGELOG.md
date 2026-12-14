@@ -40,6 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Increment for masks** — mask and hybrid attacks can try the mask's shorter beginnings (lengths min–max)
 - **Windows test, third batch** — Stop, Pause and closing the window reach John's worker process (runs are held in a job object); Save & exit is refused until hashcat has saved a first position; Office and PDF hashes get their version's hashcat mode; John's "Note:" lines and the CUDA SDK warning are no longer read as a password or a device; a temperature abort says so; hashes no longer reach shatter.log; a finished tool download says it is unpacking; deleting a session removes its --show list; a missing Perl is named
 - **John gets the detected hash type** — a John run without a Format passes the detected type as `--format` (raw MD5 no longer loads as LM and finds nothing); choosing John by hand for a hash hashcat knows shows "Use Hashcat", the faster GPU engine
+- **Smaller fixes after the Windows test** — the potfile count reads "matches / entries" while filtering; Settings flags a saved tool folder that no longer holds the tool and offers Download; the command panel's Copy gives the current command even right after a change; a checksum mismatch shows both full SHA-256 values; `build.py --help` prints its usage instead of building
 - CI runs the tests on Windows as well
 
 ### Changed
