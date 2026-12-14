@@ -183,7 +183,7 @@ def test_real_device_lines_still_parsed():
 
 # ── 63: Save & exit by signal before hashcat wrote its .restore ──
 
-def _checkpoint_api(tmp_path, *, by_signal, restore_exists):
+def _checkpoint_api(tmp_path, *, by_signal, restore_exists, position_saved=None, queue=False):
     from unittest.mock import MagicMock
     from ui.api_crack import CrackMixin
 
@@ -201,8 +201,12 @@ def _checkpoint_api(tmp_path, *, by_signal, restore_exists):
     mgr = MagicMock()
     mgr.active_process_alive = True
     mgr.running_engine_name = "hashcat"
-    mgr.checkpoint_age.return_value = None
+    if position_saved is None:
+        position_saved = restore_exists
+    # checkpoint_age: seconds since hashcat saved a position, None before that.
+    mgr.checkpoint_age.return_value = 5.0 if position_saved else None
     mgr.checkpoint_by_signal = by_signal
+    mgr.queue_active = queue
     mgr.last_session_info = ("job", str(restore))
     return Api(mgr), mgr
 
@@ -217,6 +221,23 @@ def test_signal_checkpoint_before_the_restore_file_is_refused(tmp_path):
 
 def test_signal_checkpoint_after_the_restore_file_is_sent(tmp_path):
     api, mgr = _checkpoint_api(tmp_path, by_signal=True, restore_exists=True)
+    api.checkpoint_crack()
+    mgr.checkpoint.assert_called_once()
+
+
+def test_signal_checkpoint_before_a_saved_position_is_refused(tmp_path):
+    # hashcat may write its first .restore before it has finished a word
+    # (words_cur 0): the signal would keep position 0.
+    api, mgr = _checkpoint_api(tmp_path, by_signal=True, restore_exists=True,
+                               position_saved=False)
+    res = api.checkpoint_crack()
+    assert res["data"]["requested"] is False
+    mgr.checkpoint.assert_not_called()
+
+
+def test_signal_checkpoint_in_a_queue_is_sent(tmp_path):
+    # A queue saves its step: on Restore a step without a .restore starts over.
+    api, mgr = _checkpoint_api(tmp_path, by_signal=True, restore_exists=False, queue=True)
     api.checkpoint_crack()
     mgr.checkpoint.assert_called_once()
 
@@ -311,3 +332,43 @@ def test_stopped_john_run_says_stopped(tmp_path, monkeypatch):
     eng.run_crack("abc", None, {})
     text = "".join(out)
     assert "stopped" in text.lower() and "exited with code" not in text
+
+
+# ── Review of PR #25: a closed job is never queried, a failed pause is undone ──
+
+@pytest.mark.skipif(sys.platform != "win32", reason="job objects are Windows only")
+def test_closed_job_does_not_reach_the_kernel():
+    # A NULL job handle means "the calling process's job": pids() on a closed
+    # job would list Shatter itself, and Pause would suspend it.
+    from unittest.mock import MagicMock
+    from core.process import _Job
+    job = _Job()
+    job.close()
+    job._k32 = MagicMock()
+    assert job.pids() == []
+    job.terminate()
+    job._k32.QueryInformationJobObject.assert_not_called()
+    job._k32.TerminateJobObject.assert_not_called()
+
+
+def test_failed_suspend_resumes_what_it_suspended(monkeypatch):
+    import core.process as process_mod
+    state = {}
+
+    class FakeProc:
+        def __init__(self, pid):
+            self.pid = pid
+
+        def suspend(self):
+            if self.pid == 2:
+                raise psutil.AccessDenied(self.pid)
+            state[self.pid] = "stopped"
+
+        def resume(self):
+            state[self.pid] = "running"
+
+    monkeypatch.setattr(process_mod, "_tree_pids", lambda proc, job=None: [1, 2, 3])
+    monkeypatch.setattr(process_mod.psutil, "Process", FakeProc)
+    with pytest.raises(psutil.AccessDenied):
+        process_mod._suspend_tree(object())
+    assert state == {1: "running"}

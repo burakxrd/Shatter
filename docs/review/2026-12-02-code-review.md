@@ -339,9 +339,10 @@ potfiles, sessions and tool folders were backed up first and restored after.
     Windows Save & exit is CTRL_BREAK, which keeps only a `.restore` hashcat
     has already written; while hashcat was loading there was none, and the
     run panel stayed on "Saving...". When the checkpoint can only be the
-    signal and the `.restore` does not exist yet, Save & exit is refused with
-    "Nothing to save yet" and the run goes on. Linux (the [c] key) is
-    unchanged.
+    signal and hashcat has saved no position yet (no `.restore`, or one at
+    `words_cur` 0), Save & exit is refused with "Nothing to save yet" and the
+    run goes on. A queue is not refused: it saves its step, which starts
+    over on Restore. Linux (the [c] key) is unchanged.
 64. **A temperature abort read "Hashcat aborted (checkpoint or quit)."**
     (open item 10 of the second batch). Stop and Save & exit have their own
     messages, so exit code 2 now says "the GPU temperature limit (Settings)
@@ -386,6 +387,13 @@ potfiles, sessions and tool folders were backed up first and restored after.
     although the script was there: John's Windows build ships the Perl
     scripts but no Perl. The error now says Perl was not found on PATH and
     how to get it.
+
+Cloud review of PR #25: the job object is used under its own lock and a
+closed job is never queried (a NULL handle means the caller's own job, so
+Pause could have suspended Shatter); a pause that fails partway resumes what
+it had suspended. Not changed: if the engine's own process exits while its
+job keeps a worker, Pause still answers from the engine's process; John's
+`john.exe` stays alive, so this does not happen today.
 
 Also: the page names its icon, so WebView2 no longer requests
 `/favicon.ico` and logs a 404; `tests/test_restore_hc8.py` uses raw strings

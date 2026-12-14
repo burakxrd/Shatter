@@ -489,14 +489,17 @@ class CrackMixin:
                 "Use Stop to end it, or set a session name in Settings before the next Start.")
 
         session_name, restore_path = self._crack_manager.last_session_info
-        # The signal (Windows) ends hashcat and keeps only a .restore it has
-        # already written. Before its first one (hashcat is still loading),
+        # The signal (Windows) ends hashcat and keeps only the position it has
+        # already saved. Before that (no .restore yet, or one at words_cur 0)
         # Save & exit would end the run and keep nothing: leave it running.
+        # A queue is the exception: it saves its step, which starts over.
         if (self._crack_manager.active_process_alive
                 and self._crack_manager.checkpoint_by_signal is True
-                and restore_path and not Path(restore_path).is_file()):
+                and self._crack_manager.queue_active is not True
+                and restore_path and self._crack_manager.checkpoint_age() is None):
             return self._checkpoint_refused(
-                "Nothing to save yet: hashcat is still starting. "
+                "Nothing to save yet: hashcat has not saved its position yet "
+                "(it does about once a minute). "
                 "Try Save & exit again in a moment, or Stop to end the run.")
         if not self._crack_manager.checkpoint():
             return self._checkpoint_refused(
