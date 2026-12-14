@@ -64,6 +64,10 @@ class _Job:
                                                   wintypes.DWORD, ctypes.c_void_p)
         k32.CloseHandle.argtypes = (wintypes.HANDLE,)
         self._k32 = k32
+        # Pause and Stop use the job from other threads while the run's own
+        # thread closes it: a closed (NULL) handle would mean "the calling
+        # process's job", that is Shatter's own launcher job.
+        self._lock = threading.Lock()
         self._handle = k32.CreateJobObjectW(None, None)
         if not self._handle:
             raise ctypes.WinError(ctypes.get_last_error())
@@ -87,19 +91,24 @@ class _Job:
             _fields_ = [("Assigned", ctypes.c_uint32), ("InList", ctypes.c_uint32),
                         ("Ids", ctypes.c_size_t * n)]
         buf = _List()
-        if not self._k32.QueryInformationJobObject(self._handle, self._BASIC_PROCESS_ID_LIST,
-                                                   ctypes.byref(buf), ctypes.sizeof(buf), None):
-            return []
+        with self._lock:
+            if not self._handle or not self._k32.QueryInformationJobObject(
+                    self._handle, self._BASIC_PROCESS_ID_LIST,
+                    ctypes.byref(buf), ctypes.sizeof(buf), None):
+                return []
         return [int(buf.Ids[i]) for i in range(buf.InList)]
 
     def terminate(self) -> None:
-        self._k32.TerminateJobObject(self._handle, 1)
+        with self._lock:
+            if self._handle:
+                self._k32.TerminateJobObject(self._handle, 1)
 
     def close(self) -> None:
         """Close the job; with KILL_ON_JOB_CLOSE this ends what is left in it."""
-        if self._handle:
-            self._k32.CloseHandle(self._handle)
-            self._handle = None
+        with self._lock:
+            if self._handle:
+                self._k32.CloseHandle(self._handle)
+                self._handle = None
 
 
 def _start_in_job(proc: subprocess.Popen, job: "_Job | None") -> None:
@@ -130,11 +139,22 @@ def _suspend_tree(proc: subprocess.Popen, job: "_Job | None" = None) -> None:
     pids = _tree_pids(proc, job)
     if not pids:
         raise psutil.NoSuchProcess(proc.pid)
-    for pid in pids:
-        try:
-            psutil.Process(pid).suspend()
-        except psutil.NoSuchProcess:
-            pass
+    done: list[int] = []
+    try:
+        for pid in pids:
+            try:
+                psutil.Process(pid).suspend()
+                done.append(pid)
+            except psutil.NoSuchProcess:
+                pass
+    except psutil.Error:
+        # Pause reports failure: leave nothing half paused.
+        for pid in reversed(done):
+            try:
+                psutil.Process(pid).resume()
+            except psutil.Error:
+                pass
+        raise
 
 
 def _resume_tree(proc: subprocess.Popen, job: "_Job | None" = None) -> None:
