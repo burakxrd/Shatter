@@ -124,7 +124,8 @@ Not fixed in PR #1. Details are in the review notes, findings 49–55.
 Open after the second batch (2026-12-04, not fixed):
 
 10. **Temperature abort reads as "aborted (checkpoint or quit)".** The line
-    above names the temperature limit; the summary should say so too.
+    above names the temperature limit; the summary should say so too. Done
+    2026-12-14 (third batch, finding 64): the summary names the limit.
 11. **Stop on a resumed session deletes its checkpoint without asking.** A
     long run resumed and stopped by mistake loses its saved place. Ask
     first, or keep a restored checkpoint on Stop. Done 2026-12-04 (PR #18): a
@@ -137,6 +138,23 @@ Open after the second batch (2026-12-04, not fixed):
 14. **Not checked by eye:** the Snap Layouts flyout and a real contrast
     theme (their preconditions were checked: native maximize button,
     forced-colors emulation).
+
+Third batch (2026-12-14, steps 1–54, `fix/windows-batch-3`): every step
+passed from source, and the build steps from the PyInstaller build, after
+the fixes in review findings 62–72. Open, not fixed:
+
+15. **John does not get the detected format** (finding 67). A John run has
+    no `--format`, so John guesses (LM for 32 hex digits) and misses. Map the
+    detected hashcat mode to a John format.
+16. **Potfile Copy and count** (step 46). Copy per row gives the password
+    only, the checklist expected `hash:password`; the count ignores the
+    filter. Decide which is wanted.
+17. **The built exe needs a system Python for `.py` *2john tools** (Office
+    files), and `.7z` / `.pdf` need Perl on PATH. Bundle or explain in
+    Settings.
+18. **A saved tool path to a deleted folder still shows "Reinstall".**
+19. **`build.py` ignores its arguments** (`--help` starts a build).
+20. **A checksum mismatch shows only 12 hex digits** of each SHA-256.
 
 ---
 
