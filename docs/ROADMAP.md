@@ -300,12 +300,15 @@ Implemented on `feat/packaging`:
 - First release: after the Windows batch test, tag `v1.0.0` (it must match
   `pyproject.toml`); the release workflow publishes the packages.
 
-## 12. Demo GIFs for the README (after everything above)
+## 12. Demo GIFs for the README — done (2026-12-14)
 
 Requested by the owner. Short looping GIFs recorded from the real app with
 sample data: paste a hash and crack it, a hash list filling the results table,
 an attack queue walking its steps. Small files (a few MB each), placed in
-`docs/media/` and shown near the top of the README.
+`docs/media/` and shown near the top of the README. Done: `crack.gif`, `hash-list.gif` and
+`attack-queue.gif` (0.4–1.1 MB), recorded on Windows through WebView2's
+debugging port from sample data in a neutral folder, with the command panel
+and event log closed so no local path shows; every toast was checked.
 
 ---
 
