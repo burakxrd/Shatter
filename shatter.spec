@@ -41,6 +41,16 @@ hiddenimports = [
     'Cryptodome.Cipher',
     'Cryptodome.Cipher.AES',
     'Cryptodome.Hash',
+    # Standard modules John's .py *2john tools import (office2john, ssh2john):
+    # the app runs them with its own Python (core/script_runner.py).
+    'array',
+    'base64',
+    'binascii',
+    'datetime',
+    'runpy',
+    'struct',
+    'traceback',
+    'xml.etree.ElementTree',
 ]
 if IS_WIN:
     # pywebview EdgeChromium backend

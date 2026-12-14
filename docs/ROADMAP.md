@@ -158,7 +158,11 @@ the fixes in review findings 62–72. Open, not fixed:
     the count reads "matches / entries" while filtering.
 17. **The built exe needs a system Python for `.py` *2john tools** (Office
     files), and `.7z` / `.pdf` need Perl on PATH. Bundle or explain in
-    Settings.
+    Settings. Done 2026-12-14: the built app runs the `.py` tools with its
+    own Python (`Shatter.exe --run-2john`, `core/script_runner.py`); checked
+    in the build with no Python on PATH (a Word 2013 file). Perl is not
+    bundled: Settings' John tip and the extraction error say it is needed.
+    `pfx2john.py` also needs the `asn1crypto` package, which neither has.
 18. **A saved tool path to a deleted folder still shows "Reinstall".** Done
     2026-12-14, with item 13.
 19. **`build.py` ignores its arguments** (`--help` starts a build). Done

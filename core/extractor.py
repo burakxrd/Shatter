@@ -5,16 +5,14 @@ from pathlib import Path
 
 from core.cap_parser import cap_to_hc22000_string
 
-def _get_python_interpreter() -> str:
-    import shutil
-    is_frozen = getattr(sys, 'frozen', False)
-    if not is_frozen:
-        return sys.executable
-    for name in ("python3", "python", "python3.exe", "python.exe"):
-        path = shutil.which(name)
-        if path:
-            return path
-    raise FileNotFoundError("Python interpreter not found.")
+def _python_command() -> list[str]:
+    """How to run a .py *2john tool: this Python from source; in the built
+    app the app itself (core/script_runner.py), as most Windows machines have
+    no Python on PATH."""
+    if not getattr(sys, "frozen", False):
+        return [sys.executable]
+    from core.script_runner import RUN_FLAG
+    return [sys.executable, RUN_FLAG]
 
 log = logging.getLogger(__name__)
 
@@ -83,7 +81,7 @@ def resolve_tool(jtr_dir: Path, base: str, ext: str) -> list[str] | None:
         found = Path(which)
 
     if found.suffix == ".py":
-        return [_get_python_interpreter(), str(found)]
+        return [*_python_command(), str(found)]
     if found.suffix == ".pl":
         perl = shutil.which("perl")
         if not perl:
