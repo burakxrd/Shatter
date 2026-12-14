@@ -23,6 +23,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
     "refused_download_resets_button",
     "cancel_visible_right_after_click",
     "cancel_names_the_tool",
+    "download_complete_says_installing",
     "potfile_ignored_when_disabled",
     "result_rows_render_table",
     "single_row_uses_reveal",

@@ -133,7 +133,11 @@ window.onDownloadProgress = function (tool, percent, downloaded, total) {
     if (status) {
         const dlMB = (downloaded / 1024 / 1024).toFixed(1);
         const totalMB = (total / 1024 / 1024).toFixed(1);
-        status.textContent = `Downloading… ${dlMB} / ${totalMB} MB (${percent}%)`;
+        // At 100% the archive is still checked and unpacked, and the tool
+        // tried once: that can take half a minute.
+        status.textContent = percent >= 100
+            ? `Downloaded ${totalMB} MB. Checking and unpacking…`
+            : `Downloading… ${dlMB} / ${totalMB} MB (${percent}%)`;
     }
 };
 
