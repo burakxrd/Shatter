@@ -71,9 +71,16 @@ function renderCommand(res) {
 }
 
 async function copyCommand() {
-    if (!commandTexts.length) return;
-    await copyText(commandTexts.join('\n'));
-    showToast(commandTexts.length > 1 ? 'Commands copied.' : 'Command copied.', 'success');
+    // The panel refreshes shortly after a change: ask for the command of the
+    // form as it is now, so Copy never gives the previous one.
+    const seq = ++_commandSeq;
+    const steps = queue.steps.length ? queue.steps : null;
+    const res = await bridge.previewCommand(store.getSettingsObject(), steps);
+    if (res && seq === _commandSeq) renderCommand(res);
+    const texts = res ? res.commands.map((c) => c.text) : commandTexts;
+    if (!texts.length) return;
+    await copyText(texts.join('\n'));
+    showToast(texts.length > 1 ? 'Commands copied.' : 'Command copied.', 'success');
 }
 
 function toggleCommandExplain() {

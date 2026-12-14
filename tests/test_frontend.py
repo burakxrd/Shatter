@@ -25,6 +25,8 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not installed")
     "cancel_names_the_tool",
     "download_complete_says_installing",
     "john_suggests_hashcat",
+    "stale_tool_path_is_flagged",
+    "command_copy_is_current",
     "potfile_ignored_when_disabled",
     "result_rows_render_table",
     "single_row_uses_reveal",
