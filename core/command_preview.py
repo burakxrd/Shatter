@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from core.hashlist import HashList, john_input_path, load_hashlist, scan_kind
+from core.john_formats import john_format_for
 
 _WINDOWS = sys.platform == "win32"
 
@@ -246,15 +247,18 @@ def _hashcat_command(mgr, target_list: tuple[HashList, Path | None], m_value: st
             "parts": _hashcat_parts(argv, settings, target)}
 
 
-def _john_command(mgr, target_list: tuple[HashList, Path | None], settings: dict,
-                  notes: list[str]) -> dict:
+def _john_command(mgr, target_list: tuple[HashList, Path | None], m_value: str,
+                  settings: dict, notes: list[str]) -> dict:
     import core.jtr_engine as je
     eng = je.JtrEngine(mgr.jtr_engine.jtr_dir)
     eng.jtr_exe = mgr.jtr_engine.jtr_exe   # set_tool_paths may point into run/
     hl, original = target_list
     dest = je.TEMP_DIR / f"jtr_list_{eng._session_id(settings)}.txt"
     target = john_input_path(hl, original, dest)
-    argv = eng._build_jtr_cmd(settings.get("jtr_format") or None, settings, target)
+    fmt, note = john_format_for(settings, m_value)
+    if note:
+        notes.append(note)
+    argv = eng._build_jtr_cmd(fmt, settings, target)
     if target != original:
         what = _pasted(hl) if original is None else "a labelled copy of the list"
         notes.append(f"Shatter writes {what} to {target.name} when you press Start.")
@@ -324,7 +328,7 @@ def preview(mgr, hash_value: str, m_value: str, settings: dict,
                 out["commands"].append(
                     _hashcat_command(mgr, target_list, m_value, s, f"Step {i + 1}", notes))
         elif engine == "jtr":
-            out["commands"].append(_john_command(mgr, target_list, settings, notes))
+            out["commands"].append(_john_command(mgr, target_list, m_value, settings, notes))
         else:
             out["commands"].append(
                 _hashcat_command(mgr, target_list, m_value, settings, "", notes))
