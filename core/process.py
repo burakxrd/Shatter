@@ -10,54 +10,151 @@ import psutil
 
 log = logging.getLogger(__name__)
 
+_CREATE_SUSPENDED = 0x00000004
 
-def _process_tree(pid: int) -> list[psutil.Process]:
-    """The process and every process it started, parent first.
 
-    John's Windows build is a launcher: john.exe starts the CPU build
-    (john-avx2-omp.exe) as a child and waits, so Stop, Pause and Resume
-    must reach the children too."""
+class _Job:
+    """A Windows job object holding a run's process and everything it starts.
+
+    John's Windows build is a launcher: john.exe starts a process that starts
+    the CPU build (john-avx2-omp.exe) and exits, so the worker's parent is
+    gone and no process tree leads to it. A job keeps every descendant, and
+    with KILL_ON_JOB_CLOSE they also end when Shatter does."""
+
+    _KILL_ON_JOB_CLOSE = 0x2000
+    _EXTENDED_LIMIT_INFORMATION = 9
+    _BASIC_PROCESS_ID_LIST = 3
+
+    def __init__(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        class _Basic(ctypes.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64),
+                        ("PerJobUserTimeLimit", ctypes.c_int64),
+                        ("LimitFlags", wintypes.DWORD),
+                        ("MinimumWorkingSetSize", ctypes.c_size_t),
+                        ("MaximumWorkingSetSize", ctypes.c_size_t),
+                        ("ActiveProcessLimit", wintypes.DWORD),
+                        ("Affinity", ctypes.c_size_t),
+                        ("PriorityClass", wintypes.DWORD),
+                        ("SchedulingClass", wintypes.DWORD)]
+
+        class _Extended(ctypes.Structure):
+            _fields_ = [("Basic", _Basic),
+                        ("IoInfo", ctypes.c_uint64 * 6),
+                        ("ProcessMemoryLimit", ctypes.c_size_t),
+                        ("JobMemoryLimit", ctypes.c_size_t),
+                        ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                        ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+        self._ctypes = ctypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateJobObjectW.restype = wintypes.HANDLE
+        k32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+        k32.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+        k32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+        k32.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
+        k32.QueryInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+                                                  wintypes.DWORD, ctypes.c_void_p)
+        k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        self._k32 = k32
+        self._handle = k32.CreateJobObjectW(None, None)
+        if not self._handle:
+            raise ctypes.WinError(ctypes.get_last_error())
+        info = _Extended()
+        info.Basic.LimitFlags = self._KILL_ON_JOB_CLOSE
+        if not k32.SetInformationJobObject(self._handle, self._EXTENDED_LIMIT_INFORMATION,
+                                           ctypes.byref(info), ctypes.sizeof(info)):
+            err = ctypes.get_last_error()
+            self.close()
+            raise ctypes.WinError(err)
+
+    def assign(self, proc: subprocess.Popen) -> None:
+        if not self._k32.AssignProcessToJobObject(self._handle, int(proc._handle)):  # type: ignore[attr-defined]
+            raise self._ctypes.WinError(self._ctypes.get_last_error())
+
+    def pids(self) -> list[int]:
+        ctypes = self._ctypes
+        n = 1024
+
+        class _List(ctypes.Structure):
+            _fields_ = [("Assigned", ctypes.c_uint32), ("InList", ctypes.c_uint32),
+                        ("Ids", ctypes.c_size_t * n)]
+        buf = _List()
+        if not self._k32.QueryInformationJobObject(self._handle, self._BASIC_PROCESS_ID_LIST,
+                                                   ctypes.byref(buf), ctypes.sizeof(buf), None):
+            return []
+        return [int(buf.Ids[i]) for i in range(buf.InList)]
+
+    def terminate(self) -> None:
+        self._k32.TerminateJobObject(self._handle, 1)
+
+    def close(self) -> None:
+        """Close the job; with KILL_ON_JOB_CLOSE this ends what is left in it."""
+        if self._handle:
+            self._k32.CloseHandle(self._handle)
+            self._handle = None
+
+
+def _start_in_job(proc: subprocess.Popen, job: "_Job | None") -> None:
+    """Put a process created suspended into its job, then let it run."""
+    if job is not None:
+        try:
+            job.assign(proc)
+        except OSError as e:
+            log.warning("Could not put the process in a job (%s); Stop may miss its children.", e)
+    psutil.Process(proc.pid).resume()
+
+
+def _tree_pids(proc: subprocess.Popen, job: "_Job | None" = None) -> list[int]:
+    """The process and every process it started, parent first: the job's
+    members on Windows, else the process tree."""
+    if job is not None:
+        pids = job.pids()
+        if pids:
+            return [proc.pid] + [p for p in pids if p != proc.pid]
     try:
-        parent = psutil.Process(pid)
-        return [parent] + parent.children(recursive=True)
+        parent = psutil.Process(proc.pid)
+        return [proc.pid] + [c.pid for c in parent.children(recursive=True)]
     except psutil.Error:
         return []
 
 
-def _suspend_tree(pid: int) -> None:
-    tree = _process_tree(pid)
-    if not tree:
-        raise psutil.NoSuchProcess(pid)
-    for p in tree:
+def _suspend_tree(proc: subprocess.Popen, job: "_Job | None" = None) -> None:
+    pids = _tree_pids(proc, job)
+    if not pids:
+        raise psutil.NoSuchProcess(proc.pid)
+    for pid in pids:
         try:
-            p.suspend()
+            psutil.Process(pid).suspend()
         except psutil.NoSuchProcess:
             pass
 
 
-def _resume_tree(pid: int) -> None:
-    for p in reversed(_process_tree(pid)):
+def _resume_tree(proc: subprocess.Popen, job: "_Job | None" = None) -> None:
+    for pid in reversed(_tree_pids(proc, job)):
         try:
-            p.resume()
+            psutil.Process(pid).resume()
         except psutil.NoSuchProcess:
             pass
 
 
-def _kill_tree(proc: subprocess.Popen) -> None:
-    """Kill proc and the processes it started. The children are listed
-    before the parent dies: afterwards they can no longer be found by it."""
-    children = _process_tree(proc.pid)[1:]
-    proc.kill()
-    for child in children:
+def _kill_tree(proc: subprocess.Popen, job: "_Job | None" = None) -> None:
+    """Kill proc and the processes it started. Without a job the children
+    are listed before the parent dies: afterwards it no longer leads to them."""
+    if job is not None:
+        job.terminate()
+    children = _tree_pids(proc)[1:]
+    try:
+        proc.kill()
+    except OSError:
+        pass
+    for pid in children:
         try:
-            child.kill()
+            psutil.Process(pid).kill()
         except psutil.NoSuchProcess:
             pass
-
-# hashcat's [c]heckpoint key quits at the next restore point; if none comes
-# within this many seconds (a mask with a large amplifier), fall back to the
-# signal, which keeps the position hashcat last wrote (about once a minute).
-CHECKPOINT_KEY_GRACE_S = 20.0
 
 
 class ManagedProcess:
@@ -82,6 +179,8 @@ class ManagedProcess:
         # True from the [c] key until the process exits: hashcat is waiting
         # for its next restore point to save and quit.
         self._key_pending: bool = False
+        # Windows: the job of the stored process (see _Job).
+        self._job: _Job | None = None
 
     def arm(self) -> None:
         """Clear an earlier stop or checkpoint request before a new run starts."""
@@ -134,6 +233,7 @@ class ManagedProcess:
         """
         stored = False
         key_fd = slave_fd = None
+        job: _Job | None = None
         try:
             if key_input and os.name == "posix":
                 import pty
@@ -154,6 +254,14 @@ class ManagedProcess:
                 si.wShowWindow = 0  # SW_HIDE
                 kwargs["startupinfo"] = si
 
+            if sys.platform == "win32":
+                try:
+                    job = _Job()
+                except OSError as e:
+                    log.warning("No job object (%s); Stop may miss the engine's children.", e)
+                # Created suspended, so nothing it starts escapes the job.
+                creation_flags |= _CREATE_SUSPENDED
+
             proc = subprocess.Popen(
                 cmd,
                 cwd=str(cwd),
@@ -166,6 +274,8 @@ class ManagedProcess:
                 **kwargs_stdin,
                 **kwargs,
             )
+            if sys.platform == "win32":
+                _start_in_job(proc, job)
             if slave_fd is not None:
                 os.close(slave_fd)   # the child holds its own copy
                 slave_fd = None
@@ -178,12 +288,13 @@ class ManagedProcess:
                         on_output("[!] Another process is already running.\n")
                         return -1
                     self._active_proc = proc
+                    self._job = job
                     self._paused = False
                     self._key_fd = key_fd
                     self._on_output = on_output
                     stored = True
                     if self._stop_requested:
-                        _kill_tree(proc)
+                        _kill_tree(proc, job)
                         log.info("Stop was requested before the process started; killed.")
 
             for line in proc.stdout:  # type: ignore[union-attr]
@@ -204,10 +315,13 @@ class ManagedProcess:
             with self._proc_lock:
                 if stored:
                     self._active_proc = None
+                    self._job = None
                     self._paused = False
                     self._key_fd = None
                     self._on_output = None
                     self._key_pending = False
+                if job is not None:
+                    job.close()
                 for fd in (slave_fd, key_fd):
                     if fd is not None:
                         try:
@@ -248,6 +362,7 @@ class ManagedProcess:
         """
         with self._proc_lock:
             proc = self._active_proc
+            job = self._job
             pending = self._key_pending and proc is not None and proc.poll() is None
             if not pending:
                 self._stop_requested = True
@@ -255,13 +370,17 @@ class ManagedProcess:
             log.info("Stop during Save & exit: ending with the checkpoint signal.")
             self._signal_checkpoint(proc)
             return
-        if proc is None or proc.poll() is not None:
+        if proc is None:
+            return
+        if proc.poll() is not None:
+            if job is not None:
+                job.terminate()   # the engine is gone, a child of it may not be
             return
         try:
             if self._paused:
-                _resume_tree(proc.pid)
+                _resume_tree(proc, job)
                 self._paused = False
-            _kill_tree(proc)
+            _kill_tree(proc, job)
             log.info("Process killed.")
         except Exception as e:
             log.warning("Failed to stop process: %s", e)
@@ -272,7 +391,7 @@ class ManagedProcess:
         if proc is None or proc.poll() is not None or self._paused:
             return False
         try:
-            _suspend_tree(proc.pid)
+            _suspend_tree(proc, self._job)
             self._paused = True
             log.info("Process paused.")
             return True
@@ -286,7 +405,7 @@ class ManagedProcess:
         if proc is None or proc.poll() is not None or not self._paused:
             return False
         try:
-            _resume_tree(proc.pid)
+            _resume_tree(proc, self._job)
             self._paused = False
             log.info("Process resumed.")
             return True
@@ -332,7 +451,7 @@ class ManagedProcess:
     def _resume_if_paused(self, proc: subprocess.Popen) -> None:
         if self._paused:
             try:
-                _resume_tree(proc.pid)
+                _resume_tree(proc, self._job)
             except Exception as e:
                 log.warning("Failed to resume before checkpoint: %s", e)
             self._paused = False
@@ -344,7 +463,7 @@ class ManagedProcess:
         except Exception as e:
             log.warning("Failed to checkpoint process: %s", e)
             try:
-                _kill_tree(proc)
+                _kill_tree(proc, self._job)
             except Exception:
                 pass
 

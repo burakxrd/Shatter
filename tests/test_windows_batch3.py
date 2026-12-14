@@ -84,6 +84,67 @@ def test_pause_suspends_the_workers_child():
             psutil.Process(worker).kill()
 
 
+# John's launcher goes one step further: john.exe starts a process that
+# starts the worker and exits, so the worker's parent is gone and a process
+# tree no longer leads to it. Windows: a job object holds it.
+_LAUNCHER = [sys.executable, "-c",
+             "import subprocess, sys, time\n"
+             "mid = subprocess.run([sys.executable, '-c', "
+             "'import subprocess, sys; "
+             "w = subprocess.Popen([sys.executable, \"-c\", \"import time; time.sleep(60)\"], "
+             "creationflags=0x00000008); print(w.pid, flush=True)'], "
+             "capture_output=True, text=True)\n"
+             "print(mid.stdout.strip(), flush=True)\n"
+             "time.sleep(60)\n"]
+
+
+def _start_launcher(mp):
+    lines = []
+    got = threading.Event()
+
+    def on_output(line):
+        lines.append(line)
+        got.set()
+
+    t = threading.Thread(target=mp.stream_process,
+                         args=(_LAUNCHER, ".", on_output, lambda: None),
+                         kwargs={"store_proc": True}, daemon=True)
+    t.start()
+    assert got.wait(20), "the launcher did not report its worker"
+    time.sleep(1.5)
+    return t, int(lines[0].strip())
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="job objects are Windows only")
+def test_stop_kills_a_worker_whose_parent_exited():
+    mp = ManagedProcess()
+    t, worker = _start_launcher(mp)
+    try:
+        assert psutil.pid_exists(worker)
+        mp.stop()
+        t.join(timeout=10)
+        assert _wait_gone(worker), "Stop left the orphaned worker running"
+    finally:
+        if psutil.pid_exists(worker):
+            psutil.Process(worker).kill()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="job objects are Windows only")
+def test_pause_suspends_a_worker_whose_parent_exited():
+    mp = ManagedProcess()
+    t, worker = _start_launcher(mp)
+    try:
+        assert mp.pause()
+        assert psutil.Process(worker).status() == psutil.STATUS_STOPPED
+        assert mp.resume()
+        assert psutil.Process(worker).status() != psutil.STATUS_STOPPED
+    finally:
+        mp.stop()
+        t.join(timeout=10)
+        if psutil.pid_exists(worker):
+            psutil.Process(worker).kill()
+
+
 # ── 66: John's "Note: ... (property of the hash)" is not a cracked password ──
 
 def test_john_note_line_is_not_a_crack():
@@ -225,3 +286,24 @@ def test_missing_perl_is_named(tmp_path, monkeypatch):
 def test_abort_message_names_the_temperature_limit():
     from core.hc_engine import HashcatEngine
     assert "temperature" in HashcatEngine._hashcat_exit_message(2).lower()
+
+
+# ── John stopped by the user says so, not "exited with code 1" ──
+
+def test_stopped_john_run_says_stopped(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+    from core.jtr_engine import JtrEngine
+    john = tmp_path / ("john.exe" if sys.platform == "win32" else "john")
+    john.write_text("")
+    eng = JtrEngine(jtr_dir=tmp_path)
+    monkeypatch.setattr(eng, "prepare_input", lambda *a, **k: None)
+    monkeypatch.setattr(eng, "write_input", lambda s: tmp_path / "h.txt")
+    monkeypatch.setattr(eng, "_build_jtr_cmd", lambda *a: ["john"])
+    eng.process = MagicMock()
+    eng.process.stop_requested = True
+    eng.process.stream_process.return_value = 1   # TerminateProcess(…, 1) on Windows
+    out = []
+    eng.set_callbacks(out.append, lambda: None)
+    eng.run_crack("abc", None, {})
+    text = "".join(out)
+    assert "stopped" in text.lower() and "exited with code" not in text
