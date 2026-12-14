@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Hash type candidates** — every hashcat mode that matches a hash is shown as a chip; a picked mode is remembered for that format; hash lists are detected from their first lines, and mixed lists ask for the mode instead of guessing
 - **Saved sessions** — a Sessions view lists saved runs and queues (mode, attack, target, progress, date) with Resume and Delete; replaces the Restore file dialog (still available as Open file…)
 - **Increment for masks** — mask and hybrid attacks can try the mask's shorter beginnings (lengths min–max)
+- **Windows test, third batch** — Stop, Pause and closing the window reach John's worker process (runs are held in a job object); Save & exit is refused until hashcat has saved a first position; Office and PDF hashes get their version's hashcat mode; John's "Note:" lines and the CUDA SDK warning are no longer read as a password or a device; a temperature abort says so; hashes no longer reach shatter.log; a finished tool download says it is unpacking; deleting a session removes its --show list; a missing Perl is named
 - CI runs the tests on Windows as well
 
 ### Changed

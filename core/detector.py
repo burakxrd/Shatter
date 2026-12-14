@@ -32,10 +32,17 @@ _HASHCAT_FALLBACKS: list[tuple[re.Pattern, str]] = [
     (re.compile(r'^\$7z\$'), "7-Zip (m=11600)"),
 
     # PDF
+    # PDF: the mode follows the security handler's revision ($pdf$V*R*...)
+    (re.compile(r'^\$pdf\$\d+\*2\*'), "PDF 1.1-1.3 (m=10400)"),
+    (re.compile(r'^\$pdf\$\d+\*[34]\*'), "PDF 1.4-1.6 (m=10500)"),
+    (re.compile(r'^\$pdf\$\d+\*5\*'), "PDF 1.7 Level 3 (m=10600)"),
+    (re.compile(r'^\$pdf\$\d+\*6\*'), "PDF 1.7 Level 8 (m=10700)"),
     (re.compile(r'^\$pdf\$'), "PDF (m=10400)"),
 
     # MS Office
-    (re.compile(r'^\$office\$'), "MS Office (m=9400)"),
+    (re.compile(r'^\$office\$\*2010\*'), "MS Office 2010 (m=9500)"),
+    (re.compile(r'^\$office\$\*2013\*'), "MS Office 2013 (m=9600)"),
+    (re.compile(r'^\$office\$'), "MS Office 2007 (m=9400)"),
 
     # KeePass
     (re.compile(r'^\$keepass\$'), "KeePass (m=13400)"),

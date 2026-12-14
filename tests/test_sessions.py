@@ -139,6 +139,17 @@ def test_delete_session(env):
     assert len(removed) == 4
 
 
+def test_delete_removes_the_show_list(env):
+    # show_<name>.txt is the hash list Shatter gives "hashcat --show"; it
+    # belongs to the session like its target (Windows test, finding 71).
+    tmp, sd, wl, target = env
+    make_restore(sd / "job.restore", argv_for(tmp, sd, wl, target))
+    show = tmp / "show_job.txt"
+    show.write_text(MD5)
+    ss.delete_session("job")
+    assert not show.exists()
+
+
 def test_delete_refuses_bad_names(env):
     with pytest.raises(ValueError):
         ss.delete_session("../x")

@@ -21,15 +21,15 @@ from core.hc_engine import HashcatEngine
 
 def make_restore(path: Path, argv: list[str], words_cur: int = 0) -> Path:
     """Write a hashcat 8 restore file (restore_data_t + argv lines)."""
-    head = struct.pack("<I256sIIIQIIQ", 810, b"C:\hc", 0, 0, 0, words_cur, len(argv), 0, 0)
+    head = struct.pack("<I256sIIIQIIQ", 810, rb"C:\hc", 0, 0, 0, words_cur, len(argv), 0, 0)
     assert len(head) == 296
     path.write_bytes(head + b"".join(a.encode() + b"\n" for a in argv))
     return path
 
 
-ARGV = ["C:\old\hashcat.exe", "-a", "3", "-m", "0", "--session", "job",
-        "--restore-file-path", "C:\old\job.restore", "--outfile", "C:\t\cracked_job.txt",
-        "C:\t\target_job.txt", "?a?a?a?a?a?a?a?a"]
+ARGV = [r"C:\old\hashcat.exe", "-a", "3", "-m", "0", "--session", "job",
+        "--restore-file-path", r"C:\old\job.restore", "--outfile", r"C:\t\cracked_job.txt",
+        r"C:\t\target_job.txt", "?a?a?a?a?a?a?a?a"]
 
 
 @pytest.fixture
@@ -71,7 +71,7 @@ def test_restore_resumes_with_original_args(engine, tmp_path):
     assert cmd.count("--restore-file-path") == 1
     assert cmd[cmd.index("--restore-file-path") + 1] == str(f)
     assert cmd.count("--session") == 1
-    for arg in ("-a", "3", "-m", "0", "?a?a?a?a?a?a?a?a", "C:\t\target_job.txt"):
+    for arg in ("-a", "3", "-m", "0", "?a?a?a?a?a?a?a?a", r"C:\t\target_job.txt"):
         assert arg in cmd
 
 

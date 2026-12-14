@@ -86,7 +86,12 @@ def resolve_tool(jtr_dir: Path, base: str, ext: str) -> list[str] | None:
         return [_get_python_interpreter(), str(found)]
     if found.suffix == ".pl":
         perl = shutil.which("perl")
-        return [perl, str(found)] if perl else None
+        if not perl:
+            # John's Windows build ships the script but no Perl to run it.
+            raise FileNotFoundError(
+                f"{found.name} is a Perl script and Perl was not found on PATH. "
+                "Install Perl (on Windows, for example Strawberry Perl) and start Shatter again.")
+        return [perl, str(found)]
     return [str(found)]
 
 

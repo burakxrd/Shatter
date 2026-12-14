@@ -320,3 +320,106 @@ Open (noted, not fixed):
 - Checked through their preconditions, not by eye: Snap Layouts (the native
   maximize button answers HTMAXBUTTON) and High Contrast (forced-colors
   emulation in WebView2, not a real contrast theme).
+
+## Windows test, third batch (2026-12-14, Windows 11 Pro 26200, Python 3.15, hashcat 8.1.0, JtR 1.9.1-ce, RTX 5060)
+
+`docs/WINDOWS_TEST.md`, steps 1–54, on `main` after PRs #18–#23, from source
+and from the PyInstaller build. Fixes are on `fix/windows-batch-3`. The app
+was driven as in the second batch: WebView2's remote debugging port for the
+page, Win32 messages for file dialogs and the window frame. The user's
+potfiles, sessions and tool folders were backed up first and restored after.
+
+62. **A CUDA SDK warning showed as a device.** Without the CUDA Toolkit
+    hashcat prints `* Device #1: CUDA SDK Toolkit not installed or
+    incorrectly installed.` in the shape of a device line; the event log's
+    Device row listed it beside the GPU. A device line without memory or
+    compute units is now an info message. Test:
+    `tests/test_windows_batch3.py`.
+63. **Save & exit right after Start ended the run and kept nothing.** On
+    Windows Save & exit is CTRL_BREAK, which keeps only a `.restore` hashcat
+    has already written; while hashcat was loading there was none, and the
+    run panel stayed on "Saving...". When the checkpoint can only be the
+    signal and hashcat has saved no position yet (no `.restore`, or one at
+    `words_cur` 0), Save & exit is refused with "Nothing to save yet" and the
+    run goes on. A queue is not refused: it saves its step, which starts
+    over on Restore. Linux (the [c] key) is unchanged.
+64. **A temperature abort read "Hashcat aborted (checkpoint or quit)."**
+    (open item 10 of the second batch). Stop and Save & exit have their own
+    messages, so exit code 2 now says "the GPU temperature limit (Settings)
+    or a quit key". Checked by test, not by heating the GPU.
+65. **Every Office hash was m=9400 and every PDF hash m=10400.** The
+    detector now reads office2john's version (`*2010*` 9500, `*2013*` 9600)
+    and pdf2john's revision (R 2 10400, 3/4 10500, 5 10600, 6 10700). Auto
+    picks John for these, so only a Hashcat run was hit: hashcat refuses a
+    Word 2013 hash as 9400 ("Token length exception") and cracked it as 9600.
+66. **John's "Note:" line became the found password.** With no format John
+    loads a 32-hex hash as LM and prints "Note: Passwords longer than 7
+    split (property of the hash)"; the crack-line rule read it as
+    `password (account)`, so the run ended with that sentence as the
+    password and a results row. "Note: " lines are info.
+67. **Open: John does not get the detected format.** Detection says raw MD5,
+    but a John run is started without `--format`, so John guesses (LM for
+    32 hex digits) and finds nothing. Not fixed: the hashcat mode to John
+    format mapping needs a table of its own.
+68. **Stop and Pause did not reach John's worker.** John's Windows build is a
+    launcher chain: `john.exe` starts a process that starts
+    `john-avx2-omp.exe` and exits. Stop killed `john.exe` only, so the worker
+    kept a CPU busy after the run "stopped" and after the window closed;
+    Pause left it cracking. Following the process tree was not enough (the
+    middle process is gone). On Windows each run is now created suspended,
+    put in a job object with KILL_ON_JOB_CLOSE and resumed: Stop terminates
+    the job, Pause and Resume act on its members, and closing the job (at
+    the end of the run or when Shatter exits) ends anything left. Checked in
+    the app for John (pause, resume, Stop, window X) and for hashcat's Save &
+    exit, which still saves its position. A stopped John run now says "John
+    the Ripper was stopped." rather than "exited with code 1".
+69. **The user's hashes went into `temp/shatter.log`.** The file handler took
+    DEBUG from every logger, and name-that-hash logs each hash it identifies
+    at DEBUG on the root logger, on every keystroke. The file takes INFO and
+    up; `--debug` brings DEBUG back.
+70. **A finished tool download sat at "Downloading... 22.0 / 22.0 MB (100%)"**
+    for about 35 s while the archive was checked and unpacked. At 100% it
+    reads "Downloaded 22.0 MB. Checking and unpacking...". Test:
+    `download_complete_says_installing`.
+71. **Deleting a session left `temp/show_<name>.txt`,** the hash list copy
+    given to `hashcat --show`. It goes with the rest now.
+72. **Extracting a .7z or .pdf said "'7z2john.pl' not found in ...\JtR\run"**
+    although the script was there: John's Windows build ships the Perl
+    scripts but no Perl. The error now says Perl was not found on PATH and
+    how to get it.
+
+Cloud review of PR #25: the job object is used under its own lock and a
+closed job is never queried (a NULL handle means the caller's own job, so
+Pause could have suspended Shatter); a pause that fails partway resumes what
+it had suspended. Not changed: if the engine's own process exits while its
+job keeps a worker, Pause still answers from the engine's process; John's
+`john.exe` stays alive, so this does not happen today.
+
+Also: the page names its icon, so WebView2 no longer requests
+`/favicon.ico` and logs a 404; `tests/test_restore_hc8.py` uses raw strings
+for Windows paths (Python 3.15 warns about `"\h"`); the scratch prune test
+no longer fails while a Shatter is open on the machine.
+
+Notes (not changed):
+
+- Step 46: a potfile row's Copy copies the password only (its label says
+  so); the checklist expected `hash:password`. The count shows all entries,
+  not the filtered ones. Which is wanted is the developer's call.
+- Step 50: a resumed `.restore` with an option outside the allow-list is
+  refused as a whole, not run with the option dropped. Stricter than the
+  checklist expected; the outfile case moved the file into `temp/` as
+  described.
+- Step 54 was checked by changing the pinned checksum in memory, not in a
+  copy of the repository.
+
+Open (noted, not fixed):
+
+- A built exe runs `.py` *2john tools (office2john for .docx) with a system
+  Python; without one, Office extraction fails in the build.
+- `.7z` and `.pdf` extraction needs Perl on PATH (now said plainly, 72).
+- With a saved tool path that points to a deleted folder, the tool button
+  still says "Reinstall" (see open item 13 of the second batch).
+- `build.py` ignores its arguments: `python build.py --help` starts a build.
+- A checksum mismatch shows only the first 12 hex digits of each SHA-256.
+- Not checked by eye: Win+Z itself (the maximize button answers
+  HTMAXBUTTON) and a real contrast theme (forced-colors emulation).

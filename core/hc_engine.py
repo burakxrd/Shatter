@@ -492,7 +492,9 @@ class HashcatEngine(BaseEngine):
         if rc == 1:
             return "\n    ❌  EXHAUSTED — Password not found in wordlist/mask.\n\n"
         if rc == 2:
-            return "[*] Hashcat aborted (checkpoint or quit).\n"
+            # Not Stop or Save & exit (checked above): --hwmon-temp-abort, or a
+            # key pressed in a terminal. The line before it says which.
+            return "[*] Hashcat aborted: the GPU temperature limit (Settings) or a quit key.\n"
         if rc == 3:
             return "[*] Hashcat stopped at checkpoint.\n"
         if rc == 4:

@@ -195,6 +195,15 @@ const scenarios = {
         await sandbox.downloadTool('jtr');
         assert(!byId('dl-progress-jtr').classList.contains('hidden'), 'Cancel row hidden until first progress event');
     },
+    // At 100% the download is done but hashcat is still being checked and
+    // unpacked, which can take half a minute (Windows test, finding 70).
+    async download_complete_says_installing() {
+        sandbox.onDownloadProgress('hashcat', 50, 11e6, 22e6);
+        assert(/Downloading/.test(byId('dl-status-hashcat').textContent), 'half way says Downloading');
+        sandbox.onDownloadProgress('hashcat', 100, 22e6, 22e6);
+        const t = byId('dl-status-hashcat').textContent;
+        assert(!/Downloading/.test(t) && /Checking|unpacking/i.test(t), `at 100%: ${t}`);
+    },
     // Cancel targets the tool whose Cancel button was clicked.
     async cancel_names_the_tool() {
         let got;

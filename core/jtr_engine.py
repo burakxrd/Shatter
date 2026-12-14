@@ -265,7 +265,10 @@ class JtrEngine(BaseEngine):
         elif rc == 0 and not loaded["none"]:
             self.last_outcome = "exhausted"
         self._on_output(f"\n{'─' * 60}\n")
-        if rc != 0:
+        if self.process.stop_requested:
+            # Killed: 1 on Windows, negative on POSIX; neither is John's own.
+            self._on_output("[*] John the Ripper was stopped.\n")
+        elif rc != 0:
             self._on_output(f"[*] John the Ripper exited with code {rc}.\n")
         else:
             self._on_output("[+] John the Ripper finished successfully.\n")

@@ -20,7 +20,9 @@ def _make(folder, names, mtime=OLD):
         os.utime(p, (mtime, mtime))
 
 
-def test_prune_keeps_saved_sessions_files(tmp_path):
+def test_prune_keeps_saved_sessions_files(tmp_path, monkeypatch):
+    # A Shatter open on this machine must not make the test skip the prune.
+    monkeypatch.setattr(scratch, "other_instance_running", lambda d: False)
     sessions = tmp_path / "sessions"
     sessions.mkdir()
     (sessions / "job.restore").write_bytes(b"x")
