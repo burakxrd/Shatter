@@ -168,6 +168,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
+## Security
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+---
+
 ## Legal Disclaimer
 
 This tool is intended **solely for authorized security testing and research**. Unauthorized use against systems you do not own or have explicit permission to test is illegal.
