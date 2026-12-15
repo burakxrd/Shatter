@@ -255,6 +255,14 @@ def _build_hc22000_lines(
                     if best is None or m["pkt_index"] > best["pkt_index"]:
                         best = m
             if best is None:
+                # No M1 seen (missed, or captured out of range): the AP's M3
+                # carries the same ANonce with the replay counter one higher
+                # than the M2 it follows, which makes an M2+M3 pair.
+                rc_next = ((int.from_bytes(m2["replay_counter"], "big") + 1) % (1 << 64)).to_bytes(8, "big")
+                m3s = [m for m in msgs if m["msg_num"] == 3 and m["replay_counter"] == rc_next]
+                if m3s:
+                    best = min(m3s, key=lambda m: abs(m["pkt_index"] - m2["pkt_index"]))
+            if best is None:
                 continue
 
             anonce = best["nonce"]

@@ -225,3 +225,23 @@ def test_cmac_handshake_is_an_eapol_line(tmp_path):
     path = _capture(tmp_path, ("beacon",), _m1(key_ver=3), _m2(key_ver=3))
     [line] = cap_parser.parse_cap_to_hc22000(path)
     assert _fields(line)[1] == "02"
+
+def test_m2_m3_pair_without_m1(tmp_path):
+    """The M1 was missed: the M3 that follows the M2 (replay counter one
+    higher, same ANonce) still makes a crackable M2+M3 line."""
+    path = _capture(tmp_path, ("beacon",), _m2(replay=1), _m3(replay=2), _m4(replay=2))
+    [line] = cap_parser.parse_cap_to_hc22000(path)
+    f = _fields(line)
+    assert f[8] == "02"
+    assert f[6] == ANONCE.hex()
+    assert _cracks(line, PASS)
+
+
+def test_m3_with_the_wrong_replay_counter_is_not_paired(tmp_path):
+    path = _capture(tmp_path, ("beacon",), _m2(replay=1), _m3(replay=7))
+    assert cap_parser.parse_cap_to_hc22000(path) == []
+
+
+def test_largest_replay_counter_does_not_break_parsing(tmp_path):
+    path = _capture(tmp_path, ("beacon",), _m2(replay=(1 << 64) - 1))
+    assert cap_parser.parse_cap_to_hc22000(path) == []
