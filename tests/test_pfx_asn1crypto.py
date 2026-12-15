@@ -50,7 +50,8 @@ def test_other_tool_errors_are_passed_through(tmp_path, monkeypatch):
     monkeypatch.setattr(extractor, "resolve_tool", lambda *a: ["zip2john"])
     monkeypatch.setattr(extractor.subprocess, "run", _fake_run("not a zip file\n"))
     res = extractor.extract_hash_from_file(str(z), tmp_path)
-    assert res.error == "zip2john error: not a zip file"
+    tool = extractor.HASH_EXTRACTORS[".zip"][0]  # zip2john, zip2john.exe on Windows
+    assert res.error == f"{tool} error: not a zip file"
 
 
 def test_settings_tip_names_asn1crypto_for_pfx():
