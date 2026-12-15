@@ -163,6 +163,8 @@ the fixes in review findings 62–72. Open, not fixed:
     in the build with no Python on PATH (a Word 2013 file). Perl is not
     bundled: Settings' John tip and the extraction error say it is needed.
     `pfx2john.py` also needs the `asn1crypto` package, which neither has.
+    Done 2026-12-15: the extraction error and the John tip name asn1crypto
+    and say to paste a hash extracted elsewhere; the package is not bundled.
 18. **A saved tool path to a deleted folder still shows "Reinstall".** Done
     2026-12-14, with item 13.
 19. **`build.py` ignores its arguments** (`--help` starts a build). Done
