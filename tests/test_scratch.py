@@ -73,3 +73,87 @@ def test_instance_detection(monkeypatch):
     assert scratch.other_instance_running()
     others[-1] = P(424243, "/usr/bin/python3", ["python3", "/src/Shatter/shatter.pyw"])
     assert scratch.other_instance_running()
+
+
+# ── What the prune must never touch ─────────────────────────────────────
+
+def _no_other_instance(monkeypatch):
+    monkeypatch.setattr(scratch, "other_instance_running", lambda d: False)
+
+
+def test_a_link_with_a_scratch_name_is_not_followed_or_deleted(tmp_path, monkeypatch):
+    """temp/ is private, but a link there must not make the prune delete the
+    file it points to, or the link itself."""
+    _no_other_instance(monkeypatch)
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    precious = tmp_path / "precious.txt"
+    _make(tmp_path, ["precious.txt"])
+    link = temp / "cracked_old.txt"
+    try:
+        os.symlink(precious, link)
+    except (OSError, NotImplementedError):
+        import pytest
+        pytest.skip("cannot create symlinks here")
+    assert prune_scratch(temp, temp / "sessions") == 0
+    assert precious.exists() and link.is_symlink()
+
+
+def test_folders_and_files_below_temp_are_left_alone(tmp_path, monkeypatch):
+    _no_other_instance(monkeypatch)
+    (tmp_path / "target_dir.txt").mkdir()            # a folder with a scratch name
+    sub = tmp_path / "wordlists"
+    sub.mkdir()
+    _make(sub, ["cracked_old.txt"])                  # scratch name, but not in temp/ itself
+    _make(tmp_path, ["hashcat.potfile", "john.pot", "cracked_old.log", "notes_cracked_old.txt"])
+    assert prune_scratch(tmp_path, tmp_path / "sessions") == 0
+    assert (tmp_path / "target_dir.txt").is_dir()
+    assert (sub / "cracked_old.txt").exists()
+    for n in ["hashcat.potfile", "john.pot", "cracked_old.log", "notes_cracked_old.txt"]:
+        assert (tmp_path / n).exists(), n
+
+
+def test_session_names_with_regex_characters_are_matched_literally(tmp_path, monkeypatch):
+    """A saved session named 'a.b' keeps its own files and nothing else: the
+    dot is not a wildcard that would also shield 'aXb'."""
+    _no_other_instance(monkeypatch)
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    (sessions / "a.b.restore").write_bytes(b"x")
+    (sessions / "q+1.queue.json").write_text("{}")
+    keep = ["cracked_a.b.txt", "target_q+1_s3.txt", "show_q+1.txt"]
+    gone = ["cracked_aXb.txt", "target_qq1_s3.txt", "show_q+11.txt"]
+    _make(tmp_path, keep + gone)
+    assert prune_scratch(tmp_path, sessions) == len(gone)
+    left = {p.name for p in tmp_path.iterdir()}
+    assert set(keep) <= left and not (set(gone) & left)
+
+
+def test_a_week_is_the_line(tmp_path, monkeypatch):
+    _no_other_instance(monkeypatch)
+    now = time.time()
+    _make(tmp_path, ["target_six.txt"], mtime=now - 6 * 24 * 3600)
+    _make(tmp_path, ["target_eight.txt"], mtime=now - 8 * 24 * 3600)
+    assert prune_scratch(tmp_path, tmp_path / "sessions", now=now) == 1
+    assert (tmp_path / "target_six.txt").exists()
+    assert not (tmp_path / "target_eight.txt").exists()
+
+
+def test_missing_temp_folder_is_not_an_error(tmp_path, monkeypatch):
+    _no_other_instance(monkeypatch)
+    assert prune_scratch(tmp_path / "gone", tmp_path / "sessions") == 0
+
+
+def test_without_psutil_nothing_is_pruned(tmp_path, monkeypatch):
+    """When it cannot tell whether another Shatter is running, it keeps the files."""
+    import builtins
+    real_import = builtins.__import__
+
+    def no_psutil(name, *a, **k):
+        if name == "psutil":
+            raise ImportError("no psutil")
+        return real_import(name, *a, **k)
+    monkeypatch.setattr(builtins, "__import__", no_psutil)
+    _make(tmp_path, ["cracked_old.txt"])
+    assert prune_scratch(tmp_path, tmp_path / "sessions") == 0
+    assert (tmp_path / "cracked_old.txt").exists()
