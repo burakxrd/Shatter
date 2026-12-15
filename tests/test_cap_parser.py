@@ -211,3 +211,17 @@ def test_wrapper_reports_a_file_that_is_not_a_capture(tmp_path):
 def test_wrapper_joins_lines(tmp_path):
     result = cap_parser.cap_to_hc22000_string(_capture(tmp_path, ("beacon",), _m1(), _m2()))
     assert result.ok and result.data.startswith("WPA*02*")
+
+def test_wpa1_handshake_is_an_eapol_line_hashcat_reads(tmp_path):
+    """hashcat's second field is the line type (01 PMKID, 02 EAPOL); the key
+    version comes from the EAPOL frame. A WPA1 handshake written as 01
+    would be read as a PMKID line and rejected."""
+    path = _capture(tmp_path, ("beacon",), _m1(key_ver=1), _m2(key_ver=1))
+    [line] = cap_parser.parse_cap_to_hc22000(path)
+    assert _fields(line)[1] == "02"
+    assert _cracks(line, PASS)
+
+def test_cmac_handshake_is_an_eapol_line(tmp_path):
+    path = _capture(tmp_path, ("beacon",), _m1(key_ver=3), _m2(key_ver=3))
+    [line] = cap_parser.parse_cap_to_hc22000(path)
+    assert _fields(line)[1] == "02"

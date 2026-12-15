@@ -4,12 +4,12 @@ cap_parser.py — Scapy-based .cap/.pcap/.pcapng → hashcat hc22000 converter.
 Parses WPA/WPA2/WPA3-Transition 4-way EAPOL handshakes from capture files
 and outputs hash lines in hashcat mode 22000 format:
 
-  WPA*VV*MIC*MAC_AP*MAC_STA*ESSID_HEX*NONCE_AP*EAPOL*MESSAGEPAIR
+  WPA*02*MIC*MAC_AP*MAC_STA*ESSID_HEX*NONCE_AP*EAPOL*MESSAGEPAIR
 
-Where VV is the key descriptor version:
-  01 = HMAC-MD5/RC4  (WPA1)
-  02 = HMAC-SHA1/AES  (WPA2)
-  03 = AES-128-CMAC   (802.11w / WPA3-Transition)
+02 is hashcat's line type for an EAPOL handshake (01 is a PMKID line). The
+key descriptor version (1 = HMAC-MD5/RC4 for WPA1, 2 = HMAC-SHA1/AES for
+WPA2, 3 = AES-128-CMAC for 802.11w / WPA3-Transition) is not written in the
+line: hashcat reads it from the Key Info field of the EAPOL frame.
 
 Scapy is imported lazily (only when a .cap file is actually parsed)
 to avoid triggering Npcap/WinPcap UAC prompts on every program launch.
@@ -259,7 +259,6 @@ def _build_hc22000_lines(
 
             anonce = best["nonce"]
             mic = m2["mic"]
-            key_ver = m2["key_ver"]
 
             # Zero MIC in EAPOL frame copy for hashcat
             eapol_frame = bytearray(m2["eapol_raw"])
@@ -275,7 +274,7 @@ def _build_hc22000_lines(
             essid_hex = essid.encode("utf-8").hex()
 
             hash_line = (
-                f"WPA*{key_ver:02x}*{mic.hex()}*{mac_ap_hex}*{mac_sta_hex}"
+                f"WPA*02*{mic.hex()}*{mac_ap_hex}*{mac_sta_hex}"
                 f"*{essid_hex}*{anonce.hex()}*{bytes(eapol_frame).hex()}*{mp:02x}"
             )
 
