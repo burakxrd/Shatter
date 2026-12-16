@@ -4,7 +4,15 @@ All notable changes to Shatter will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.2.0] — YYYY-MM-DD
+
+Hash lists, attack queues and a safer install chain. The highlights:
+- **Hash lists** get a live results table (account, hash, password, source) and username-aware `user:hash`, pwdump and shadow input.
+- **Attack queue and profiles** run hashcat steps one after another, as one-click ladders with time estimates.
+- **Command preview** shows the exact command before Start, with Explain for every option.
+- **Wordlist downloads** and pinned, checksum-verified hashcat and John downloads; Windows and Linux packages with SHA256SUMS.
+
+The full list follows.
 
 ### Added
 - **Results table for hash lists** — every cracked account appears while the run goes, with account, hash, password and source (this run / potfile); "N of M cracked", filter, Copy all, export as text or CSV

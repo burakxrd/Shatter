@@ -28,7 +28,7 @@ If applicable, add screenshots to help explain the problem.
 - **OS:** Windows 10/11
 - **Python version:** 3.11.x
 - **Hashcat version:** x.x.x
-- **Shatter version:** 1.0.0
+- **Shatter version:** 1.2.0
 
 ## Additional Context
 Add any other context about the problem here.

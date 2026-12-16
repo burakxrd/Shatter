@@ -93,6 +93,12 @@ def resolve_tool(jtr_dir: Path, base: str, ext: str) -> list[str] | None:
     return [str(found)]
 
 
+_ASN1CRYPTO_MISSING = (
+    "pfx2john.py needs the Python package asn1crypto, which Shatter does not include. "
+    "Run John's pfx2john.py with a Python that has it (pip install asn1crypto), "
+    "then paste the hash it prints into the hash field.")
+
+
 # Extensions handled natively by cap_parser (not via *2john tools)
 CAP_EXTENSIONS = {".cap", ".pcap", ".pcapng"}
 
@@ -146,6 +152,10 @@ def extract_hash_from_file(filepath: str, jtr_dir: Path) -> ParseResult:
             creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
         output = result.stdout.strip()
+        if not output and "asn1crypto" in result.stderr:
+            # pfx2john.py imports asn1crypto; its own advice (pip install)
+            # does nothing for the packaged app, which runs it with its own Python.
+            return ParseResult(error=_ASN1CRYPTO_MISSING)
         if not output and result.stderr.strip():
             return ParseResult(error=f"{tool} error: {result.stderr.strip()}")
         if not output:
