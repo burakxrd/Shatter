@@ -17,7 +17,9 @@
 
 ---
 
-Shatter is a desktop GUI for Hashcat and John the Ripper built with Python + pywebview. Paste a hash, auto-detect the type, and crack it — no CLI required.
+Shatter is a desktop app for Hashcat and John the Ripper, for learners who don't want to memorise hashcat commands and for pentesters who want to work fast. Paste a hash, let it detect the type, and crack it without the command line.
+
+<p align="center"><strong><a href="https://github.com/burakxrd/Shatter/releases/latest">Download for Windows or Linux</a></strong></p>
 
 <p align="center">
   <img src="docs/media/crack.gif" alt="Pasting an MD5 hash: Shatter detects MD5, runs hashcat on the GPU and shows the password" width="880">
@@ -37,82 +39,6 @@ Shatter is a desktop GUI for Hashcat and John the Ripper built with Python + pyw
 <p align="center"><em>An attack profile becomes a queue: each step runs in turn, rows are tagged with their step, and the queue stops once everything is cracked.</em></p>
 
 </details>
-
----
-
-## Features
-
-**Hash Detection**
-- 300+ hash types via [name-that-hash](https://github.com/HashPals/Name-That-Hash) with 30+ additional Hashcat-specific regex fallback patterns
-- Auto-maps to Hashcat `-m` mode with 300ms debounce as you type
-
-**Encrypted File Extraction**
-Pulls hashes directly from encrypted files using `*2john` tools: `.zip`, `.rar`, `.7z`, `.pdf`, `.docx/.xlsx/.pptx`, `.kdbx` (KeePass), `.ssh`, `.gpg`, `.pfx`
-
-**PCAP Parsing**
-Built-in Scapy-based WPA/WPA2 handshake parser for `.cap`, `.pcap`, `.pcapng` → outputs in hashcat mode 22000 format directly
-
-**Attack Modes**
-All 5 Hashcat modes (Wordlist, Combinator, Mask, Hybrid ×2) with multi-rule stacking, 4 custom charsets, and skip/limit for keyspace splitting
-
-**Engine Choice**
-Auto picks John the Ripper for hashes pulled by `*2john` tools, for hashes hashcat has no mode for, or when hashcat is missing; otherwise Hashcat. Either engine can be forced.
-
-**Results for Hash Lists**
-Paste a list or load a list file: cracked accounts appear in a results table while the run goes (account, hash, password, and whether it came from this run or the potfile), with "N of M cracked", a filter, Copy all and export as text or CSV. Lists with usernames work without extra options: plain `user:hash` lines, pwdump dumps (`user:rid:lm:nt:::`) and `/etc/shadow` are recognised automatically (Auto / Yes / No to override). Empty passwords are reported. A single hash keeps the big password reveal.
-
-**Attack Queue**
-Line up attack steps once and walk away: add the attack the form describes with "Add to queue", or load a built-in ladder (Quick check, Common passwords with variations, Short brute force, Thorough). Steps run one after another on the same hash or list with hashcat; the queue ends early when everything is cracked, and each result row says which step found it. Queues can be saved under a name. Save & exit keeps the queue, and Restore continues from the running step; if a restored step fails, the queue is kept at that step so Restore can retry it. Masks also support increment (lengths min–max).
-
-**Attack Profiles**
-Not sure which attack to run? The Attack profiles panel offers the four built-in ladders with one plain sentence each and an estimated time for the selected hash type and device ("≈ about 3 hours"); Use loads one into the queue. Times come from the number of candidates (wordlist lines × rules, mask combinations) and the device's measured speed for that hash mode: a one-click Measure speed runs a short hashcat benchmark for that mode with the kernels the run will use (pure, or optimized with -O; hashcat 7 can only measure optimized ones, and the estimate then says it is approximate), and the Speed test results are reused. With Skip or Limit set no times are shown. The queue shows the time of each step and the total. The panel can be hidden.
-
-**Command Preview**
-The Command panel above Start shows the exact hashcat or john command Start will run (one per step for a queue), updated as you change the form. Explain lists each option with a plain line on what it does; Copy puts the command on the clipboard, quoted for your shell. Problems Start would hit, such as a session name that already has a checkpoint, show there before you press Start.
-
-**Hash Type Detection**
-Several hash types can share a format (MD5, NTLM and MD4 are all 32 hex characters). Shatter picks the most likely one and shows the others as chips under the hash; pick another and it is remembered for that format. Hash lists, pasted or loaded, are detected from their first lines; a list whose lines are of different types asks for the mode instead of guessing.
-
-**Saved Sessions**
-The Sessions view lists every run and queue saved with Save & exit: name, hash mode, attack, target and number of hashes, progress at save time (for wordlist-based attacks) and when it was saved. Resume continues it where it stopped; Delete removes the checkpoint (found passwords are kept). "Open file…" still resumes a checkpoint kept elsewhere.
-
-**Process Control**
-Pause, Resume, Checkpoint (Save & Exit), Restore, Kill — all wired to the actual hashcat/john process via `psutil` and `CTRL_BREAK` / `SIGINT`
-
-**Potfile Viewer**
-Searchable table of cracked hash:password pairs from both `hashcat.potfile` and `john.pot`
-
-**Auto Tool Setup**
-Discovers Hashcat and JtR automatically on first run. On Windows, downloads them from within the app. On Linux, guides you to install via package manager. Downloads come from the official GitHub releases over HTTPS; they are not signature-checked, and the SHA-256 of each download is written to `temp/shatter.log` so you can compare it with the release page.
-
----
-
-## Architecture
-
-```
-Shatter/
-├── shatter.pyw           # Entry point (pywebview window)
-├── core/
-│   ├── hc_engine.py      # Hashcat command building and execution
-│   ├── jtr_engine.py     # John the Ripper command building and execution
-│   ├── engine_base.py    # Abstract base class for engines
-│   ├── crack_manager.py  # Orchestrates between Hashcat and JtR engines
-│   ├── process.py        # Subprocess lifecycle (pause, resume, checkpoint, kill)
-│   ├── detector.py       # Hash type detection (NTH + regex fallback)
-│   ├── cap_parser.py     # Scapy-based .cap → hc22000 converter
-│   ├── potfile_parser.py # Hashcat & JtR potfile parsing
-│   ├── sanitizer.py      # CLI argument validation
-│   ├── tool_paths.py     # Hashcat & JtR auto-discovery and validation
-│   └── log_config.py     # Logging setup (rotating file + console)
-├── ui/
-│   ├── api.py            # Python ↔ JS bridge (pywebview js_api)
-│   ├── api_crack.py      # Crack / restore / checkpoint mixin
-│   ├── api_config.py     # Config and tool path management mixin
-│   ├── api_download.py   # Hashcat & JtR download mixin
-│   └── web/              # Frontend: index.html, shatter.css (all styles), js/ (scripts)
-├── tests/                # pytest suite (unit + GPU integration tests)
-└── temp/                 # Runtime config, sessions, logs
-```
 
 ---
 
@@ -181,6 +107,84 @@ Requires Python 3.11+.
 
 ---
 
+## Features
+
+**Hash Detection**
+- 300+ hash types via [name-that-hash](https://github.com/HashPals/Name-That-Hash) with 30+ additional Hashcat-specific regex fallback patterns
+- Auto-maps to Hashcat `-m` mode with 300ms debounce as you type
+
+**Encrypted File Extraction**
+Pulls hashes directly from encrypted files using `*2john` tools: `.zip`, `.rar`, `.7z`, `.pdf`, `.docx/.xlsx/.pptx`, `.kdbx` (KeePass), `.ssh`, `.gpg`, `.pfx`
+
+**PCAP Parsing**
+Built-in Scapy-based WPA/WPA2 handshake parser for `.cap`, `.pcap`, `.pcapng` → outputs in hashcat mode 22000 format directly
+
+**Attack Modes**
+All 5 Hashcat modes (Wordlist, Combinator, Mask, Hybrid ×2) with multi-rule stacking, 4 custom charsets, and skip/limit for keyspace splitting
+
+**Engine Choice**
+Auto picks John the Ripper for hashes pulled by `*2john` tools, for hashes hashcat has no mode for, or when hashcat is missing; otherwise Hashcat. Either engine can be forced.
+
+**Results for Hash Lists**
+Paste a list or load a list file: cracked accounts appear in a results table while the run goes (account, hash, password, and whether it came from this run or the potfile), with "N of M cracked", a filter, Copy all and export as text or CSV. Lists with usernames work without extra options: plain `user:hash` lines, pwdump dumps (`user:rid:lm:nt:::`) and `/etc/shadow` are recognised automatically (Auto / Yes / No to override). Empty passwords are reported. A single hash keeps the big password reveal.
+
+**Attack Queue**
+Line up attack steps once and walk away: add the attack the form describes with "Add to queue", or load a built-in ladder (Quick check, Common passwords with variations, Short brute force, Thorough). Steps run one after another on the same hash or list with hashcat; the queue ends early when everything is cracked, and each result row says which step found it. Queues can be saved under a name. Save & exit keeps the queue, and Restore continues from the running step; if a restored step fails, the queue is kept at that step so Restore can retry it. Masks also support increment (lengths min–max).
+
+**Attack Profiles**
+Not sure which attack to run? The Attack profiles panel offers the four built-in ladders with one plain sentence each and an estimated time for the selected hash type and device ("≈ about 3 hours"); Use loads one into the queue. Times come from the number of candidates (wordlist lines × rules, mask combinations) and the device's measured speed for that hash mode: a one-click Measure speed runs a short hashcat benchmark for that mode with the kernels the run will use (pure, or optimized with -O; hashcat 7 can only measure optimized ones, and the estimate then says it is approximate), and the Speed test results are reused. With Skip or Limit set no times are shown. The queue shows the time of each step and the total. The panel can be hidden.
+
+**Command Preview**
+The Command panel above Start shows the exact hashcat or john command Start will run (one per step for a queue), updated as you change the form. Explain lists each option with a plain line on what it does; Copy puts the command on the clipboard, quoted for your shell. Problems Start would hit, such as a session name that already has a checkpoint, show there before you press Start.
+
+**Hash Type Detection**
+Several hash types can share a format (MD5, NTLM and MD4 are all 32 hex characters). Shatter picks the most likely one and shows the others as chips under the hash; pick another and it is remembered for that format. Hash lists, pasted or loaded, are detected from their first lines; a list whose lines are of different types asks for the mode instead of guessing.
+
+**Saved Sessions**
+The Sessions view lists every run and queue saved with Save & exit: name, hash mode, attack, target and number of hashes, progress at save time (for wordlist-based attacks) and when it was saved. Resume continues it where it stopped; Delete removes the checkpoint (found passwords are kept). "Open file…" still resumes a checkpoint kept elsewhere.
+
+**Process Control**
+Pause, Resume, Checkpoint (Save & Exit), Restore, Kill — all wired to the actual hashcat/john process via `psutil` and `CTRL_BREAK` / `SIGINT`
+
+**Potfile Viewer**
+Searchable table of cracked hash:password pairs from both `hashcat.potfile` and `john.pot`
+
+**Auto Tool Setup**
+Discovers Hashcat and JtR automatically on first run. On Windows, downloads them from within the app. On Linux, guides you to install via package manager. The downloads are pinned releases (hashcat 8.1.0, John 1.9.1-ce) from their official GitHub pages, and each must match a SHA-256 recorded in Shatter; a file that does not match is deleted and nothing is installed. Settings › Wordlists downloads rockyou and three other SecLists password lists, each checked against a recorded SHA-256 the same way.
+
+---
+
+## Architecture
+
+The main files:
+
+```
+Shatter/
+├── shatter.pyw           # Entry point (pywebview window)
+├── core/
+│   ├── hc_engine.py      # Hashcat command building and execution
+│   ├── jtr_engine.py     # John the Ripper command building and execution
+│   ├── engine_base.py    # Abstract base class for engines
+│   ├── crack_manager.py  # Orchestrates between Hashcat and JtR engines
+│   ├── process.py        # Subprocess lifecycle (pause, resume, checkpoint, kill)
+│   ├── detector.py       # Hash type detection (NTH + regex fallback)
+│   ├── cap_parser.py     # Scapy-based .cap → hc22000 converter
+│   ├── potfile_parser.py # Hashcat & JtR potfile parsing
+│   ├── sanitizer.py      # CLI argument validation
+│   ├── tool_paths.py     # Hashcat & JtR auto-discovery and validation
+│   └── log_config.py     # Logging setup (rotating file + console)
+├── ui/
+│   ├── api.py            # Python ↔ JS bridge (pywebview js_api)
+│   ├── api_crack.py      # Crack / restore / checkpoint mixin
+│   ├── api_config.py     # Config and tool path management mixin
+│   ├── api_download.py   # Hashcat & JtR download mixin
+│   └── web/              # Frontend: index.html, shatter.css (all styles), js/ (scripts)
+├── tests/                # pytest suite (unit + GPU integration tests)
+└── temp/                 # Runtime config, sessions, logs
+```
+
+---
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -193,12 +197,16 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ---
 
-## Legal Disclaimer
+## Ethical use
 
-This tool is intended **solely for authorized security testing and research**. Unauthorized use against systems you do not own or have explicit permission to test is illegal.
+Use Shatter only on hashes, files and systems you own or have written permission to test. Cracking passwords you are not authorised to test is illegal in most countries.
 
 ---
 
 ## License
 
 [MIT License](LICENSE)
+
+---
+
+Built with Claude Code; design, testing and review by me.

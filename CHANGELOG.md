@@ -56,6 +56,10 @@ The full list follows.
 - hashcat outfile format is now `1,2` (`hash:plain`), so each password is tied to its hash
 - John gets a line-labelled copy of lists without usernames, so its results name the hash
 
+### Fixed
+- **WPA1 and 802.11w captures** — handshakes from a capture file were written with the key version as hashcat's line type (`WPA*01*`, `WPA*03*`), so hashcat read a WPA1 handshake as a PMKID line and refused the CMAC one; every handshake line is now `WPA*02*`
+- **Captures without the first handshake message** — an M2 is now paired with the AP's following M3 (replay counter one higher) when no M1 was captured, as hashcat's M2+M3 pair; before, such captures gave "No WPA/WPA2 handshake found"
+
 ## [1.1.0] — 2026-07-24
 
 ### Fixed
