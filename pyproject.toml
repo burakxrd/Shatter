@@ -1,6 +1,6 @@
 [project]
 name = "shatter"
-version = "1.2.0"
+version = "1.2.1"
 description = "Advanced hash cracking platform with automatic detection, encrypted file support, and native PCAP parsing."
 readme = "README.md"
 license = {text = "MIT"}

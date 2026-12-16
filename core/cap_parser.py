@@ -254,44 +254,50 @@ def _build_hc22000_lines(
                         and m["replay_counter"] == m2["replay_counter"]):
                     if best is None or m["pkt_index"] > best["pkt_index"]:
                         best = m
-            if best is None:
-                # No M1 seen (missed, or captured out of range): the AP's M3
-                # carries the same ANonce with the replay counter one higher
-                # than the M2 it follows, which makes an M2+M3 pair.
-                rc_next = ((int.from_bytes(m2["replay_counter"], "big") + 1) % (1 << 64)).to_bytes(8, "big")
-                m3s = [m for m in msgs if m["msg_num"] == 3 and m["replay_counter"] == rc_next]
-                if m3s:
-                    best = min(m3s, key=lambda m: abs(m["pkt_index"] - m2["pkt_index"]))
-            if best is None:
-                continue
+            # The AP's M3 that follows this M2 (replay counter one higher).
+            # The AP sends it only after checking the M2's MIC against its
+            # ANonce, so it pairs with the M2 when no M1 was seen, and also
+            # when the captured M1 carries another ANonce (an M1 from another
+            # attempt): then both lines are written and hashcat finds the one
+            # that cracks.
+            rc_next = ((int.from_bytes(m2["replay_counter"], "big") + 1) % (1 << 64)).to_bytes(8, "big")
+            m3s = [m for m in msgs if m["msg_num"] == 3 and m["replay_counter"] == rc_next]
+            m3 = min(m3s, key=lambda m: abs(m["pkt_index"] - m2["pkt_index"])) if m3s else None
 
-            anonce = best["nonce"]
-            mic = m2["mic"]
+            partners = [best] if best is not None else []
+            if m3 is not None and (best is None or m3["nonce"] != best["nonce"]):
+                partners.append(m3)
 
-            # Zero MIC in EAPOL frame copy for hashcat
-            eapol_frame = bytearray(m2["eapol_raw"])
-            mic_offset = 4 + 77  # EAPOL hdr (4) + offset to MIC field (77)
-            if len(eapol_frame) > mic_offset + 16:
-                eapol_frame[mic_offset:mic_offset + 16] = b"\x00" * 16
-
-            # Message pair: 0 = M1+M2, 2 = M3+M2
-            mp = 0 if best["msg_num"] == 1 else 2
-
-            mac_ap_hex = mac_ap.replace(":", "")
-            mac_sta_hex = mac_sta.replace(":", "")
-            essid_hex = essid.encode("utf-8").hex()
-
-            hash_line = (
-                f"WPA*02*{mic.hex()}*{mac_ap_hex}*{mac_sta_hex}"
-                f"*{essid_hex}*{anonce.hex()}*{bytes(eapol_frame).hex()}*{mp:02x}"
-            )
-
-            dedup_key = f"{mac_ap_hex}-{mac_sta_hex}-{anonce.hex()}"
-            if dedup_key not in seen:
-                seen.add(dedup_key)
-                results.append(hash_line)
+            for partner in partners:
+                line = _hc22000_line(m2, partner, mac_ap, mac_sta, essid)
+                dedup_key = f"{mac_ap}-{mac_sta}-{partner['nonce'].hex()}"
+                if dedup_key not in seen:
+                    seen.add(dedup_key)
+                    results.append(line)
 
     return results
+
+
+def _hc22000_line(m2: dict, partner: dict, mac_ap: str, mac_sta: str, essid: str) -> str:
+    """One hashcat 22000 EAPOL line: the M2's MIC and frame, and the ANonce
+    of the AP message it is paired with (M1 or M3)."""
+    # Zero MIC in EAPOL frame copy for hashcat
+    eapol_frame = bytearray(m2["eapol_raw"])
+    mic_offset = 4 + 77  # EAPOL hdr (4) + offset to MIC field (77)
+    if len(eapol_frame) > mic_offset + 16:
+        eapol_frame[mic_offset:mic_offset + 16] = b"\x00" * 16
+
+    # Message pair: 0 = M1+M2, 2 = M2+M3 (EAPOL frame from the M2 in both)
+    mp = 0 if partner["msg_num"] == 1 else 2
+
+    mac_ap_hex = mac_ap.replace(":", "")
+    mac_sta_hex = mac_sta.replace(":", "")
+    essid_hex = essid.encode("utf-8").hex()
+
+    return (
+        f"WPA*02*{m2['mic'].hex()}*{mac_ap_hex}*{mac_sta_hex}"
+        f"*{essid_hex}*{partner['nonce'].hex()}*{bytes(eapol_frame).hex()}*{mp:02x}"
+    )
 
 
 # ──────────────────────────────────────────────────────────────────────
