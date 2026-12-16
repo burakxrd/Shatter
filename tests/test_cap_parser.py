@@ -237,6 +237,25 @@ def test_m2_m3_pair_without_m1(tmp_path):
     assert _cracks(line, PASS)
 
 
+def test_m1_from_another_attempt_still_gives_the_m2_m3_line(tmp_path):
+    """The captured M1 carries another ANonce than the one the M2 answered
+    (seen in aircrack-ng's testm1m2m3.pcap). The AP sends M3 only after
+    checking the M2, so the M3's ANonce is the right one: the M2+M3 line
+    must be there, next to the M1+M2 line."""
+    stale = bytes(range(200, 232))
+    path = _capture(tmp_path, ("beacon",), _m1(replay=1, anonce=stale),
+                    _m2(replay=1), _m3(replay=2))
+    lines = cap_parser.parse_cap_to_hc22000(path)
+    assert any(_cracks(l, PASS) and _fields(l)[8] == "02" for l in lines), lines
+
+
+def test_m1_and_m3_with_the_same_anonce_give_one_line(tmp_path):
+    path = _capture(tmp_path, ("beacon",), _m1(replay=1), _m2(replay=1), _m3(replay=2))
+    [line] = cap_parser.parse_cap_to_hc22000(path)
+    assert _fields(line)[8] == "00"
+    assert _cracks(line, PASS)
+
+
 def test_m3_with_the_wrong_replay_counter_is_not_paired(tmp_path):
     path = _capture(tmp_path, ("beacon",), _m2(replay=1), _m3(replay=7))
     assert cap_parser.parse_cap_to_hc22000(path) == []
