@@ -63,7 +63,7 @@ Run from source (`python shatter.pyw`) and from the PyInstaller build.
 
 Run on 2026-12-02/03 (Windows 11, RTX 5060, hashcat 8.1.0, JtR 1.9.0-jumbo),
 from source and from the build. Findings 49–55 and the open items are in
-`docs/review/2026-12-02-code-review.md` under "Windows test". The "stage 2"
+`Shatter-private/docs/review/2026-12-02-code-review.md` under "Windows test". The "stage 2"
 checks below passed on the same machine.
 
 Second batch on 2026-12-04 (PRs #2–#15 on `main`, Windows 11 Pro 26200,
@@ -179,7 +179,7 @@ the fixes in review findings 62–72. Open, not fixed:
 Implemented on `feat/results-table`: results table with accounts, potfile
 rows, empty passwords, Copy all and text/CSV export; username detection for
 `user:hash`, pwdump and shadow lists. Design:
-`docs/superpowers/specs/2026-12-03-results-table-design.md`. Note: hashcat 8
+`Shatter-private/docs/superpowers/specs/2026-12-03-results-table-design.md`. Note: hashcat 8
 uses `--outfile-format 1,2` for `hash:plain` (format 3 is `hex_plain`).
 
 ## 3. Live results — done (2026-12-03)
@@ -194,7 +194,7 @@ form, built-in ladders (Quick check, Common passwords with variations, Short
 brute force, Thorough), saved queues, rows tagged with their step, Save & exit
 and Restore across steps (`<session>.queue.json`), a queue potfile when the
 user's potfile is off, and increment for masks. Design:
-`docs/superpowers/specs/2026-12-03-attack-queue-design.md`.
+`Shatter-private/docs/superpowers/specs/2026-12-03-attack-queue-design.md`.
 
 ## 5. Attack profiles for learners — done (2026-12-03)
 
@@ -205,7 +205,7 @@ shows per-step and total estimates. Candidates are counted in Python
 (`core/estimate.py`) rather than with `hashcat --keyspace`, which leaves out
 the rules and the mask's inner loop. Speeds come from a one-mode benchmark
 (Measure speed) or the Speed test, cached in `temp/speeds.json`. Design:
-`docs/superpowers/specs/2026-12-03-attack-profiles-design.md`.
+`Shatter-private/docs/superpowers/specs/2026-12-03-attack-profiles-design.md`.
 
 ## 6. Command preview — done (2026-12-03)
 
@@ -213,7 +213,7 @@ Implemented on `feat/command-preview`: a Command panel above Start with the
 exact command (one per queue step), Explain and Copy, and the error Start
 would give. `core/command_preview.py` runs the engines' own argv builders on
 throwaway engine objects, so nothing is written, deleted or changed. Design:
-`docs/superpowers/specs/2026-12-03-command-preview-design.md`.
+`Shatter-private/docs/superpowers/specs/2026-12-03-command-preview-design.md`.
 
 ## 7. Session manager — done (2026-12-03)
 
@@ -221,7 +221,7 @@ Implemented on `feat/session-manager`: a Sessions view built from the files
 in the sessions folder (`core/sessions.py`): runs and queues with hash mode,
 attack, target, progress for wordlist-based attacks, date; Resume and Delete
 (two clicks; results are kept). Design:
-`docs/superpowers/specs/2026-12-03-session-manager-design.md`.
+`Shatter-private/docs/superpowers/specs/2026-12-03-session-manager-design.md`.
 
 ## 8. Better hash detection — done (2026-12-03)
 
@@ -229,7 +229,7 @@ Implemented on `feat/hash-detection`: every matching mode is shown as a
 chip, a picked mode is remembered for its format, and hash lists (pasted or
 loaded) are detected from their first lines; mixed lists are never guessed.
 `hashcat --identify` was left out (see the design). Design:
-`docs/superpowers/specs/2026-12-03-hash-detection-design.md`.
+`Shatter-private/docs/superpowers/specs/2026-12-03-hash-detection-design.md`.
 
 ## 9. Frontend cleanup — done (2026-12-03)
 

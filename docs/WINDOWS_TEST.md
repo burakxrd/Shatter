@@ -24,8 +24,8 @@ before you do anything.
   Rules). The highest risk is step 35: the page now has a Content Security
   Policy, and a wrong one leaves the window blank.
 
-Background docs in the repo: `docs/review/2026-12-02-code-review.md`
-(findings 1–61), `docs/ROADMAP.md`, `PRODUCT.md`, `DESIGN.md`,
+Background docs: `Shatter-private/docs/review/2026-12-02-code-review.md`
+(findings 1–61, in the private notes repo), `docs/ROADMAP.md`, `PRODUCT.md`, `DESIGN.md`,
 `CHANGELOG.md` (what each PR changed).
 
 ## Rules
@@ -195,7 +195,7 @@ lines from `temp/shatter.log`.
 3. Fix, run the full suite, commit on `fix/windows-batch-3`, one commit
    per finding or a few related ones.
 4. Ask the developer to repeat the checklist step in the app.
-5. Add the finding to `docs/review/2026-12-02-code-review.md` under a new
+5. Add the finding to `Shatter-private/docs/review/2026-12-02-code-review.md` under a new
    "Windows test, third batch" section, numbered from 62.
 
 ## 5. Finish
