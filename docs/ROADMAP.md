@@ -1,11 +1,11 @@
 # Shatter roadmap
 
 Written 2026-12-02, after the review-fix branch (PR #1). Items are ordered by
-value to the two user groups in `PRODUCT.md`: professionals who want speed and
+value to the two user groups in `Shatter-private/PRODUCT.md`: professionals who want speed and
 learners who need explanation. Effort estimates assume one developer who
 knows the codebase.
 
-The guiding rule from `PRODUCT.md`: when the input already answers a
+The guiding rule from `Shatter-private/PRODUCT.md`: when the input already answers a
 question (engine, mode, format), the app answers it; the expert can still
 override.
 
@@ -67,7 +67,7 @@ from source and from the build. Findings 49–55 and the open items are in
 checks below passed on the same machine.
 
 Second batch on 2026-12-04 (PRs #2–#15 on `main`, Windows 11 Pro 26200,
-hashcat 8.1.0, JtR 1.9.1-ce), all 34 steps of `docs/WINDOWS_TEST.md`, from
+hashcat 8.1.0, JtR 1.9.1-ce), all 34 steps of `Shatter-private/docs/WINDOWS_TEST.md`, from
 source and from the build: all pass with findings 56–61, fixed on
 `fix/windows-batch-2`. Details and the open items are in the review notes
 under "Windows test, second batch"; the open items are also listed below.
