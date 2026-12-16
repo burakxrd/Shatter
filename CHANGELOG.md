@@ -4,7 +4,7 @@ All notable changes to Shatter will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.2.1] — YYYY-MM-DD
+## [1.2.1] — 2026-12-16
 
 ### Fixed
 - **Captures whose M1 belongs to another attempt** — when the captured M1 carries another ANonce than the M3 that follows the M2, the M2+M3 line is now written next to the M1+M2 one; before, only the M1+M2 line was written and hashcat could not crack it (found with aircrack-ng's `testm1m2m3.pcap`)
