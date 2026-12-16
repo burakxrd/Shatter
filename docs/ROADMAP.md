@@ -140,6 +140,7 @@ Open after the second batch (2026-12-04, not fixed):
 14. **Not checked by eye:** the Snap Layouts flyout and a real contrast
     theme (their preconditions were checked: native maximize button,
     forced-colors emulation).
+    Still open after v1.2.0: check both on the next Windows test.
 
 Third batch (2026-12-14, steps 1–54, `fix/windows-batch-3`): every step
 passed from source, and the build steps from the PyInstaller build, after
@@ -300,7 +301,8 @@ Implemented on `feat/packaging`:
   2026-12-04. The number fields' spin buttons were white squares too: the
   page now declares `color-scheme: dark`, so WebKit draws them dark.
 - First release: after the Windows batch test, tag `v1.0.0` (it must match
-  `pyproject.toml`); the release workflow publishes the packages.
+  `pyproject.toml`); the release workflow publishes the packages. Done:
+  v1.0.0 (2026-07-17), v1.1.0 (2026-07-24), v1.2.0 (2026-12-16).
 
 ## 12. Demo GIFs for the README — done (2026-12-14)
 
