@@ -19,6 +19,25 @@
 
 Shatter is a desktop GUI for Hashcat and John the Ripper built with Python + pywebview. Paste a hash, auto-detect the type, and crack it — no CLI required.
 
+<p align="center">
+  <img src="docs/media/crack.gif" alt="Pasting an MD5 hash: Shatter detects MD5, runs hashcat on the GPU and shows the password" width="880">
+</p>
+
+<details>
+<summary><strong>More: a hash list and an attack queue</strong></summary>
+
+<p align="center">
+  <img src="docs/media/hash-list.gif" alt="A user:hash list of ten accounts; the results table fills with seven cracked accounts" width="880">
+</p>
+<p align="center"><em>A <code>user:hash</code> list: accounts are recognised, and the results table fills while hashcat runs.</em></p>
+
+<p align="center">
+  <img src="docs/media/attack-queue.gif" alt="The Thorough profile loads five queue steps; the queue cracks four hashes in three steps and skips the rest" width="880">
+</p>
+<p align="center"><em>An attack profile becomes a queue: each step runs in turn, rows are tagged with their step, and the queue stops once everything is cracked.</em></p>
+
+</details>
+
 ---
 
 ## Features
