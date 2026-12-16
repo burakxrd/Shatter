@@ -4,7 +4,7 @@ All notable changes to Shatter will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.2.0] — YYYY-MM-DD
+## [1.2.0] — 2026-12-16
 
 Hash lists, attack queues and a safer install chain. The highlights:
 - **Hash lists** get a live results table (account, hash, password, source) and username-aware `user:hash`, pwdump and shadow input.
