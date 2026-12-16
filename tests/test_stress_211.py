@@ -73,8 +73,8 @@ def run_stress_test():
     print(f"[+] Created master wordlist with {len(unique_passes)} unique passwords.")
 
     # 4. Initialize Engine
-    hashcat_exe = Path(r'C:\Users\alpha\Tools\hashcat\hashcat.exe')
-    hashcat_dir = Path(r'C:\Users\alpha\Tools\hashcat')
+    hashcat_exe = Path(r'C:\Users\x\Tools\hashcat\hashcat.exe')
+    hashcat_dir = Path(r'C:\Users\x\Tools\hashcat')
     engine = HashcatEngine(hashcat_exe=hashcat_exe, hashcat_dir=hashcat_dir)
 
     # 5. Test each mode

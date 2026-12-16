@@ -1,6 +1,6 @@
 """tests/test_windows_batch3.py — findings of the third Windows test (62 onwards).
 
-See docs/review/2026-12-02-code-review.md, "Windows test, third batch".
+See Shatter-private/docs/review/2026-12-02-code-review.md, "Windows test, third batch".
 """
 
 import sys

@@ -55,3 +55,7 @@ graphify-out/
 
 # Local screenshots (not referenced by README)
 docs/screenshots/
+
+# Private notes (specs, plans, reviews) live in burakxrd/Shatter-private
+docs/superpowers/
+docs/review/
