@@ -5,8 +5,8 @@
 <h1 align="center">Shatter</h1>
 
 <p align="center">
-  <strong>Advanced Hash Cracking Platform</strong><br>
-  <em>Hashcat &amp; John the Ripper, unified under a single modern interface.</em>
+  <strong>GUI for Hashcat &amp; John the Ripper</strong><br>
+  <em>Automatic hash detection, encrypted file extraction and WPA handshake parsing in one desktop app.</em>
 </p>
 
 <p align="center">
@@ -49,6 +49,8 @@ Packages for every release are on the [Releases](https://github.com/burakxrd/Sha
 ### Windows (Portable)
 
 Download `Shatter-<version>-windows-x64.zip`, extract it and run `Shatter.exe`. No installation; settings, sessions and downloaded tools stay in the folder. Needs the Microsoft Edge WebView2 runtime (included in Windows 11 and in updated Windows 10).
+
+`Shatter.exe` is not code-signed yet, so the first time you run it Windows SmartScreen may say "Windows protected your PC". Check the zip against `SHA256SUMS` or its attestation as described above, then choose **More info** › **Run anyway**.
 
 ### Linux (AppImage or tar.gz)
 
