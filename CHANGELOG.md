@@ -4,6 +4,15 @@ All notable changes to Shatter will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- **Version details in Shatter.exe** — product name, publisher and version now show in the exe's Properties › Details (set from `pyproject.toml`); the release build checks them
+- **winget manifest** — `packaging/winget/` holds the files to submit Shatter to the Windows Package Manager, with the steps
+
+### Changed
+- **README** — Windows users can unblock the zip before extracting to skip the SmartScreen prompt
+
 ## [1.2.1] — 2026-12-16
 
 ### Fixed
