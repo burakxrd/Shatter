@@ -17,6 +17,7 @@ crash. The host provides it (webkit2gtk-4.1), as Windows provides WebView2.
 
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path('.').resolve()
@@ -120,6 +121,36 @@ if not IS_WIN:
 
 pyz = PYZ(a.pure, a.zipped_data)
 
+version_info = None
+if IS_WIN:
+    # Product name, publisher and version in Shatter.exe's Properties >
+    # Details. An exe with none of these looks more suspicious to antivirus
+    # heuristics, and code signing services expect them to be set.
+    from PyInstaller.utils.win32.versioninfo import (
+        FixedFileInfo, StringFileInfo, StringStruct, StringTable,
+        VarFileInfo, VarStruct, VSVersionInfo,
+    )
+    with open(ROOT / 'pyproject.toml', 'rb') as _f:
+        _version = tomllib.load(_f)['project']['version']
+    _nums = tuple(int(n) for n in re.findall(r'\d+', _version)[:3])
+    _nums = (_nums + (0, 0, 0, 0))[:4]
+    version_info = VSVersionInfo(
+        ffi=FixedFileInfo(filevers=_nums, prodvers=_nums),
+        kids=[
+            StringFileInfo([StringTable('040904B0', [
+                StringStruct('CompanyName', 'burakxrd'),
+                StringStruct('FileDescription', 'Shatter - GUI for Hashcat and John the Ripper'),
+                StringStruct('FileVersion', _version),
+                StringStruct('InternalName', 'Shatter'),
+                StringStruct('LegalCopyright', 'Copyright (c) 2026 burakxrd. MIT License.'),
+                StringStruct('OriginalFilename', 'Shatter.exe'),
+                StringStruct('ProductName', 'Shatter'),
+                StringStruct('ProductVersion', _version),
+            ])]),
+            VarFileInfo([VarStruct('Translation', [0x0409, 1200])]),
+        ],
+    )
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -131,6 +162,7 @@ exe = EXE(
     upx=False,              # UPX-packed DLLs trip antivirus heuristics
     console=False,          # GUI app, no console window
     icon=str(ROOT / 'assets' / 'Shatter.ico') if IS_WIN else None,
+    version=version_info,
 )
 
 coll = COLLECT(
