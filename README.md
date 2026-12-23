@@ -1,8 +1,9 @@
-<p align="center">
-  <img src="assets/Shatter.png" alt="Shatter Logo" width="120">
-</p>
-
-<h1 align="center">Shatter</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/shatter-logo-dark.svg">
+    <img src="assets/logo/shatter-logo-light.svg" alt="Shatter" height="112">
+  </picture>
+</h1>
 
 <p align="center">
   <strong>GUI for Hashcat &amp; John the Ripper</strong><br>
