@@ -53,6 +53,8 @@ Download `Shatter-<version>-windows-x64.zip`, extract it and run `Shatter.exe`. 
 
 `Shatter.exe` is not code-signed yet, so the first time you run it Windows SmartScreen may say "Windows protected your PC". Check the zip against `SHA256SUMS` or its attestation as described above, then choose **More info** › **Run anyway**.
 
+To skip that prompt, check the zip the same way first, then unblock it before extracting: right-click the zip › **Properties** › tick **Unblock** › **OK**, then extract. Windows then treats the extracted files as local instead of downloaded. Some antivirus programs may also flag the hashcat and John the Ripper files Shatter downloads as "HackTool"; that is a label for security tools, not a sign of infection.
+
 ### Linux (AppImage or tar.gz)
 
 Shatter uses the system's WebKitGTK, so install it with the cracking tools first:
