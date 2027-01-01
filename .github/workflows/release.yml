@@ -59,6 +59,17 @@ jobs:
           if ($text -notmatch "Shatter starting") { Write-Error "The app never reached main()"; exit 1 }
           if ($text -match "Traceback") { Write-Error "Python error during start"; exit 1 }
           Write-Output "Shatter.exe started and was still running after 20 s."
+      - name: Check the exe's version details
+        shell: pwsh
+        run: |
+          # Product name, publisher and version show in Properties > Details;
+          # set by the spec from pyproject.toml.
+          $v = (Get-Item dist/Shatter/Shatter.exe).VersionInfo
+          $v | Format-List ProductName, CompanyName, FileDescription, ProductVersion, FileVersion
+          $want = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($v.ProductName -ne 'Shatter') { Write-Error "ProductName is '$($v.ProductName)'"; exit 1 }
+          if ($v.CompanyName -ne 'burakxrd') { Write-Error "CompanyName is '$($v.CompanyName)'"; exit 1 }
+          if ($v.ProductVersion -ne $want) { Write-Error "ProductVersion '$($v.ProductVersion)' is not '$want'"; exit 1 }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows

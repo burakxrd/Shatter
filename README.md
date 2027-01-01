@@ -47,11 +47,21 @@ Shatter is a desktop app for Hashcat and John the Ripper, for learners who don't
 
 Packages for every release are on the [Releases](https://github.com/burakxrd/Shatter/releases) page, with a `SHA256SUMS` file. Check a download with `sha256sum -c SHA256SUMS --ignore-missing` (Linux) or `Get-FileHash <file>` (PowerShell). Each file also carries a build provenance attestation: `gh attestation verify <file> --repo burakxrd/Shatter` confirms it was built by this repository's release workflow.
 
+### Windows (winget)
+
+```powershell
+winget install burakxrd.Shatter
+```
+
+Then start it with `shatter` from a new terminal. Settings, sessions and downloaded tools are kept in winget's package folder, under `%LOCALAPPDATA%\Microsoft\WinGet\Packages\`. Keeping them across `winget upgrade` has not been tested yet, so copy that folder before you upgrade or uninstall.
+
 ### Windows (Portable)
 
 Download `Shatter-<version>-windows-x64.zip`, extract it and run `Shatter.exe`. No installation; settings, sessions and downloaded tools stay in the folder. Needs the Microsoft Edge WebView2 runtime (included in Windows 11 and in updated Windows 10).
 
 `Shatter.exe` is not code-signed yet, so the first time you run it Windows SmartScreen may say "Windows protected your PC". Check the zip against `SHA256SUMS` or its attestation as described above, then choose **More info** › **Run anyway**.
+
+To skip that prompt, check the zip the same way first, then unblock it before extracting: right-click the zip › **Properties** › tick **Unblock** › **OK**, then extract. Windows then treats the extracted files as local instead of downloaded. Some antivirus programs may also flag the hashcat and John the Ripper files Shatter downloads as "HackTool"; that is a label for security tools, not a sign of infection.
 
 ### Linux (AppImage or tar.gz)
 
